@@ -22,6 +22,7 @@ const ROUTES = {
   "generate-lecture-audio": () => import("./_routes/generate-lecture-audio.js"),
   "guest-quota": () => import("./_routes/guest-quota.js"),
   "lecture-library": () => import("./_routes/lecture-library.js"),
+  "lesson-videos": () => import("./_routes/lesson-videos.js"),
   "send-otp": () => import("./_routes/send-otp.js"),
   "verify-otp": () => import("./_routes/verify-otp.js"),
   "verify-subscription": () => import("./_routes/verify-subscription.js"),
