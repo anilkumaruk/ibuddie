@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, Film } from "lucide-react";
 import { TEXT, MUTED, BORDER, PAPER, BAR, panel, fmtDate, timeAgo } from "../college/theme.js";
 import { Button, ErrorNote, StatTile, BarList } from "../college/ui.jsx";
 import { callAdmin, fmtBytes, fmtDuration } from "./api.js";
+import { Alert, usd } from "./kit.jsx";
 import { TOPIC_MAP } from "../data/topicMap.js";
 
 // Platform-wide numbers. Users come from Firebase Auth (no Firestore reads); pro and college
@@ -30,7 +31,7 @@ function SignupChart({ days }) {
 
 const topicsIn = (s) => ["1st", "2nd"].reduce((a, y) => a + TOPIC_MAP[s][y].reduce((b, c) => b + c.topics.length, 0), 0);
 
-export default function Overview({ isMobile, onNavigate }) {
+export default function Overview({ isMobile, onNavigate, badges }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export default function Overview({ isMobile, onNavigate }) {
   if (!data) {
     return error ? <ErrorNote>{error}</ErrorNote> : <div style={{ padding: 40, textAlign: "center" }}><Loader2 size={22} color={MUTED} className="spin" /></div>;
   }
-  const { users, videos, pro, colleges, recent } = data;
+  const { users, videos, pro, colleges, recent, ai } = data;
   const proTotal = pro ? pro.haiku + pro.sonnet : null;
 
   return (
@@ -64,6 +65,17 @@ export default function Overview({ isMobile, onNavigate }) {
         <Button variant="secondary" onClick={load} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Refresh</Button>
       </div>
       <ErrorNote>{error}</ErrorNote>
+      {ai?.alerts?.map((a) => (
+        <Alert key={a.kind}>
+          <b>{a.kind === "daily" ? "Today's" : "This month's"} AI spend is {usd(a.usd)}</b>, over your {usd(a.limit)} alert. <a href="#/ai" onClick={(e) => { e.preventDefault(); onNavigate("ai"); }} style={{ color: "inherit", fontWeight: 600 }}>Open AI costs</a>
+        </Alert>
+      ))}
+      {(badges?.pendingColleges > 0 || badges?.openFeedback > 0) && (
+        <Alert tone="gold">
+          {badges.pendingColleges > 0 && <span><a href="#/colleges" onClick={(e) => { e.preventDefault(); onNavigate("colleges"); }} style={{ color: "inherit", fontWeight: 700 }}>{badges.pendingColleges} college{badges.pendingColleges === 1 ? "" : "s"}</a> waiting for approval. </span>}
+          {badges.openFeedback > 0 && <span><a href="#/feedback" onClick={(e) => { e.preventDefault(); onNavigate("feedback"); }} style={{ color: "inherit", fontWeight: 700 }}>{badges.openFeedback} message{badges.openFeedback === 1 ? "" : "s"}</a> in the feedback inbox.</span>}
+        </Alert>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
         <StatTile label="Students" value={users.students.toLocaleString("en-IN")} hint={`+ ${users.guests.toLocaleString("en-IN")} guest sessions`} />
@@ -74,6 +86,8 @@ export default function Overview({ isMobile, onNavigate }) {
         <StatTile label="Video storage" value={fmtBytes(videos.bytes)} hint="of 10 GB free on R2" />
         <StatTile label="Watch time available" value={fmtDuration(videos.seconds)} hint="total length of all lessons" />
         <StatTile label="Colleges" value={colleges ?? "–"} hint="using the staff portal" />
+        <StatTile label="AI questions today" value={ai ? ai.today.questions.toLocaleString("en-IN") : "–"} hint={ai ? `≈ ${usd(ai.today.usd)} today` : "not counted yet"} />
+        <StatTile label="AI spend this month" value={ai ? usd(ai.month.usd) : "–"} hint={ai ? `${ai.month.questions.toLocaleString("en-IN")} questions · estimate` : ""} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 16, marginBottom: 16 }}>

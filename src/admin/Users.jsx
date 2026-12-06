@@ -1,20 +1,81 @@
 import { useState, useEffect, useCallback } from "react";
-import { Loader2, Search, RefreshCw } from "lucide-react";
-import { TEXT, MUTED, BORDER, PAPER, GREEN, panel, input, fmtDate, timeAgo } from "../college/theme.js";
+import { Loader2, Search, RefreshCw, Download, Gift, Ban, CheckCircle2 } from "lucide-react";
+import { TEXT, MUTED, BORDER, PAPER, GREEN, RED, panel, input, fmtDate, timeAgo, sectionTitle } from "../college/theme.js";
 import { Button, ErrorNote, Modal } from "../college/ui.jsx";
 import { callAdmin } from "./api.js";
+import { downloadText } from "./kit.jsx";
 
-// Users: every Firebase Auth account (read-only for now), searchable, with a detail view of
-// the student's subscription, streak and college. Listing costs no Firestore reads; opening a
-// student costs two.
+// Users: every Firebase Auth account, searchable, with a detail view of the student's
+// subscription, streak and college. From the detail view the team can turn an account off,
+// or give / extend / take away free Pro. Listing costs no Firestore reads; opening a student
+// costs two or three.
 
-function Detail({ uid, onClose }) {
+const TIER_LABEL = { haiku: "Haiku Pro", sonnet: "Sonnet Pro" };
+
+function ProControls({ uid, subs, onChanged }) {
+  const [tier, setTier] = useState("haiku");
+  const [days, setDays] = useState(30);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const current = subs[tier];
+  const active = current?.active && current.expiresAt > Date.now();
+  async function run(kind) {
+    if (kind === "revoke" && !window.confirm(`Take away ${TIER_LABEL[tier]} now? If they pay through Razorpay, also cancel it on the Payments page or it will renew.`)) return;
+    setBusy(kind);
+    setError("");
+    try {
+      await callAdmin("user-pro", { uid, tier, days: Number(days), revoke: kind === "revoke" });
+      onChanged();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  return (
+    <div style={{ marginTop: 16, padding: 14, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 12 }}>
+      <div style={sectionTitle}><Gift size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Free Pro</div>
+      <ErrorNote>{error}</ErrorNote>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select value={tier} onChange={(e) => setTier(e.target.value)} style={{ ...input, width: "auto" }}>
+          <option value="haiku">Haiku Pro</option>
+          <option value="sonnet">Sonnet Pro</option>
+        </select>
+        <select value={days} onChange={(e) => setDays(e.target.value)} style={{ ...input, width: "auto" }}>
+          {[7, 14, 30, 90, 180, 365].map((n) => <option key={n} value={n}>{n} days</option>)}
+        </select>
+        <Button small onClick={() => run("grant")} disabled={!!busy}>{busy === "grant" ? <Loader2 size={13} className="spin" /> : null}{active ? "Extend" : "Give"}</Button>
+        {active && <Button small variant="danger" onClick={() => run("revoke")} disabled={!!busy}>Take away</Button>}
+      </div>
+      <div style={{ fontSize: 12, color: MUTED, marginTop: 8 }}>
+        {active ? `${TIER_LABEL[tier]} until ${fmtDate(current.expiresAt, true)}${current.subscriptionId ? " (paid via Razorpay — extending adds days on top)" : ""}.` : `No ${TIER_LABEL[tier]} right now. Free days start today.`}
+      </div>
+    </div>
+  );
+}
+
+function Detail({ uid, onClose, onUserChanged }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
-  useEffect(() => {
-    callAdmin("user-detail", { uid }).then(setD).catch((e) => setError(e.message));
-  }, [uid]);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => callAdmin("user-detail", { uid }).then(setD).catch((e) => setError(e.message)), [uid]);
+  useEffect(() => { load(); }, [load]);
   const subs = d ? Object.entries(d.subscriptions || {}) : [];
+  async function toggleDisabled() {
+    const off = !d.user.disabled;
+    if (off && !window.confirm("Turn off this account? They're signed out within the hour and can't sign in again until you turn it back on.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await callAdmin("user-disable", { uid, disabled: off });
+      setD((x) => ({ ...x, user: r.user }));
+      onUserChanged(r.user);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const row = (label, value) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
       <span style={{ color: MUTED }}>{label}</span><span style={{ color: TEXT, textAlign: "right", wordBreak: "break-all" }}>{value}</span>
@@ -34,9 +95,16 @@ function Detail({ uid, onClose }) {
           {row("Subscription", subs.filter(([, s]) => s?.active).map(([k, s]) => `${k}${s.expiresAt ? ` until ${fmtDate(s.expiresAt, true)}` : ""}`).join(", ") || "Free")}
           {row("Study streak", d.streak ? `${d.streak.current || 0} days (best ${d.streak.longest || 0})` : "–")}
           {row("Activity", d.stats ? `${d.stats.xp} XP · ${d.stats.doubts} doubts asked · ${d.stats.tests} tests` : "–")}
-          {row("College", d.college ? `${d.college.role} · ${d.college.collegeId}` : "–")}
-          {row("Account", d.user.disabled ? "Disabled" : "Active")}
+          {row("College", d.college ? `${d.college.role} · ${d.college.name || d.college.collegeId}${d.college.status !== "approved" ? ` (${d.college.status})` : ""}` : "–")}
+          {row("Account", d.user.disabled ? <span style={{ color: RED, fontWeight: 600 }}>Turned off</span> : <span style={{ color: GREEN }}>Active</span>)}
           {row("User ID", <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11.5 }}>{d.user.uid}</span>)}
+          {d.user.method !== "Guest" && <ProControls uid={uid} subs={d.subscriptions || {}} onChanged={load} />}
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
+            <Button variant={d.user.disabled ? "secondary" : "danger"} small onClick={toggleDisabled} disabled={busy}>
+              {busy ? <Loader2 size={13} className="spin" /> : d.user.disabled ? <CheckCircle2 size={13} /> : <Ban size={13} />}
+              {d.user.disabled ? "Turn account back on" : "Turn off account"}
+            </Button>
+          </div>
         </div>
       )}
     </Modal>
@@ -50,6 +118,20 @@ export default function Users({ isMobile }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+
+  async function exportCsv() {
+    setExporting(true);
+    setError("");
+    try {
+      const r = await callAdmin("users-csv", { query, includeGuests: guests });
+      downloadText(r.filename, r.csv);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const load = useCallback(async (q, g) => {
     setBusy(true);
@@ -74,7 +156,10 @@ export default function Users({ isMobile }) {
           <div style={{ fontSize: 22, fontWeight: 800, color: TEXT }}>Users</div>
           <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>{data ? `${data.matched.toLocaleString("en-IN")} of ${data.total.toLocaleString("en-IN")} ${guests ? "accounts" : "students"}${data.matched > data.users.length ? ` · showing newest ${data.users.length}` : ""}` : "Loading…"}</div>
         </div>
-        <Button variant="secondary" onClick={() => load(query, guests)} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Refresh</Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="secondary" onClick={exportCsv} disabled={exporting || !data} >{exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />} Export CSV</Button>
+          <Button variant="secondary" onClick={() => load(query, guests)} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Refresh</Button>
+        </div>
       </div>
 
       <div style={panel}>
@@ -98,7 +183,7 @@ export default function Users({ isMobile }) {
           <div key={u.uid} onClick={() => setOpen(u.uid)} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr auto" : "minmax(0,2fr) minmax(0,1.6fr) 90px 110px 100px", gap: 12, padding: "10px 0", borderBottom: `1px solid ${BORDER}`, fontSize: 13, cursor: "pointer", alignItems: "center" }}>
             <span style={{ color: TEXT, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {u.name || <span style={{ color: MUTED, fontWeight: 400 }}>No name</span>}
-              {u.disabled && <span style={{ fontSize: 11, color: MUTED, marginLeft: 6 }}>(disabled)</span>}
+              {u.disabled && <span style={{ fontSize: 11, color: RED, marginLeft: 6 }}>(turned off)</span>}
               {isMobile && <div style={{ fontSize: 12, color: MUTED, fontWeight: 400 }}>{u.email || u.phone}</div>}
             </span>
             {!isMobile && <span style={{ color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email || u.phone || "–"}</span>}
@@ -109,7 +194,7 @@ export default function Users({ isMobile }) {
         ))}
         {data && data.users.length === 0 && <div style={{ padding: 24, textAlign: "center", fontSize: 13, color: MUTED }}>No users match.</div>}
       </div>
-      {open && <Detail uid={open} onClose={() => setOpen(null)} />}
+      {open && <Detail uid={open} onClose={() => setOpen(null)} onUserChanged={(u) => setData((x) => x && { ...x, users: x.users.map((r) => (r.uid === u.uid ? u : r)) })} />}
     </div>
   );
 }

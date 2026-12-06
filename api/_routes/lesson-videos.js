@@ -1,12 +1,29 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 import { getPlaybackUrl } from "../../lib/storage.js";
 import { LESSON_VIDEO_COLLECTION, topicInfo, sortLessons } from "../../lib/lessonVideos.js";
+import { VIDEO_EVENTS } from "../../lib/adminOps.js";
 
 // Video lessons for AI Lecture. Catalog: one Firestore doc per subject
 // (lessonVideos/{subject}.lessons — written by scripts/upload-lesson-videos.js), so opening
 // AI Lecture costs one read no matter how many videos exist. Files live in R2 as private
 // objects; every response carries fresh presigned URLs (≈1 hour), and the player re-requests
 // them if one expires mid-lesson. Any signed-in session (guests included) may watch.
+//
+// { event: "start"|"half"|"complete", code } instead of { subject } records a view for the
+// admin panel's Video stats: videoStats/{subject} = { [code]: { start, half, complete, lastAt } }.
+// The player sends each event at most once per lesson per day per browser.
+
+async function recordEvent(code, event) {
+  const info = topicInfo(code);
+  if (!info || !VIDEO_EVENTS.includes(event)) return false;
+  // Nested object + merge: codes contain dots, so they must never be used as field paths.
+  await adminDb.collection("videoStats").doc(info.subject).set(
+    { [info.code]: { [event]: FieldValue.increment(1), lastAt: Date.now() } },
+    { merge: true },
+  );
+  return true;
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -17,6 +34,16 @@ export default async function handler(req, res) {
     await adminAuth.verifyIdToken(token);
   } catch {
     return res.status(401).json({ error: "auth_required" });
+  }
+
+  if (req.body?.event) {
+    try {
+      const ok = await recordEvent(String(req.body.code || ""), String(req.body.event));
+      return res.status(ok ? 200 : 400).json({ ok });
+    } catch (e) {
+      console.error("video event failed:", e.message);
+      return res.status(200).json({ ok: false }); // stats are best-effort
+    }
   }
 
   const subject = String(req.body?.subject || "");

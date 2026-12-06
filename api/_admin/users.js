@@ -1,0 +1,61 @@
+import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
+import { userRow, filterUsers } from "../../lib/admin.js";
+import { PRO_TIERS, grantPro, revokePro, toCsv, USER_CSV_COLUMNS, istDateKey } from "../../lib/adminOps.js";
+import { HttpError, allUserRows, forgetUserRows, requireId } from "./shared.js";
+import { logAdmin } from "./log.js";
+
+// Users page actions: turn an account off/on, give or take away free Pro, export a CSV.
+
+async function proUids() {
+  const snaps = await Promise.all(PRO_TIERS.map((t) => adminDb.collection("users").where(`subscriptions.${t}.active`, "==", true).select().get().catch(() => null)));
+  const map = {};
+  snaps.forEach((snap, i) => snap?.docs.forEach((d) => { map[d.id] = [...(map[d.id] || []), PRO_TIERS[i]]; }));
+  return map;
+}
+
+export const USER_ACTIONS = {
+  // Disabling blocks new sign-ins and revokes refresh tokens, so the app signs them out
+  // within the hour (an ID token already issued stays valid until it expires).
+  async "user-disable"({ uid, disabled }, admin) {
+    const id = requireId(uid, "uid");
+    if (id === admin.uid) throw new HttpError(400, "You can't turn off your own account.");
+    const user = await adminAuth.getUser(id).catch(() => null);
+    if (!user) throw new HttpError(404, "No such user.");
+    const off = disabled !== false;
+    await adminAuth.updateUser(id, { disabled: off });
+    if (off) await adminAuth.revokeRefreshTokens(id);
+    forgetUserRows();
+    await logAdmin(admin, off ? "user-disable" : "user-enable", id, { email: user.email || user.phoneNumber || "" });
+    return { ok: true, user: userRow({ ...user, disabled: off }) };
+  },
+
+  async "user-pro"({ uid, tier, days, revoke }, admin) {
+    const id = requireId(uid, "uid");
+    if (!PRO_TIERS.includes(tier)) throw new HttpError(400, "tier must be haiku or sonnet");
+    const ref = adminDb.collection("users").doc(id);
+    const value = await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const current = snap.exists ? snap.data().subscriptions?.[tier] : null;
+      let next;
+      try {
+        next = revoke ? revokePro(current, admin.email) : grantPro(current, days, admin.email);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+      // Nested object + merge (never a dotted key — set() would store "subscriptions.x" literally).
+      tx.set(ref, { subscriptions: { [tier]: next } }, { merge: true });
+      return next;
+    });
+    await logAdmin(admin, revoke ? "pro-revoke" : "pro-grant", id, { tier, days: revoke ? 0 : Number(days), until: value.expiresAt });
+    return { ok: true, subscription: value };
+  },
+
+  async "users-csv"({ query, includeGuests }, admin) {
+    const rows = (await allUserRows()).filter((r) => includeGuests || r.method !== "Guest");
+    const matched = filterUsers(rows, query).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const pro = await proUids();
+    const csv = toCsv(matched, [...USER_CSV_COLUMNS, { label: "Pro", value: (r) => (pro[r.uid] || []).join(" ") }]);
+    await logAdmin(admin, "users-csv", null, { rows: matched.length });
+    return { csv, filename: `ibuddie-users-${istDateKey()}.csv`, rows: matched.length };
+  },
+};

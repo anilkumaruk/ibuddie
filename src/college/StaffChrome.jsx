@@ -20,7 +20,7 @@ function navItems(isAdmin) {
   ];
 }
 
-export function Sidebar({ data, page, onNavigate, open, onClose, isMobile }) {
+export function Sidebar({ data, page, onNavigate, open, onClose, isMobile, onContactSupport }) {
   const isAdmin = data.role === "admin";
   const body = (
     <div style={{ width: SIDEBAR_WIDTH, height: "100%", background: "#FBFBFE", borderRight: `1px solid ${BORDER}`, display: "flex", flexDirection: "column", padding: "20px 14px" }}>
@@ -59,6 +59,11 @@ export function Sidebar({ data, page, onNavigate, open, onClose, isMobile }) {
         })}
       </nav>
       <div style={{ flex: 1 }} />
+      {onContactSupport && (
+        <button onClick={() => { onContactSupport(); if (isMobile) onClose(); }} style={{ display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", padding: "8px 10px", marginBottom: 8, fontSize: 13, fontWeight: 600, color: TEXT, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+          <Mail size={16} color={INK} /> Contact iBuddie support
+        </button>
+      )}
       <a href="/" target="_blank" rel="noreferrer" style={{ textDecoration: "none", background: PAPER, borderRadius: 14, padding: 14, display: "block" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 700, color: TEXT }}>
           <GraduationCap size={17} color={INK} /> Student app <ExternalLink size={13} color={MUTED} style={{ marginLeft: "auto" }} />
