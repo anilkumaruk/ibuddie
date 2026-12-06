@@ -14,6 +14,7 @@
 // then add one line to ROUTES. Imports stay lazy so each request only loads its handler.
 
 const ROUTES = {
+  admin: () => import("./_routes/admin.js"),
   "cancel-subscription": () => import("./_routes/cancel-subscription.js"),
   college: () => import("./_routes/college.js"),
   "create-subscription": () => import("./_routes/create-subscription.js"),

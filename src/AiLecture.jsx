@@ -155,11 +155,12 @@ export default function AiLecture({ subject, isGeneral, exam }) {
   const isKnownTopic = topicList.includes(topic);
   const isTopicAvailable = availableTopics?.has(topic) ?? false;
   const yearVideos = videoLessons.filter((v) => v.year === pucYear);
-  const videosForChapter = (chapterName) => yearVideos.filter((v) => v.chapter === chapterName);
+  // Videos follow the topic map's chapters; appChapter is the matching chapter in this picker.
+  const videosForChapter = (chapterName) => yearVideos.filter((v) => (v.appChapter || v.chapter) === chapterName);
   const chapterVideos = isKnownTopic ? videosForChapter(topic) : [];
   const watchingLesson = videoLessons.find((v) => v.code === activeVideo);
   const watchingPlaylist = watchingLesson
-    ? videoLessons.filter((v) => v.year === watchingLesson.year && v.chapterNo === watchingLesson.chapterNo)
+    ? videoLessons.filter((v) => v.year === watchingLesson.year && (v.appChapter || v.chapter) === (watchingLesson.appChapter || watchingLesson.chapter))
     : [];
   const askScrollRef = useRef(null);
 
