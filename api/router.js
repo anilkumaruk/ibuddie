@@ -18,12 +18,8 @@ const ROUTES = {
   "cancel-subscription": () => import("./_routes/cancel-subscription.js"),
   college: () => import("./_routes/college.js"),
   "create-subscription": () => import("./_routes/create-subscription.js"),
-  "explain-segment": () => import("./_routes/explain-segment.js"),
   feedback: () => import("./_routes/feedback.js"),
-  "generate-lecture": () => import("./_routes/generate-lecture.js"),
-  "generate-lecture-audio": () => import("./_routes/generate-lecture-audio.js"),
   "guest-quota": () => import("./_routes/guest-quota.js"),
-  "lecture-library": () => import("./_routes/lecture-library.js"),
   "lesson-videos": () => import("./_routes/lesson-videos.js"),
   public: () => import("./_routes/public.js"),
   "send-otp": () => import("./_routes/send-otp.js"),
@@ -31,7 +27,7 @@ const ROUTES = {
   "verify-subscription": () => import("./_routes/verify-subscription.js"),
 };
 
-// Hobby's ceiling. Lecture generation needs 90-150s; everything else finishes far sooner.
+// Hobby's ceiling; admin video uploads and the AI usage reports are the slowest handlers.
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {

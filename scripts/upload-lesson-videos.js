@@ -21,7 +21,7 @@ import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 
-// Same .env.local fallback as scripts/pregenerate-lectures.js: load it before importing
+// Load .env.local before importing
 // anything that reads process.env at module load.
 (function loadEnvLocal() {
   let content;

@@ -1,6 +1,6 @@
-import { useState, useMemo, useRef } from "react";
-import { Loader2, Plus, Pencil, EyeOff, RotateCcw, FileText, Mic, Trash2, Square, Search } from "lucide-react";
-import { TEXT, MUTED, BORDER, PAPER, panel, input, sectionTitle, fmtDate, timeAgo } from "../college/theme.js";
+import { useState, useMemo } from "react";
+import { Loader2, Plus, Pencil, EyeOff, RotateCcw, Trash2, Search } from "lucide-react";
+import { TEXT, MUTED, BORDER, panel, input, sectionTitle, timeAgo } from "../college/theme.js";
 import { Button, ErrorNote, Modal, Field } from "../college/ui.jsx";
 import { TRICKS } from "../data/tricksBank.js";
 import { TOPIC_MAP } from "../data/topicMap.js";
@@ -9,7 +9,7 @@ import { topicCode } from "../../lib/lessonVideos.js";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Loading, Tabs, Pill, Empty, Alert } from "./kit.jsx";
 
-// Content: the Trick Bank, AI Lecture coverage, and the topic map.
+// Content: the Trick Bank and the topic map.
 
 // ---- Tricks ----------------------------------------------------------------------------
 
@@ -158,139 +158,6 @@ function TricksTab({ isMobile }) {
   );
 }
 
-// ---- AI lectures -----------------------------------------------------------------------
-
-const SCRIPT_USD = 0.11; // ≈ 700 in + 11,000 out Sonnet tokens
-
-function DraftViewer({ job, onClose }) {
-  const { data, error } = useAdminData("lecture-draft", job);
-  return (
-    <Modal title={`Draft: ${job.topic} (${job.exam})`} onClose={onClose} width={720}>
-      {!data ? <Loading error={error} /> : data.segments.map((s) => (
-        <div key={s.id} style={{ padding: "10px 0", borderTop: `1px solid ${BORDER}` }}>
-          <div style={{ fontWeight: 700, fontSize: 13.5, color: TEXT }}>{s.id}. {s.title}</div>
-          <ul style={{ margin: "4px 0 6px 18px", padding: 0, fontSize: 12.5, color: TEXT }}>{s.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>
-          <div style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>{s.narration}</div>
-          {s.checkpoint && <div style={{ fontSize: 12, color: TEXT, marginTop: 6, background: PAPER, borderRadius: 8, padding: "6px 10px" }}>Check: {s.checkpoint.question} → <b>{s.checkpoint.options?.[s.checkpoint.correctIndex]}</b></div>}
-        </div>
-      ))}
-    </Modal>
-  );
-}
-
-function LecturesTab() {
-  const [exam, setExam] = useState("NEET");
-  const { data, error, busy, reload } = useAdminData("lecture-status");
-  const [working, setWorking] = useState({}); // key → "script" | "audio"
-  const [queue, setQueue] = useState(null); // { done, total, current }
-  const stopRef = useRef(false);
-  const [viewing, setViewing] = useState(null);
-  const [errors, setErrors] = useState({});
-  const keyOf = (j) => `${j.exam}|${j.subject}|${j.topic}`;
-
-  async function run(action, job) {
-    const k = keyOf(job);
-    setWorking((w) => ({ ...w, [k]: action }));
-    setErrors((e) => ({ ...e, [k]: "" }));
-    try {
-      await callAdmin(action, job);
-      return true;
-    } catch (e) {
-      setErrors((x) => ({ ...x, [k]: e.message }));
-      return false;
-    } finally {
-      setWorking((w) => { const { [k]: _, ...rest } = w; return rest; });
-    }
-  }
-
-  async function single(action, job) {
-    if (action === "lecture-discard" && !window.confirm("Throw away this draft?")) return;
-    await run(action, job);
-    reload({ fresh: true });
-  }
-
-  async function writeAll(subject, chapters) {
-    const missing = chapters.filter((c) => c.status === "missing");
-    if (!missing.length) return;
-    if (!window.confirm(`Write scripts for ${missing.length} ${subject} chapters (${exam})? About 2 minutes each, roughly $${(missing.length * SCRIPT_USD).toFixed(2)} in Claude usage. Keep this tab open; you can stop between chapters.`)) return;
-    stopRef.current = false;
-    for (let i = 0; i < missing.length; i++) {
-      if (stopRef.current) break;
-      setQueue({ done: i, total: missing.length, current: missing[i].topic });
-      await run("lecture-script", { exam, subject, topic: missing[i].topic });
-    }
-    setQueue(null);
-    reload({ fresh: true });
-  }
-
-  if (!data) return <Loading error={error} />;
-  const examData = data.exams.find((e) => e.exam === exam);
-  const all = examData.subjects.flatMap((s) => s.years.flatMap((y) => y.chapters));
-  const count = (st) => all.filter((c) => c.status === st).length;
-
-  return (
-    <div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-        <Tabs value={exam} onChange={setExam} tabs={data.exams.map((e) => ({ key: e.exam, label: e.exam }))} />
-        <span style={{ fontSize: 12.5, color: MUTED, marginLeft: "auto" }}>{count("ready")} live · {count("draft")} drafts · {count("missing")} missing</span>
-        <Button small variant="secondary" onClick={() => reload({ fresh: true })} disabled={busy}>{busy ? <Loader2 size={13} className="spin" /> : <RotateCcw size={13} />}</Button>
-      </div>
-      <Alert tone="gold">
-        Two steps per chapter: <b>Write script</b> (Claude Sonnet, ~2 min, ≈ ${SCRIPT_USD.toFixed(2)}) saves a draft you can read; <b>Publish</b> records the audio and makes it live for students in AI Lecture. Nothing reaches students until you publish.
-      </Alert>
-      {queue && (
-        <div style={{ ...panel, marginBottom: 12, display: "flex", alignItems: "center", gap: 12 }}>
-          <Loader2 size={16} className="spin" />
-          <span style={{ flex: 1, fontSize: 13 }}>Writing {queue.done + 1} of {queue.total}: <b>{queue.current}</b></span>
-          <Button small variant="secondary" onClick={() => { stopRef.current = true; }}><Square size={12} /> Stop after this one</Button>
-        </div>
-      )}
-      {examData.subjects.map((s) => {
-        const chapters = s.years.flatMap((y) => y.chapters);
-        return (
-          <div key={s.subject} style={{ ...panel, marginBottom: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <div style={{ ...sectionTitle, marginBottom: 0 }}>{s.subject} <span style={{ color: MUTED, fontWeight: 500 }}>· {chapters.filter((c) => c.status === "ready").length}/{chapters.length} live</span></div>
-              {chapters.some((c) => c.status === "missing") && <Button small variant="secondary" onClick={() => writeAll(s.subject, chapters)} disabled={!!queue}>Write all missing</Button>}
-            </div>
-            {s.years.map((y) => (
-              <div key={y.puc}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: MUTED, margin: "10px 0 2px" }}>{y.puc.toUpperCase()} PUC</div>
-                {y.chapters.map((c) => {
-                  const job = { exam, subject: s.subject, topic: c.topic };
-                  const w = working[keyOf(job)];
-                  const err = errors[keyOf(job)];
-                  return (
-                    <div key={c.topic} style={{ padding: "7px 0", borderTop: `1px solid ${BORDER}` }}>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                        <span style={{ flex: 1, minWidth: 160, fontSize: 13, color: TEXT }}>{c.topic}</span>
-                        {c.status === "ready" && <Pill tone="green">Live</Pill>}
-                        {c.status === "draft" && <Pill tone="gold">Draft · {fmtDate(c.draftAt)}</Pill>}
-                        {w ? <span style={{ fontSize: 12, color: MUTED, display: "flex", gap: 6, alignItems: "center" }}><Loader2 size={13} className="spin" />{w === "lecture-script" ? "Writing… ~2 min" : w === "lecture-audio" ? "Recording audio…" : "Working…"}</span> : (
-                          <>
-                            {c.status === "missing" && <Button small variant="secondary" onClick={() => single("lecture-script", job)} disabled={!!queue}><FileText size={12} /> Write script</Button>}
-                            {c.status === "draft" && <>
-                              <Button small variant="secondary" onClick={() => setViewing(job)}>Read</Button>
-                              <Button small onClick={() => single("lecture-audio", job)}><Mic size={12} /> Publish</Button>
-                              <Button small variant="ghost" onClick={() => single("lecture-discard", job)}><Trash2 size={13} /></Button>
-                            </>}
-                          </>
-                        )}
-                      </div>
-                      {err && <div style={{ fontSize: 12, color: "var(--ib-red, #B23B3B)", marginTop: 4 }}>{err}</div>}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        );
-      })}
-      {viewing && <DraftViewer job={viewing} onClose={() => setViewing(null)} />}
-    </div>
-  );
-}
-
 // ---- Topic map -------------------------------------------------------------------------
 
 function TopicMapTab() {
@@ -319,7 +186,7 @@ function TopicMapTab() {
         {matches.map((m) => (
           <div key={m.code} style={{ display: "flex", gap: 10, padding: "7px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
             <code style={{ flexShrink: 0 }}>{m.code}</code>
-            <span style={{ color: TEXT }}>{m.t}<div style={{ fontSize: 11.5, color: MUTED }}>{m.s} · {m.y} PUC · {m.ch.name}{m.ch.app ? ` → shows under "${m.ch.app}"` : ""}</div></span>
+            <span style={{ color: TEXT }}>{m.t}<div style={{ fontSize: 11.5, color: MUTED }}>{m.s} · {m.y} PUC · {m.ch.name}</div></span>
           </div>
         ))}
         {q && !matches.length && <Empty>No topic matches.</Empty>}
@@ -332,10 +199,9 @@ export default function Content({ isMobile }) {
   const [tab, setTab] = useState("tricks");
   return (
     <div>
-      <PageHeader title="Content" subtitle="Trick Bank, AI Lecture coverage and the topic map." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: "tricks", label: "Tricks" }, { key: "lectures", label: "AI lectures" }, { key: "topics", label: "Topic map" }]} />
+      <PageHeader title="Content" subtitle="Trick Bank and the topic map." />
+      <Tabs value={tab} onChange={setTab} tabs={[{ key: "tricks", label: "Tricks" }, { key: "topics", label: "Topic map" }]} />
       {tab === "tricks" && <TricksTab isMobile={isMobile} />}
-      {tab === "lectures" && <LecturesTab />}
       {tab === "topics" && <TopicMapTab />}
     </div>
   );

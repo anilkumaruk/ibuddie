@@ -3,9 +3,9 @@
 // Topic IDs: SUBJECT+YEAR-CHAPTER.TOPIC, e.g. PHY1-04.05 = Physics 1st PUC, ch 4, topic 5.
 // Video lesson files are named with these IDs (see lib/lessonVideos.js).
 //
-// `app` is the matching chapter in PUC_SYLLABUS (src/data/pucSyllabus.js), which the rest of
-// the app (AI Lecture, Mock Test, PYQ) still uses: the older syllabus groups some chapters
-// (e.g. Biology's 19 chapters into 5 units), so videos are shown under that chapter there.
+// AI Lecture lists videos straight from this map (chapter → topic). `app` is the matching
+// chapter in PUC_SYLLABUS (src/data/pucSyllabus.js), which Mock Test and PYQ still use: the
+// older syllabus groups some chapters (e.g. Biology's 19 chapters into 5 units).
 // Generated from the PDF; edit the PDF and regenerate rather than hand-editing numbering.
 
 export const TOPIC_MAP = {
