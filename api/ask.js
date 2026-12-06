@@ -4,6 +4,8 @@ import {
   GUEST_LIMIT_TITLE,
   GUEST_LIMIT_SUBTITLE,
   GUEST_REMAINING_HEADER,
+  USAGE_KEY_HEADER,
+  USAGE_KEY_PREFIX,
 } from "../lib/guestQuota.js";
 
 export const config = { runtime: "edge" };
@@ -38,7 +40,33 @@ async function callQuota(req, authorization, action) {
   return { status: res.status, ...data };
 }
 
-export default async function handler(req) {
+// After an answer finishes streaming, its token counts go to /api/guest-quota "usage" (the
+// admin panel's AI costs page). The key proves the report came from this server. Logging
+// never delays or breaks an answer: the text has already been sent when it runs, and
+// failures are swallowed.
+async function usageKey() {
+  const data = new TextEncoder().encode(USAGE_KEY_PREFIX + process.env.ANTHROPIC_API_KEY);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function usageReporter(req, authorization, model, context) {
+  if (!process.env.ANTHROPIC_API_KEY) return () => {};
+  return (tokens) => {
+    const p = (async () => {
+      const res = await fetch(quotaEndpoint(req), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: authorization, [USAGE_KEY_HEADER]: await usageKey() },
+        body: JSON.stringify({ action: "usage", model, in: tokens.in || 0, out: tokens.out || 0 }),
+      });
+      if (!res.ok) console.error("Usage log returned", res.status);
+    })().catch((e) => console.error("Usage log failed:", e.message));
+    context?.waitUntil?.(p);
+    return p;
+  };
+}
+
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
@@ -74,16 +102,18 @@ export default async function handler(req) {
   if (isGuest && !gate.granted) return guestLimitResponse();
 
   const { question, systemPrompt, image, model, history } = await req.json();
+  const usageModel = ["haiku", "sonnet", "ibuddie"].includes(model) ? model : "gemini";
+  const onUsage = usageReporter(req, authorization, usageModel, context);
 
   let response;
   if (model === "haiku") {
-    response = await streamFromClaude(question, systemPrompt, image, "claude-haiku-4-5-20251001", history);
+    response = await streamFromClaude(question, systemPrompt, image, "claude-haiku-4-5-20251001", history, onUsage);
   } else if (model === "sonnet") {
-    response = await streamFromClaude(question, systemPrompt, image, "claude-sonnet-5", history);
+    response = await streamFromClaude(question, systemPrompt, image, "claude-sonnet-5", history, onUsage);
   } else if (model === "ibuddie") {
-    response = await streamFromOllama(question, systemPrompt);
+    response = await streamFromOllama(question, systemPrompt, onUsage);
   } else {
-    response = await streamFromGemini(question, systemPrompt, image);
+    response = await streamFromGemini(question, systemPrompt, image, onUsage);
   }
 
   // Nothing is counted until this point, which is what makes a failed AI request free:
@@ -125,7 +155,7 @@ export default async function handler(req) {
 // `history` is optional — an array of prior { role: "user"|"assistant", content } turns from
 // a multi-turn session (e.g. Voice Viva mode's running oral-exam transcript). Every other
 // caller omits it, which preserves the original single-turn behavior exactly.
-async function streamFromClaude(question, systemPrompt, image, modelId, history) {
+async function streamFromClaude(question, systemPrompt, image, modelId, history, onUsage) {
   const content = image
     ? [
         { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } },
@@ -163,6 +193,7 @@ async function streamFromClaude(question, systemPrompt, image, modelId, history)
   const stream = new ReadableStream({
     async start(controller) {
       let buffer = "";
+      const tokens = { in: 0, out: 0 };
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -177,6 +208,12 @@ async function streamFromClaude(question, systemPrompt, image, modelId, history)
             const evt = JSON.parse(jsonStr);
             if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
               controller.enqueue(encoder.encode(evt.delta.text));
+            } else if (evt.type === "message_start") {
+              const u = evt.message?.usage || {};
+              tokens.in = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+              tokens.out = u.output_tokens || 0;
+            } else if (evt.type === "message_delta" && evt.usage?.output_tokens != null) {
+              tokens.out = evt.usage.output_tokens; // cumulative
             }
           } catch {
             // ignore partial/incomplete JSON lines
@@ -184,6 +221,7 @@ async function streamFromClaude(question, systemPrompt, image, modelId, history)
         }
       }
       controller.close();
+      await onUsage?.(tokens);
     },
   });
 
@@ -191,7 +229,7 @@ async function streamFromClaude(question, systemPrompt, image, modelId, history)
 }
 
 // ---- Free tier: Gemini ----
-async function streamFromGemini(question, systemPrompt, image) {
+async function streamFromGemini(question, systemPrompt, image, onUsage) {
   const parts = image
     ? [{ inline_data: { mime_type: image.mediaType, data: image.data } }, { text: question }]
     : [{ text: question }];
@@ -220,6 +258,7 @@ async function streamFromGemini(question, systemPrompt, image) {
   const stream = new ReadableStream({
     async start(controller) {
       let buffer = "";
+      const tokens = { in: 0, out: 0 };
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -234,12 +273,17 @@ async function streamFromGemini(question, systemPrompt, image) {
             const evt = JSON.parse(jsonStr);
             const text = evt?.candidates?.[0]?.content?.parts?.[0]?.text;
             if (text) controller.enqueue(encoder.encode(text));
+            if (evt?.usageMetadata) {
+              tokens.in = evt.usageMetadata.promptTokenCount || tokens.in;
+              tokens.out = evt.usageMetadata.candidatesTokenCount || tokens.out;
+            }
           } catch {
             // ignore partial/incomplete JSON lines
           }
         }
       }
       controller.close();
+      await onUsage?.(tokens);
     },
   });
 
@@ -252,7 +296,7 @@ async function streamFromGemini(question, systemPrompt, image) {
 // OLLAMA_SERVER_URL / OLLAMA_AUTH_TOKEN point this at the always-on Oracle Cloud VM in
 // production. Left unset, it falls back to 127.0.0.1 for local `vercel dev` testing
 // against Ollama running on this same machine, same as before.
-async function streamFromOllama(question, systemPrompt) {
+async function streamFromOllama(question, systemPrompt, onUsage) {
   const baseUrl = process.env.OLLAMA_SERVER_URL || "http://127.0.0.1:11434";
   const authToken = process.env.OLLAMA_AUTH_TOKEN; // only needed once a remote server is in front of nginx's auth check
 
@@ -338,6 +382,7 @@ async function streamFromOllama(question, systemPrompt) {
         }
 
         controller.close();
+        await onUsage?.({ in: 0, out: 0 }); // self-hosted: counted as a question, no token cost
       } catch (error) {
         controller.error(error);
       }

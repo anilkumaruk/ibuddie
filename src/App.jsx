@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
-  ClipboardCheck, Calendar, Settings, Bell, Mic,
+  ClipboardCheck, Calendar, Settings, Mic,
   Paperclip, Camera, Send, PlayCircle, Crown,
   ChevronDown, Copy, Check,
   ChevronLeft, ChevronRight, Plus, MessageSquare, Menu,
@@ -27,6 +27,8 @@ import { renderFormula } from "./renderFormula.jsx";
 import CollegeHub from "./CollegeHub.jsx";
 import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
+import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
+import ReportProblem from "./ReportProblem.jsx";
 
 const MODELS = {
   // gemini: { id: "gemini", label: "Gemini", freeLimit: 20, period: "day", upgradable: false }, // paused — re-add to MODEL_ORDER when ready
@@ -188,6 +190,9 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 768 : false));
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(null); // null | "new" | "mine"
+  const [supportUnread, setSupportUnread] = useState(false); // set by the admin panel when the team replies
+  const notices = useNotices(exam);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(() => {
     try {
       return localStorage.getItem("ibuddie_wake_word") === "true";
@@ -382,6 +387,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       }
 
       const data = snap.data();
+      setSupportUnread(Boolean(data.supportUnread));
       let subs = { ...defaultSubs, ...(data.subscriptions || {}) };
 
       // Drop any subscription (haiku, sonnet — independent of each other) that's expired
@@ -1971,7 +1977,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   <span style={{ fontSize: isMobile ? 7 : 11, color: "#8C7D6B", borderLeft: "1px solid #E4E2DA", paddingLeft: isMobile ? 4 : 8, marginLeft: 1 }}>{xp} XP</span>
                 </div>
               )}
-              <Bell size={isMobile ? 10 : 17} color="#8C7D6B" />
+              <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
               <div
                 onClick={() => setProfileOpen((v) => !v)}
                 style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 8, background: "#FFFFFF", padding: isMobile ? "3px 6px 3px 3px" : "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
@@ -1994,6 +2000,18 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     Settings
                   </div>
                   <div
+                    onClick={() => { setProfileOpen(false); setReportOpen("new"); }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer" }}
+                  >
+                    Report a problem
+                  </div>
+                  <div
+                    onClick={() => { setProfileOpen(false); setReportOpen("mine"); }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+                  >
+                    My reports{supportUnread && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#D9420D" }} />}
+                  </div>
+                  <div
                     onClick={() => { setProfileOpen(false); onLogout && onLogout(); }}
                     style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#B23B3B", borderRadius: 8, cursor: "pointer" }}
                   >
@@ -2003,6 +2021,20 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               )}
             </div>
           </div>
+
+          <NoticeBanner notices={notices} isMobile={isMobile} />
+          {reportOpen && (
+            <ReportProblem
+              startOn={reportOpen}
+              page={view}
+              onClose={() => setReportOpen(null)}
+              onSeen={() => {
+                if (!supportUnread) return;
+                setSupportUnread(false);
+                if (user?.uid) updateDoc(doc(db, "users", user.uid), { supportUnread: false }).catch(() => {});
+              }}
+            />
+          )}
 
           {/* Subject cards + exam pills */}
           <div style={{ display: view === "college" ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>

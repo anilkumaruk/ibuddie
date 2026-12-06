@@ -10,6 +10,7 @@ import { summarizeGroup, parseRoster, normalizePhone, normalizeEmail, studentsTo
 import { INK, TEXT, MUTED, BORDER, PAPER, GREEN, GOLD, EXAMS, card, panel, input, sectionTitle, fmtDate } from "./theme.js";
 import { Button, Field, ErrorNote, Modal, StatTile, BarList, StatusTag, CodeBox, AnnouncementItem } from "./ui.jsx";
 import { Sidebar, TopBar } from "./StaffChrome.jsx";
+import ReportProblem from "../ReportProblem.jsx";
 import {
   StatCards, TrendCard, SubjectCard, ActivityCard, AttentionCard, QuickActions,
   ClassOverviewCard, TeacherOverviewCard, AnnouncementsCard,
@@ -636,6 +637,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
   const isAdmin = data.role === "admin";
   const [page, setPage] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [openClassId, setOpenClassId] = useState(null);
   const [openStudentUid, setOpenStudentUid] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -828,7 +830,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "var(--ib-page, #F7F7FB)" }}>
-      <Sidebar data={data} page={page} onNavigate={go} open={menuOpen} onClose={() => setMenuOpen(false)} isMobile={isMobile} />
+      <Sidebar data={data} page={page} onNavigate={go} open={menuOpen} onClose={() => setMenuOpen(false)} isMobile={isMobile} onContactSupport={() => setSupportOpen(true)} />
       <div ref={mainRef} style={{ flex: 1, minWidth: 0 }}>
         <TopBar
           data={data}
@@ -843,6 +845,14 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
           onInvites={() => go("classes")}
         />
         <main style={{ padding: isMobile ? "18px 12px 40px" : "28px 28px 48px", display: "flex", flexDirection: "column", gap: 18, maxWidth: 1400, opacity: busy ? 0.7 : 1, transition: "opacity 0.15s" }}>
+          {data.college.status && data.college.status !== "approved" && (
+            <div style={{ background: data.college.status === "pending" ? "#FBF5E4" : "var(--ib-red-soft, #FBEFEF)", border: `1px solid ${data.college.status === "pending" ? "#EADBB0" : "var(--ib-red-line, #EBCACA)"}`, color: data.college.status === "pending" ? "var(--ib-gold, #8F6A08)" : "var(--ib-red, #B23B3B)", borderRadius: 14, padding: "12px 16px", fontSize: 13.5, lineHeight: 1.5 }}>
+              {data.college.status === "pending"
+                ? <><b>Waiting for iBuddie to approve {data.college.name}.</b> You can set up classes and add students now; teachers and students can join once it's approved (usually within a day).</>
+                : <><b>{data.college.name}'s iBuddie access is paused.</b> {data.college.statusNote ? `Reason: ${data.college.statusNote}. ` : ""}You can still view your dashboard but can't make changes.</>}
+              {" "}<button onClick={() => setSupportOpen(true)} style={{ border: "none", background: "none", padding: 0, color: "inherit", fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit", fontSize: "inherit" }}>Contact support</button>
+            </div>
+          )}
           {content}
         </main>
       </div>
@@ -852,6 +862,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
       )}
       {modal?.type === "addStudents" && <AddStudentsModal cls={modal.cls} classes={data.classes} onClose={() => setModal(null)} reload={reload} onCreateClass={startCreateClass} />}
       {modal?.type === "addTeacher" && <AddTeacherModal onClose={() => setModal(null)} reload={reload} />}
+      {supportOpen && <ReportProblem source="staff" page={`staff: ${page}`} onClose={() => setSupportOpen(false)} />}
       {modal?.type === "announce" && (
         <AnnouncementModal classes={data.classes} isAdmin={isAdmin} defaultClassId={modal.classId} onClose={() => setModal(null)} reload={reload} />
       )}

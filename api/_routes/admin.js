@@ -1,10 +1,17 @@
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
-import { isPlatformAdmin, userRow, summarizeUsers, filterUsers, summarizeVideos } from "../../lib/admin.js";
+import { userRow, summarizeUsers, filterUsers, summarizeVideos } from "../../lib/admin.js";
 import {
   LESSON_VIDEO_COLLECTION, VIDEO_VARIANTS, topicInfo, allTopics, lessonObjectKeys, sortLessons,
   upsertLesson, removeLessonVariant,
 } from "../../lib/lessonVideos.js";
 import { getPlaybackUrl, presignR2Put, headR2, deleteAudio, r2KeyFromRef } from "../../lib/storage.js";
+import { collegeStatus } from "../../lib/adminOps.js";
+import { HttpError, requireAdmin, allUserRows, catalogLessons, countWhere } from "../_admin/shared.js";
+import { USER_ACTIONS } from "../_admin/users.js";
+import { COLLEGE_ACTIONS } from "../_admin/colleges.js";
+import { INBOX_ACTIONS } from "../_admin/inbox.js";
+import { CONTENT_ACTIONS } from "../_admin/content.js";
+import { STATS_ACTIONS, aiSummary } from "../_admin/stats.js";
 
 // iBuddie admin panel (admin.ibuddie.in → /admin/). One function with an `action` field, like
 // /api/college. Every call needs a Firebase ID token whose verified email is in ADMIN_EMAILS
@@ -16,60 +23,12 @@ import { getPlaybackUrl, presignR2Put, headR2, deleteAudio, r2KeyFromRef } from 
 //   3. video-save → we HEAD the objects to confirm them, then upsert lessonVideos/{subject}
 //
 // Firestore cost: users come from Firebase Auth (no reads); the video catalog is 4 docs.
+//
+// Other pages' actions live in api/_admin/ (users, colleges, inbox, content, stats) and are
+// merged into ACTIONS below.
 
-const SUBJECTS = ["Physics", "Chemistry", "Mathematics", "Biology"];
 const MAX_USERS_LISTED = 200;
-const MAX_AUTH_PAGES = 20; // 20k accounts — far beyond today's numbers; keeps one call bounded
-const USERS_CACHE_MS = 60_000;
 const MAX_VIDEO_BYTES = 2 * 1024 ** 3;
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-async function requireAdmin(req) {
-  const token = (req.headers.authorization || "").replace(/^Bearer /, "");
-  if (!token) throw new HttpError(401, "Sign in first.");
-  let decoded;
-  try {
-    decoded = await adminAuth.verifyIdToken(token);
-  } catch {
-    throw new HttpError(401, "Your session expired. Sign in again.");
-  }
-  if (!process.env.ADMIN_EMAILS && decoded.admin !== true) throw new HttpError(403, "ADMIN_EMAILS isn't set on the server, so nobody can use the admin panel yet.");
-  if (!isPlatformAdmin(decoded, process.env.ADMIN_EMAILS)) throw new HttpError(403, `${decoded.email || "This account"} isn't an iBuddie admin.`);
-  return decoded;
-}
-
-// All Firebase Auth users as table rows. Cached briefly per warm instance so switching between
-// Overview and Users doesn't re-list.
-let usersCache = { at: 0, rows: null };
-async function allUserRows() {
-  if (usersCache.rows && Date.now() - usersCache.at < USERS_CACHE_MS) return usersCache.rows;
-  const rows = [];
-  let pageToken;
-  for (let i = 0; i < MAX_AUTH_PAGES; i++) {
-    const page = await adminAuth.listUsers(1000, pageToken);
-    rows.push(...page.users.map(userRow));
-    pageToken = page.pageToken;
-    if (!pageToken) break;
-  }
-  usersCache = { at: Date.now(), rows };
-  return rows;
-}
-
-async function catalogLessons() {
-  const snaps = await Promise.all(SUBJECTS.map((s) => adminDb.collection(LESSON_VIDEO_COLLECTION).doc(s).get()));
-  return snaps.flatMap((snap) => (snap.exists ? snap.data().lessons || [] : []));
-}
-
-async function countWhere(query) {
-  const snap = await query.count().get();
-  return snap.data().count;
-}
 
 function requireTopic(code) {
   const info = topicInfo(code);
@@ -87,13 +46,24 @@ const ACTIONS = {
     return { email: admin.email, name: admin.name || "" };
   },
 
+  // Sidebar counters: colleges waiting for approval, unanswered messages, AI spend alerts.
+  async badges() {
+    const [pendingColleges, openFeedback, ai] = await Promise.all([
+      countWhere(adminDb.collection("colleges").where("status", "==", "pending")).catch(() => 0),
+      countWhere(adminDb.collection("feedback").where("status", "==", "open")).catch(() => 0),
+      aiSummary(7).catch(() => null),
+    ]);
+    return { pendingColleges, openFeedback, aiAlerts: ai?.alerts || [], aiToday: ai?.today || null };
+  },
+
   async overview() {
-    const [rows, lessons, haiku, sonnet, colleges] = await Promise.all([
+    const [rows, lessons, haiku, sonnet, colleges, ai] = await Promise.all([
       allUserRows(),
       catalogLessons(),
       countWhere(adminDb.collection("users").where("subscriptions.haiku.active", "==", true)).catch(() => null),
       countWhere(adminDb.collection("users").where("subscriptions.sonnet.active", "==", true)).catch(() => null),
       countWhere(adminDb.collection("colleges")).catch(() => null),
+      aiSummary(30).catch(() => null),
     ]);
     const recent = rows.filter((r) => r.method !== "Guest").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 8);
     return {
@@ -102,6 +72,7 @@ const ACTIONS = {
       pro: haiku == null && sonnet == null ? null : { haiku: haiku || 0, sonnet: sonnet || 0 },
       colleges,
       videos: summarizeVideos(lessons, allTopics().length),
+      ai: ai ? { today: ai.today, month: ai.month, alerts: ai.alerts } : null,
     };
   },
 
@@ -120,12 +91,14 @@ const ACTIONS = {
     ]);
     if (!user) throw new HttpError(404, "No such user.");
     const d = snap.exists ? snap.data() : {};
+    const m = membership.exists ? membership.data() : null;
+    const college = m ? await adminDb.collection("colleges").doc(m.collegeId).get() : null;
     return {
       user: userRow(user),
       subscriptions: d.subscriptions || {},
       streak: d.streak || null,
       stats: { xp: d.xp || 0, doubts: d.totalDoubtsAsked || 0, tests: d.totalTestsCompleted || 0 },
-      college: membership.exists ? { collegeId: membership.data().collegeId, role: membership.data().role } : null,
+      college: m ? { collegeId: m.collegeId, role: m.role, name: college?.data()?.name || "", status: collegeStatus(college?.data()) } : null,
     };
   },
 
@@ -185,6 +158,12 @@ const ACTIONS = {
     });
     return { ok: true, code: info.code };
   },
+
+  ...USER_ACTIONS,
+  ...COLLEGE_ACTIONS,
+  ...INBOX_ACTIONS,
+  ...CONTENT_ACTIONS,
+  ...STATS_ACTIONS,
 
   async "video-delete"({ code, variant }) {
     const info = requireTopic(code);

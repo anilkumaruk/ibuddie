@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, CheckCircle2, ArrowLeft, Film, SkipForward, RotateCcw, Smartphone, Monitor } from "lucide-react";
+import { authHeaders } from "./apiAuth.js";
 
 // Video lessons inside AI Lecture: a lesson list and a player. Catalog + presigned R2 URLs
 // come from /api/lesson-videos (see AiLecture.jsx). Watch progress is kept per device in
 // localStorage — resume position per lesson+orientation, and a "watched" mark at 90%.
+//
+// For the admin panel's Video stats, the player also reports "start" (3 s of playback),
+// "half" (50%) and "complete" (90% or the end) — each at most once per lesson per day on
+// this device, so re-watching or scrubbing doesn't inflate the numbers.
 
 const INK = "#17140F";
 const TEXT = "#2B2018";
@@ -37,6 +42,23 @@ function read(key) {
   } catch {
     return null;
   }
+}
+
+const STARTED_AFTER_SEC = 3;
+const today = () => new Date().toDateString();
+
+function trackVideo(code, event) {
+  const key = `ibuddie_video_evt_${code}_${event}`;
+  if (read(key) === today()) return;
+  store(key, today());
+  authHeaders()
+    .then((headers) => fetch("/api/lesson-videos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ event, code }),
+      keepalive: true,
+    }))
+    .catch(() => {}); // stats are best-effort
 }
 
 const posKey = (code, variant) => `ibuddie_video_pos_${code}_${variant}`;
@@ -113,6 +135,7 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
   const lastSaved = useRef(0);
   const pendingSeek = useRef(null); // set when reloading after an expired URL
   const retried = useRef(false);
+  const tracked = useRef(new Set()); // events already sent for this lesson in this session
 
   const src = lesson?.sources[variant] || lesson?.sources.landscape || lesson?.sources.portrait;
   const idx = lessons.findIndex((l) => l.code === lesson?.code);
@@ -124,6 +147,16 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
     retried.current = false;
     pendingSeek.current = null;
   }, [lesson?.code, variant]);
+
+  useEffect(() => {
+    tracked.current = new Set();
+  }, [lesson?.code]);
+
+  function track(event) {
+    if (tracked.current.has(event)) return;
+    tracked.current.add(event);
+    trackVideo(lesson.code, event);
+  }
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;
@@ -154,7 +187,15 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
       lastSaved.current = v.currentTime;
       store(posKey(lesson.code, variant), Math.floor(v.currentTime));
     }
-    if (v.duration && v.currentTime / v.duration >= WATCHED_AT) store(doneKey(lesson.code), 1);
+    if (!v.paused && v.currentTime >= STARTED_AFTER_SEC) track("start");
+    if (v.duration) {
+      const at = v.currentTime / v.duration;
+      if (at >= 0.5) track("half");
+      if (at >= WATCHED_AT) {
+        store(doneKey(lesson.code), 1);
+        track("complete");
+      }
+    }
   }
 
   async function onError() {
@@ -169,6 +210,8 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
   function onEnded() {
     store(posKey(lesson.code, variant), null);
     store(doneKey(lesson.code), 1);
+    track("start");
+    track("complete");
     setEnded(true);
   }
 

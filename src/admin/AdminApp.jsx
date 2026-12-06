@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
-import { Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck } from "lucide-react";
+import {
+  Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone,
+  BookOpen, BarChart3, IndianRupee, Cpu,
+} from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
 import { Button, ErrorNote, BrandLogo } from "../college/ui.jsx";
@@ -8,6 +11,13 @@ import { callAdmin } from "./api.js";
 import Overview from "./Overview.jsx";
 import VideoLibrary from "./VideoLibrary.jsx";
 import Users from "./Users.jsx";
+import Colleges from "./Colleges.jsx";
+import Feedback from "./Feedback.jsx";
+import Notices from "./Notices.jsx";
+import Content from "./Content.jsx";
+import VideoStats from "./VideoStats.jsx";
+import Payments from "./Payments.jsx";
+import AiCosts from "./AiCosts.jsx";
 
 // iBuddie admin panel (/admin/, served at admin.ibuddie.in). Google sign-in, then /api/admin
 // confirms the account is on ADMIN_EMAILS — this page only decides what to show; every action
@@ -25,10 +35,18 @@ const BASE_CSS = `
 `;
 
 const PAGES = [
-  { key: "overview", label: "Overview", icon: Home },
-  { key: "videos", label: "Video lessons", icon: Film },
-  { key: "users", label: "Users", icon: UsersIcon },
+  { key: "overview", label: "Overview", icon: Home, component: Overview },
+  { key: "users", label: "Users", icon: UsersIcon, component: Users },
+  { key: "colleges", label: "Colleges", icon: School, component: Colleges, badge: "pendingColleges" },
+  { key: "feedback", label: "Feedback", icon: Inbox, component: Feedback, badge: "openFeedback" },
+  { key: "notices", label: "Notices", icon: Megaphone, component: Notices },
+  { key: "content", label: "Content", icon: BookOpen, component: Content },
+  { key: "videos", label: "Video lessons", icon: Film, component: VideoLibrary },
+  { key: "video-stats", label: "Video stats", icon: BarChart3, component: VideoStats },
+  { key: "payments", label: "Payments", icon: IndianRupee, component: Payments },
+  { key: "ai", label: "AI costs", icon: Cpu, component: AiCosts, badge: "aiAlerts" },
 ];
+const BADGE_REFRESH_MS = 5 * 60_000;
 const SIDEBAR_WIDTH = 236;
 
 const pageFromHash = () => {
@@ -87,28 +105,37 @@ function SignIn({ error: outerError, signedInAs }) {
   );
 }
 
-function Sidebar({ page, onNavigate, admin, onSignOut, isMobile, onClose }) {
+function badgeValue(badges, key) {
+  const v = badges?.[key];
+  return Array.isArray(v) ? (v.length ? "!" : 0) : v || 0;
+}
+
+function Sidebar({ page, onNavigate, admin, onSignOut, isMobile, onClose, badges }) {
   return (
     <div style={{ width: SIDEBAR_WIDTH, height: "100%", background: "#FBFBFE", borderRight: `1px solid ${BORDER}`, display: "flex", flexDirection: "column", padding: "20px 14px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 8px", marginBottom: 26 }}>
         <BrandLogo size={24} badge="ADMIN" />
         {isMobile && <X size={20} color={MUTED} style={{ cursor: "pointer" }} onClick={onClose} />}
       </div>
-      <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <nav style={{ display: "flex", flexDirection: "column", gap: 2, overflowY: "auto" }}>
         {PAGES.map((item) => {
           const active = page === item.key;
+          const badge = item.badge ? badgeValue(badges, item.badge) : 0;
           return (
             <button
               key={item.key}
               onClick={() => onNavigate(item.key)}
               style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", borderRadius: 11, border: "none", cursor: "pointer",
+                display: "flex", alignItems: "center", gap: 12, padding: "9px 14px", borderRadius: 11, border: "none", cursor: "pointer",
                 fontSize: 14, fontWeight: active ? 600 : 500, textAlign: "left",
                 background: active ? "linear-gradient(135deg, #5B3FE0, #4A32C2)" : "transparent",
                 color: active ? "#FFFFFF" : TEXT, boxShadow: active ? "0 6px 14px rgba(91,63,224,0.25)" : "none",
               }}
             >
-              <item.icon size={18} /> {item.label}
+              <item.icon size={18} /> <span style={{ flex: 1 }}>{item.label}</span>
+              {badge ? (
+                <span style={{ minWidth: 20, height: 20, borderRadius: 999, padding: "0 6px", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", background: active ? "#FFFFFF" : item.badge === "aiAlerts" ? "#B23B3B" : "#5B3FE0", color: active ? "#4A32C2" : "#FFFFFF" }}>{badge}</span>
+              ) : null}
             </button>
           );
         })}
@@ -135,7 +162,18 @@ export default function AdminApp() {
   const [denied, setDenied] = useState("");
   const [page, setPage] = useState(pageFromHash);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [badges, setBadges] = useState(null);
   const isMobile = useIsMobile();
+
+  const refreshBadges = useCallback(() => {
+    callAdmin("badges").then(setBadges).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!admin) return undefined;
+    refreshBadges();
+    const t = setInterval(refreshBadges, BADGE_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [admin, refreshBadges]);
 
   useEffect(() => {
     const style = document.createElement("style");
@@ -174,8 +212,8 @@ export default function AdminApp() {
   }
   if (!admin) return <SignIn error={denied} signedInAs={user && !user.isAnonymous ? user.email : ""} />;
 
-  const sidebar = <Sidebar page={page} onNavigate={navigate} admin={admin} onSignOut={() => signOut(auth)} isMobile={isMobile} onClose={() => setMenuOpen(false)} />;
-  const Page = { overview: Overview, videos: VideoLibrary, users: Users }[page];
+  const sidebar = <Sidebar page={page} onNavigate={navigate} admin={admin} onSignOut={() => signOut(auth)} isMobile={isMobile} onClose={() => setMenuOpen(false)} badges={badges} />;
+  const Page = PAGES.find((p) => p.key === page).component;
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -194,7 +232,7 @@ export default function AdminApp() {
           </div>
         )}
         <div style={{ maxWidth: 1180, margin: "0 auto", padding: isMobile ? 16 : "28px 32px" }}>
-          <Page isMobile={isMobile} onNavigate={navigate} />
+          <Page isMobile={isMobile} onNavigate={navigate} onBadgeChange={refreshBadges} badges={badges} />
         </div>
       </main>
     </div>

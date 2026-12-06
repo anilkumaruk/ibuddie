@@ -45,8 +45,10 @@ export default async function handler(req, res) {
         // current_end is the timestamp (seconds) this billing cycle is paid through —
         // that's the real "unlimited access until" date, refreshed on every renewal.
         const expiresAt = sub.current_end ? sub.current_end * 1000 : Date.now() + 35 * 24 * 60 * 60 * 1000;
+        // Nested object + merge. A dotted key ("subscriptions.haiku") would be stored by
+        // set() as one literal field name, so renewals never reached the field the app reads.
         await ref.set(
-          { [`subscriptions.${tier}`]: { active: true, expiresAt, subscriptionId: sub.id, status: sub.status } },
+          { subscriptions: { [tier]: { active: true, expiresAt, subscriptionId: sub.id, status: sub.status } } },
           { merge: true }
         );
       } else if (type === "subscription.cancelled" || type === "subscription.completed" || type === "subscription.halted") {
@@ -54,7 +56,7 @@ export default async function handler(req, res) {
         // access ends now (cancelled-with-cycle-end already kept access until the
         // paid-through date via subscription.charged, so this is the real cutoff).
         await ref.set(
-          { [`subscriptions.${tier}`]: { active: false, expiresAt: 0, subscriptionId: sub.id, status: type } },
+          { subscriptions: { [tier]: { active: false, expiresAt: 0, subscriptionId: sub.id, status: type } } },
           { merge: true }
         );
       }

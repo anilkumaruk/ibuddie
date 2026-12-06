@@ -3,12 +3,13 @@ import {
   generateCode, normalizeCode, normalizePhone, normalizeEmail, inviteKey, MAX_ROSTER_ROWS,
   summarizeStudent, summarizeGroup,
 } from "../../lib/collegeStats.js";
+import { collegeStatus, collegeBlockReason } from "../../lib/adminOps.js";
 
 // College / teacher dashboards. One function with an `action` field (keeps the Vercel
 // function count down). Roles live ONLY in server-written collections — never on
 // users/{uid}, which the client writes freely and could use to self-promote:
 //
-//   colleges/{collegeId}                          { name, city, createdBy, createdAt, teacherCode }
+//   colleges/{collegeId}                          { name, city, createdBy, createdAt, teacherCode, status }
 //   colleges/{collegeId}/classes/{classId}        { name, exam, teacherUid, teacherName, joinCode, createdAt }
 //   colleges/{collegeId}/announcements/{id}       { classId|null, title, body, authorUid, authorName, ts }
 //   memberships/{uid}                             { collegeId, role: "admin"|"teacher"|"student", classId, name, rollNo, email, joinedAt }
@@ -20,6 +21,11 @@ import {
 // progress just by typing in their phone number.
 //
 // Firestore security rules should deny all client access to these collections.
+//
+// Approval: a new college starts "pending" until the iBuddie team approves it in the admin
+// panel. While pending, staff can set up classes but nobody can join or accept invites;
+// "suspended" also blocks staff changes. Colleges from before approvals have no status and
+// count as approved (lib/adminOps.js collegeStatus).
 
 const EXAMS = ["NEET", "JEE", "KCET", "PUC"];
 const MOCK_RESULTS_PER_STUDENT = 10; // ~1 + 10 reads per student per dashboard load — keep this small, it multiplies by class size
@@ -188,9 +194,9 @@ async function createCollege(caller, body) {
 
     const ref = adminDb.collection("colleges").doc();
     const teacherCode = await reserveCode(tx, { collegeId: ref.id, role: "teacher", classId: null });
-    tx.set(ref, { name, city, createdBy: caller.uid, createdAt: Date.now(), teacherCode });
+    tx.set(ref, { name, city, createdBy: caller.uid, createdAt: Date.now(), teacherCode, status: "pending" });
     tx.set(memberRef, { collegeId: ref.id, role: "admin", classId: null, name: caller.name, email: caller.email, joinedAt: Date.now() });
-    return { collegeId: ref.id };
+    return { collegeId: ref.id, status: "pending" };
   });
 }
 
@@ -207,6 +213,9 @@ async function join(caller, body) {
     const target = codeSnap.data();
     if (staffPortal && target.role !== "teacher") throw new HttpError(400, "That's a class code for students. Teachers need the teacher code from their college admin.");
     if (!staffPortal && target.role === "teacher") throw new HttpError(400, "That's a teacher code. Teachers sign in at the iBuddie staff portal (/staff).");
+
+    const blocked = collegeBlockReason((await tx.get(collegeRef(target.collegeId))).data());
+    if (blocked) throw new HttpError(403, blocked);
 
     const memberRef = adminDb.collection("memberships").doc(caller.uid);
     const existing = (await tx.get(memberRef)).data();
@@ -239,7 +248,10 @@ async function respondInvite(caller, body, accept) {
     const inv = snap.data();
     const memberRef = adminDb.collection("memberships").doc(caller.uid);
     const existing = await tx.get(memberRef);
+    const college = accept ? (await tx.get(collegeRef(inv.collegeId))).data() : null;
     if (accept) {
+      const blocked = collegeBlockReason(college);
+      if (blocked) throw new HttpError(403, blocked);
       if (existing.exists) throw new HttpError(409, "This account already belongs to a college. Leave it first.");
       tx.set(memberRef, {
         collegeId: inv.collegeId, role: "student", classId: inv.classId, name: inv.name || caller.name,
@@ -552,7 +564,7 @@ async function dashboard(caller, membership) {
     const cls = classes.find((c) => c.id === membership.classId);
     return {
       role: "student",
-      college: { name: college.name, city: college.city },
+      college: { name: college.name, city: college.city, status: collegeStatus(college) },
       class: cls ? { name: cls.name, exam: cls.exam, teacherName: cls.teacherName } : null,
       rollNo: membership.rollNo || "",
       announcements: announcements
@@ -571,7 +583,7 @@ async function dashboard(caller, membership) {
   const payload = {
     role: membership.role,
     me: { uid: caller.uid, name: membership.name },
-    college: { name: college.name, city: college.city },
+    college: { name: college.name, city: college.city, status: collegeStatus(college), statusNote: college.statusNote || "" },
     classes: visibleClasses.map((c) => ({
       id: c.id, name: c.name, exam: c.exam, teacherUid: c.teacherUid || null, teacherName: c.teacherName || null,
       joinCode: c.joinCode, summary: summarizeGroup(students.filter((s) => s.classId === c.id)),
@@ -613,6 +625,9 @@ const MEMBER_ACTIONS = {
   addStudents, cancelInvite, updateStudent, removeMember, addTeacher, postAnnouncement, deleteAnnouncement,
 };
 
+// Staff actions still allowed while a college is suspended.
+const READ_ONLY_ACTIONS = new Set(["dashboard", "leave"]);
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   const body = req.body || {};
@@ -621,7 +636,14 @@ export default async function handler(req, res) {
     const caller = await getCaller(req);
     let result;
     if (Object.hasOwn(OPEN_ACTIONS, body.action)) result = await OPEN_ACTIONS[body.action](caller, body);
-    else if (Object.hasOwn(MEMBER_ACTIONS, body.action)) result = await MEMBER_ACTIONS[body.action](caller, await getMembership(caller.uid), body);
+    else if (Object.hasOwn(MEMBER_ACTIONS, body.action)) {
+      const membership = await getMembership(caller.uid);
+      if (membership && membership.role !== "student" && !READ_ONLY_ACTIONS.has(body.action)) {
+        const blocked = collegeBlockReason((await collegeRef(membership.collegeId).get()).data(), true);
+        if (blocked) throw new HttpError(403, blocked);
+      }
+      result = await MEMBER_ACTIONS[body.action](caller, membership, body);
+    }
     else throw new HttpError(400, "Unknown action");
     return res.status(200).json(result);
   } catch (err) {

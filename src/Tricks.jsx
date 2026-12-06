@@ -4,6 +4,8 @@ import { doc, getDoc, setDoc, arrayUnion, arrayRemove } from "firebase/firestore
 import { db } from "./Login.jsx";
 import { renderFormula } from "./renderFormula.jsx";
 import { TRICKS, TRICK_SUBJECTS } from "./data/tricksBank.js";
+import { mergeTricks } from "../lib/adminOps.js";
+import { fetchPublic } from "./supportApi.js";
 
 // "Tricks & Shortcuts": a hand-checked Trick Bank (src/data/tricksBank.js) plus an AI
 // "find the fastest way" helper that goes through App's askAi (same /api/ask endpoint,
@@ -243,6 +245,13 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
   const [onlyNew, setOnlyNew] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [learned, setLearned] = useState([]);
+  // The built-in bank, with the team's edits from the admin panel (Content → Tricks) applied.
+  const [tricks, setTricks] = useState(TRICKS);
+  useEffect(() => {
+    let live = true;
+    fetchPublic("tricks").then((d) => live && setTricks(mergeTricks(TRICKS, d.overrides)));
+    return () => { live = false; };
+  }, []);
 
   // Follow the subject picked in the top bar.
   useEffect(() => {
@@ -267,7 +276,7 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
     }
   }
 
-  const inSubject = TRICKS.filter((t) => subjectFilter === "All" || t.subject === subjectFilter);
+  const inSubject = tricks.filter((t) => subjectFilter === "All" || t.subject === subjectFilter);
   const chapters = [...new Set(inSubject.map((t) => t.chapter))];
   const query = q.trim().toLowerCase();
   const visible = inSubject.filter((t) =>
@@ -279,11 +288,11 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
 
   // Same trick for everyone on a given day.
   const trickOfDay = useMemo(() => {
-    const pool = TRICKS.filter((t) => t.exams.includes(exam));
-    const list = pool.length ? pool : TRICKS;
+    const pool = tricks.filter((t) => t.exams.includes(exam));
+    const list = pool.length ? pool : tricks;
     const d = new Date();
     return list[(d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate()) % list.length];
-  }, [exam]);
+  }, [exam, tricks]);
 
   const chip = (active) => ({
     padding: "6px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
