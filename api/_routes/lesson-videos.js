@@ -1,6 +1,6 @@
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 import { getPlaybackUrl } from "../../lib/storage.js";
-import { LESSON_VIDEO_COLLECTION, sortLessons } from "../../lib/lessonVideos.js";
+import { LESSON_VIDEO_COLLECTION, topicInfo, sortLessons } from "../../lib/lessonVideos.js";
 
 // Video lessons for AI Lecture. Catalog: one Firestore doc per subject
 // (lessonVideos/{subject}.lessons — written by scripts/upload-lesson-videos.js), so opening
@@ -25,13 +25,15 @@ export default async function handler(req, res) {
   try {
     const snap = await adminDb.collection(LESSON_VIDEO_COLLECTION).doc(subject).get();
     const lessons = sortLessons(snap.exists ? snap.data().lessons || [] : []);
+    // Names come from the topic map at read time, so renaming a topic never needs a re-upload.
     const signed = await Promise.all(lessons.map(async (l) => ({
       code: l.code,
       year: l.year,
       chapterNo: l.chapterNo,
-      chapter: l.chapter,
+      chapter: topicInfo(l.code)?.chapter || l.chapter,
+      appChapter: topicInfo(l.code)?.appChapter || null,
       lessonNo: l.lessonNo,
-      title: l.title,
+      title: topicInfo(l.code)?.title || l.title,
       durationSec: l.durationSec || null,
       poster: l.posterRef ? await getPlaybackUrl(l.posterRef) : null,
       sources: {

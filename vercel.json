@@ -1,8 +1,25 @@
 {
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "admin.ibuddie.in" }],
+      "destination": "/admin/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:route",
       "destination": "/api/router?route=:route"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin/index.html"
+    },
+    {
+      "source": "/((?!api/|@|src/|node_modules/|.*\\..*).*)",
+      "has": [{ "type": "host", "value": "admin.ibuddie.in" }],
+      "destination": "/admin/index.html"
     },
     {
       "source": "/((?!api/|@|src/|node_modules/|.*\\..*).*)",

@@ -7,10 +7,12 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rolldownOptions: {
-      // Two pages: the student app (/) and the staff portal for colleges (/staff/).
+      // Three pages: the student app (/), the staff portal for colleges (/staff/) and the
+      // iBuddie admin panel (/admin/, served at admin.ibuddie.in — see vercel.json).
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         staff: fileURLToPath(new URL('./staff/index.html', import.meta.url)),
+        admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
       },
     },
   },

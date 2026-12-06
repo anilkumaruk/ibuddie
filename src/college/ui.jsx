@@ -4,11 +4,11 @@ import { TEXT, MUTED, BORDER, PAPER, INK, GREEN, RED, RED_SOFT, RED_LINE, GOLD, 
 
 // Shared building blocks for the student "My College" page and the staff portal.
 
-export function BrandLogo({ size = 22 }) {
+export function BrandLogo({ size = 22, badge = "STAFF" }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
       <span style={{ fontSize: size, fontWeight: 800, letterSpacing: "-0.02em", background: "linear-gradient(90deg, #F08A1C, #E8641B)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>iBuddie</span>
-      <span style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, border: `1px solid ${BORDER}`, background: "#FFFFFF", borderRadius: 6, padding: "2px 7px", letterSpacing: "0.06em" }}>STAFF</span>
+      <span style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, border: `1px solid ${BORDER}`, background: "#FFFFFF", borderRadius: 6, padding: "2px 7px", letterSpacing: "0.06em" }}>{badge}</span>
     </span>
   );
 }

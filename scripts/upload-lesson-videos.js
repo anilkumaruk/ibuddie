@@ -13,6 +13,7 @@
 //   4. uploads to R2 (private objects; the app serves short-lived presigned URLs),
 //   5. upserts the lesson into Firestore lessonVideos/{subject}.lessons.
 // Re-running with the same lesson code replaces that lesson's files. Needs ffmpeg + ffprobe.
+// The admin panel (admin.ibuddie.in → Video lessons) does the same from the browser.
 
 import fs from "fs";
 import os from "os";
@@ -48,7 +49,7 @@ if (inputs.length === 0) {
   process.exit(1);
 }
 
-const { parseLessonFilename, lessonObjectKeys, LESSON_VIDEO_COLLECTION } = await import("../lib/lessonVideos.js");
+const { parseLessonFilename, lessonObjectKeys, upsertLesson, LESSON_VIDEO_COLLECTION } = await import("../lib/lessonVideos.js");
 
 function collectFiles(p) {
   const stat = fs.statSync(p);
@@ -79,8 +80,8 @@ for (const input of inputs) {
       console.log(`skip  ${path.basename(file)} (name doesn't match SUBJ<year>-<chapter>.<lesson> Title)`);
       continue;
     }
-    if (!meta.chapter) {
-      console.log(`skip  ${path.basename(file)} (${meta.subject} ${meta.year} PUC has no chapter ${meta.chapterNo})`);
+    if (!meta.inMap) {
+      console.log(`skip  ${path.basename(file)} (${meta.code} isn't in the topic map — see src/data/topicMap.js)`);
       continue;
     }
     const entry = (lessons[meta.code] ||= { meta });
@@ -147,15 +148,7 @@ try {
     await adminDb.runTransaction(async (tx) => {
       const snap = await tx.get(docRef);
       const list = snap.exists ? snap.data().lessons || [] : [];
-      const prev = list.find((l) => l.code === code);
-      const lesson = {
-        code, subject: meta.subject, year: meta.year, chapterNo: meta.chapterNo, chapter: meta.chapter,
-        lessonNo: meta.lessonNo, title: meta.title, posterRef,
-        durationSec: (uploaded.landscape || uploaded.portrait).durationSec,
-        variants: { ...(prev?.variants || {}), ...uploaded },
-        updatedAt: Date.now(),
-      };
-      tx.set(docRef, { subject: meta.subject, lessons: [...list.filter((l) => l.code !== code), lesson], updatedAt: Date.now() }, { merge: true });
+      tx.set(docRef, { subject: meta.subject, lessons: upsertLesson(list, code, uploaded, posterRef), updatedAt: Date.now() }, { merge: true });
     });
     console.log(`saved ${code} → ${LESSON_VIDEO_COLLECTION}/${meta.subject}`);
   }
