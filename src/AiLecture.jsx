@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   Loader2, Play, Pause, Presentation, GraduationCap, RotateCcw, XCircle,
   BookOpen, Shapes, ListChecks, Sigma, StickyNote, MessageCircle, Sparkles,
-  Send, ChevronDown, ChevronUp, CheckCircle2, Rewind, FastForward, Search, Clock,
+  Send, ChevronDown, ChevronUp, CheckCircle2, Rewind, FastForward, Search, Clock, Film,
 } from "lucide-react";
 import { ReactiveFace, AvatarKeyframes, PAPER } from "./AvatarWidget.jsx";
 import { renderFormula } from "./renderFormula.jsx";
 import { DIAGRAM_COMPONENTS } from "./LectureDiagrams.jsx";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
 import { authHeaders } from "./apiAuth.js";
+import { VideoLessonList, LessonVideoPlayer } from "./LessonVideo.jsx";
 
 const INK = "#17140F";
 const TEXT = "#2B2018";
@@ -60,11 +61,13 @@ function formatTime(seconds) {
 // the same syllabus data Mock Test/PYQ Bank use, and either play the existing cached lecture
 // for it or say plainly that it isn't ready yet.
 export default function AiLecture({ subject, isGeneral, exam }) {
-  const [stage, setStage] = useState("setup"); // "setup" | "loading" | "active" | "complete" | "unavailable" | "error"
+  const [stage, setStage] = useState("setup"); // "setup" | "loading" | "active" | "complete" | "unavailable" | "error" | "video"
   const [topic, setTopic] = useState("");
   const [pucYear, setPucYear] = useState("2nd"); // matches the default used by Mock Test / PYQ Bank / Formula Bank
   const [topicDropdownOpen, setTopicDropdownOpen] = useState(false);
   const [availableTopics, setAvailableTopics] = useState(null); // Set of exact topic strings with a cached lecture, or null while unknown
+  const [videoLessons, setVideoLessons] = useState([]); // video lessons for this subject (all years), with presigned URLs
+  const [activeVideo, setActiveVideo] = useState(null); // lesson code being watched in the "video" stage
   const [errorMsg, setErrorMsg] = useState("");
   const [lecture, setLecture] = useState(null); // { topic, segments: [...] }
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -96,7 +99,32 @@ export default function AiLecture({ subject, isGeneral, exam }) {
   useEffect(() => {
     setTopic("");
     setTopicDropdownOpen(false);
+    setActiveVideo(null);
+    setStage((st) => (st === "video" ? "setup" : st));
   }, [subject?.id]);
+
+  // Video lessons for this subject (see api/_routes/lesson-videos.js): one catalog read, with
+  // fresh presigned R2 URLs. Also called by the player when a URL expires mid-lesson.
+  async function loadVideoLessons() {
+    if (isGeneral || !subject) return;
+    try {
+      const res = await fetch("/api/lesson-videos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ subject: subject.label }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setVideoLessons(Array.isArray(data.lessons) ? data.lessons : []);
+    } catch {
+      setVideoLessons([]);
+    }
+  }
+
+  useEffect(() => {
+    setVideoLessons([]);
+    loadVideoLessons();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subject?.label, isGeneral]);
 
   // Which chapters already have a pre-generated lecture for this subject+exam — a single
   // read-only Firestore lookup (see api/lecture-library.js), never Anthropic or TTS. Drives
@@ -126,6 +154,14 @@ export default function AiLecture({ subject, isGeneral, exam }) {
     : topicList;
   const isKnownTopic = topicList.includes(topic);
   const isTopicAvailable = availableTopics?.has(topic) ?? false;
+  const yearVideos = videoLessons.filter((v) => v.year === pucYear);
+  // Videos follow the topic map's chapters; appChapter is the matching chapter in this picker.
+  const videosForChapter = (chapterName) => yearVideos.filter((v) => (v.appChapter || v.chapter) === chapterName);
+  const chapterVideos = isKnownTopic ? videosForChapter(topic) : [];
+  const watchingLesson = videoLessons.find((v) => v.code === activeVideo);
+  const watchingPlaylist = watchingLesson
+    ? videoLessons.filter((v) => v.year === watchingLesson.year && (v.appChapter || v.chapter) === (watchingLesson.appChapter || watchingLesson.chapter))
+    : [];
   const askScrollRef = useRef(null);
 
   // Explain Again can take a while (a cold TTS instance can add 30-60s+) and the student
@@ -200,10 +236,18 @@ export default function AiLecture({ subject, isGeneral, exam }) {
     setTopicDropdownOpen(false);
   }
 
+  function playVideo(code) {
+    setTopicDropdownOpen(false);
+    setActiveVideo(code);
+    setStage("video");
+  }
+
   function goToLecture() {
     if (!isKnownTopic) return;
     if (isTopicAvailable) {
       playLecture(topic);
+    } else if (chapterVideos.length) {
+      playVideo(chapterVideos[0].code); // no AI lecture yet, but this chapter has video lessons
     } else {
       setStage("unavailable");
     }
@@ -407,7 +451,7 @@ export default function AiLecture({ subject, isGeneral, exam }) {
           <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to open an AI lecture.</div>
         </div>
       ) : stage === "setup" ? (
-        <div style={{ margin: "auto", maxWidth: 440, width: "100%" }}>
+        <div style={{ margin: "auto", maxWidth: yearVideos.length ? 640 : 440, width: "100%" }}>
           <div style={{ textAlign: "center", marginBottom: 26 }}>
             <Presentation size={26} color={GOLD} style={{ marginBottom: 10 }} />
             <div style={{ fontSize: 17, fontWeight: 700, color: TEXT, marginBottom: 4 }}>{subject.label} AI Lecture</div>
@@ -457,10 +501,15 @@ export default function AiLecture({ subject, isGeneral, exam }) {
                         onClick={() => selectTopic(t)}
                         style={{ padding: "10px 14px", fontSize: 13.5, color: TEXT, cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}
                       >
-                        <span>{t}</span>
+                        <span style={{ flex: 1 }}>{t}</span>
+                        {videosForChapter(t).length > 0 && (
+                          <span title="Video lessons" style={{ fontSize: 10, fontWeight: 700, color: GOLD_DARK, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                            <Film size={11} /> {videosForChapter(t).length}
+                          </span>
+                        )}
                         {available === true ? (
                           <span style={{ fontSize: 10, fontWeight: 700, color: GREEN, whiteSpace: "nowrap" }}>Available</span>
-                        ) : available === false ? (
+                        ) : available === false && videosForChapter(t).length === 0 ? (
                           <span style={{ fontSize: 10, fontWeight: 700, color: MUTED, whiteSpace: "nowrap" }}>Coming Soon</span>
                         ) : null}
                       </div>
@@ -485,8 +534,22 @@ export default function AiLecture({ subject, isGeneral, exam }) {
               display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
             }}
           >
-            <GraduationCap size={17} /> {isKnownTopic && !isTopicAvailable ? "View Chapter" : "Play Lecture"}
+            {isKnownTopic && !isTopicAvailable && chapterVideos.length ? (
+              <><Film size={17} /> Watch Video Lessons</>
+            ) : (
+              <><GraduationCap size={17} /> {isKnownTopic && !isTopicAvailable ? "View Chapter" : "Play Lecture"}</>
+            )}
           </button>
+
+          {(chapterVideos.length > 0 || (!isKnownTopic && yearVideos.length > 0)) && (
+            <div style={{ marginTop: 26 }}>
+              <VideoLessonList
+                lessons={chapterVideos.length ? chapterVideos : yearVideos}
+                onPlay={playVideo}
+                title={chapterVideos.length ? `Video lessons · ${topic}` : `Video lessons · ${pucYear} PUC ${subject.label}`}
+              />
+            </div>
+          )}
         </div>
       ) : stage === "loading" ? (
         <div style={{ margin: "auto", textAlign: "center", color: MUTED, maxWidth: 340 }}>
@@ -501,6 +564,11 @@ export default function AiLecture({ subject, isGeneral, exam }) {
           <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 18, lineHeight: 1.6 }}>
             "{topic}" isn't in the AI Lecture library yet for {exam}. Pick another chapter, or check back later.
           </div>
+          {chapterVideos.length > 0 && (
+            <div style={{ textAlign: "left", marginBottom: 18 }}>
+              <VideoLessonList lessons={chapterVideos} onPlay={playVideo} title="Video lessons for this chapter" compact />
+            </div>
+          )}
           <button
             onClick={() => setStage("setup")}
             style={{ padding: "10px 22px", borderRadius: 10, border: `1px solid ${BORDER}`, background: "#FFFFFF", color: TEXT, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
@@ -508,6 +576,14 @@ export default function AiLecture({ subject, isGeneral, exam }) {
             Choose Another Chapter
           </button>
         </div>
+      ) : stage === "video" && watchingLesson ? (
+        <LessonVideoPlayer
+          lessons={watchingPlaylist}
+          code={activeVideo}
+          onBack={() => { setStage("setup"); setActiveVideo(null); }}
+          onSelect={setActiveVideo}
+          onRefresh={loadVideoLessons}
+        />
       ) : stage === "error" ? (
         <div style={{ margin: "auto", textAlign: "center", color: MUTED, maxWidth: 340 }}>
           <XCircle size={28} color={RED} style={{ marginBottom: 12 }} />
