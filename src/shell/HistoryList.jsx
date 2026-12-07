@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Search, MessageSquare } from "lucide-react";
 
 // Past doubts with search (titles + message text). Shared by the laptop sidebar, the tablet
@@ -32,9 +33,25 @@ function searchConversations(conversations, query) {
     .filter(Boolean);
 }
 
-export default function HistoryList({ conversations, subjects, query, onQuery, onOpen, large = false }) {
-  const results = searchConversations(conversations, query);
+// Today / Yesterday / This week / Earlier, by the chat's timestamp (local calendar days).
+function groupOf(ts) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const day = 86400000;
+  if (ts >= start.getTime()) return "Today";
+  if (ts >= start.getTime() - day) return "Yesterday";
+  if (ts >= start.getTime() - 6 * day) return "This week";
+  return "Earlier";
+}
+
+// grouped: date headings + subject filter chips (mobile sheet, tablet pane).
+export default function HistoryList({ conversations, subjects, query, onQuery, onOpen, large = false, grouped = false }) {
+  const [filter, setFilter] = useState("all");
+  const usedSubjects = subjects.filter((sub) => conversations.some((c) => (c.subject || "general") === sub.id));
+  const filtered = filter === "all" ? conversations : conversations.filter((c) => (c.subject || "general") === filter);
+  const results = searchConversations(filtered, query);
   const fs = large ? 14 : 12;
+  let lastGroup = null;
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
       {conversations.length > 0 && (
@@ -53,6 +70,22 @@ export default function HistoryList({ conversations, subjects, query, onQuery, o
           />
         </div>
       )}
+      {grouped && usedSubjects.length > 1 && (
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 6, flexShrink: 0, paddingBottom: 2 }}>
+          {[{ id: "all", label: "All" }, ...usedSubjects].map((sub) => {
+            const on = filter === sub.id;
+            return (
+              <button
+                key={sub.id}
+                onClick={() => setFilter(sub.id)}
+                style={{ height: 30, padding: "0 12px", borderRadius: 999, flexShrink: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 500, whiteSpace: "nowrap", border: `1px solid ${on ? "var(--ibuddie-nav-pill-bg)" : "var(--ibuddie-sidebar-border)"}`, background: on ? "var(--ibuddie-nav-pill-bg)" : "transparent", color: on ? "var(--ibuddie-nav-pill-text)" : "var(--ibuddie-sidebar-text)" }}
+              >
+                {sub.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {conversations.length === 0 && (
         <div style={{ fontSize: fs, color: "var(--ibuddie-sidebar-muted)", padding: "4px 2px", lineHeight: 1.5 }}>Past chats will show up here once you start a new one.</div>
       )}
@@ -63,9 +96,15 @@ export default function HistoryList({ conversations, subjects, query, onQuery, o
         {results.map(({ conv, snippet }) => {
           const s = subjects.find((sub) => sub.id === conv.subject);
           const Icon = s?.icon || MessageSquare;
+          const group = grouped && !query.trim() ? groupOf(conv.ts) : null;
+          const heading = group && group !== lastGroup ? group : null;
+          lastGroup = group;
           return (
+            <div key={conv.id}>
+            {heading && (
+              <div style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace", fontSize: 10.5, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--ibuddie-sidebar-muted)", padding: "12px 6px 4px" }}>{heading}</div>
+            )}
             <button
-              key={conv.id}
               onClick={() => onOpen(conv)}
               style={{
                 display: "flex", gap: 10, alignItems: "center", padding: large ? "10px 6px" : "6px 6px", minHeight: large ? 52 : 40,
@@ -84,6 +123,7 @@ export default function HistoryList({ conversations, subjects, query, onQuery, o
                 )}
               </span>
             </button>
+            </div>
           );
         })}
       </div>

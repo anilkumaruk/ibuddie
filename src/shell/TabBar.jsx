@@ -47,7 +47,7 @@ export function HistorySheet({ onClose, history }) {
           <X size={20} color="var(--ibuddie-sidebar-text)" />
         </button>
       </div>
-      <HistoryList {...history} large />
+      <HistoryList {...history} large grouped />
     </div>
   );
 }

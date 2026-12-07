@@ -4,9 +4,9 @@ import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
   Calendar, Mic,
   PlayCircle,
-  ChevronDown, Copy, Check,
+  ChevronDown, ChevronLeft, Copy, Check,
   History,
-  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, HelpCircle, Sigma, TrendingUp, Brain, Zap,
+  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, Sigma, TrendingUp, Brain, Zap,
   Volume2, VolumeX, Loader2,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
@@ -19,9 +19,8 @@ import { STORED_PYQ_PAPERS } from "./data/pyqPapers.js";
 import { FORMULA_BANK } from "./data/formulaBank.js";
 import { predictNeetRank, predictJeeRank, predictKcetRank } from "./data/rankData.js";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
-import AvatarWidget, { ReactiveFace, AvatarKeyframes, INK } from "./AvatarWidget.jsx";
+import AvatarWidget from "./AvatarWidget.jsx";
 import VoiceCallModal from "./VoiceCallModal.jsx";
-import DoubtDeskBanner from "./components/DoubtDeskBanner.jsx";
 import AiLecture from "./AiLecture.jsx";
 import { renderFormula } from "./renderFormula.jsx";
 import CollegeHub from "./CollegeHub.jsx";
@@ -39,7 +38,9 @@ import { Rail, RailPane } from "./shell/Rail.jsx";
 import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
 import Hub from "./shell/Hub.jsx";
 import Composer, { ModelPill } from "./ui/Composer.jsx";
-import { Segmented } from "./ui/kit.jsx";
+import { Segmented, Chip, Tag } from "./ui/kit.jsx";
+import DoubtHome from "./doubt/DoubtHome.jsx";
+import AnswerText from "./doubt/AnswerText.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { T } from "./theme.js";
 
@@ -1439,6 +1440,28 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     sendMessage(prompt, "Can you explain that differently? I'm still confused.");
   }
 
+  // Follow-up chips under an answer. The API has no memory of earlier turns, so each prompt
+  // carries the original question and the answer it builds on.
+  function askFollowUp(assistantIndex, kind) {
+    const originalQuestion = messages[assistantIndex - 1]?.content;
+    const previousAnswer = messages[assistantIndex]?.body;
+    if (!originalQuestion || !previousAnswer || loading) return;
+    const context = `I asked: "${originalQuestion}"\n\nYou explained: "${previousAnswer.slice(0, 600)}"\n\n`;
+    if (kind === "practice") {
+      sendMessage(`${context}Give me one ${exam}-style practice question on this same concept (with four options if it suits the topic). Then give the correct answer with a short worked solution.`, "Give me a practice question on this.");
+    } else if (kind === "kanglish") {
+      sendMessage(`${context}Explain this again in Kanglish — simple Kannada written in English letters, mixed with the English technical terms, the way Karnataka students actually talk.`, "Explain this in Kanglish.");
+    }
+  }
+
+  function chooseSubject(id) {
+    setSubject(id);
+    setPyqStep("browse");
+    setPyqSetNumber("");
+    setPyqBrowseMode("questions");
+    setMockTestChapter("");
+  }
+
   function handleFileSelected(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1938,39 +1961,54 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: keyboardUp ? "14px 10px 8px" : bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: keyboardUp ? viewport.height : undefined, overflow: "hidden" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Top bar */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 3 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, color: T.ink3, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                {bp === "mobile" ? itemLabel(view) : `AI Mentor · ${itemLabel(view)}`}
-              </span>
-              {bp === "mobile" && view === "doubt" && (
-                <button onClick={() => goTo("history")} aria-label="Chat history" style={{ display: "flex", alignItems: "center", gap: 5, height: 32, padding: "0 10px", borderRadius: 999, border: `1px solid ${T.rule2}`, background: T.card, color: T.ink2, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-                  <History size={14} /> History
-                </button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+              {bp === "mobile" && view === "doubt" ? (
+                <span style={{ fontSize: 21, fontWeight: 800, letterSpacing: "-0.02em", color: T.ink }}>i<span style={{ color: T.gold }}>Buddie</span></span>
+              ) : (
+                <span style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, color: T.ink3, letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {bp === "mobile" ? itemLabel(view) : `AI Mentor · ${itemLabel(view)}`}
+                </span>
               )}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 14, position: "relative" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: bp === "mobile" ? 6 : 14, position: "relative", flexShrink: 0 }}>
+              {bp === "mobile" && view === "doubt" && (
+                <button onClick={() => goTo("history")} aria-label="Chat history" title="Chat history" style={{ width: 36, height: 36, borderRadius: 999, border: `1px solid ${T.rule2}`, background: T.card, color: T.ink2, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <History size={16} />
+                </button>
+              )}
               {user?.uid && (
-                <div
+                <button
                   onClick={() => setAchievementsOpen(true)}
-                  style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6, background: T.card, padding: isMobile ? "3px 7px" : "5px 12px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                  title="Streak and XP"
+                  style={{ display: "flex", alignItems: "center", gap: 6, height: bp === "mobile" ? 36 : undefined, background: T.card, padding: bp === "mobile" ? "0 10px" : "5px 12px", borderRadius: 999, border: bp === "mobile" ? `1px solid ${T.rule2}` : "none", boxShadow: bp === "mobile" ? "none" : "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer", fontFamily: "inherit" }}
                 >
-                  <Flame size={isMobile ? 11 : 15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
-                  <span style={{ fontSize: isMobile ? 8 : 12.5, fontWeight: 700, color: T.ink }}>{streakData.current}</span>
-                  <span style={{ fontSize: isMobile ? 7 : 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: isMobile ? 4 : 8, marginLeft: 1 }}>{xp} XP</span>
-                </div>
+                  <Flame size={15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>{streakData.current}</span>
+                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}>{xp} XP</span>}
+                </button>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
-              <div
-                onClick={() => setProfileOpen((v) => !v)}
-                style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 8, background: T.card, padding: isMobile ? "3px 6px 3px 3px" : "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
-              >
-                <div style={{ width: isMobile ? 16 : 26, height: isMobile ? 16 : 26, borderRadius: "50%", background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: isMobile ? 7 : 12, fontWeight: 700, flexShrink: 0 }}>
+              {bp === "mobile" ? (
+                <button
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-label="Account menu"
+                  style={{ width: 36, height: 36, borderRadius: "50%", border: "none", background: T.goldSoft, color: T.goldDark, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}
+                >
                   {(user?.name || "A")[0].toUpperCase()}
+                </button>
+              ) : (
+                <div
+                  onClick={() => setProfileOpen((v) => !v)}
+                  style={{ display: "flex", alignItems: "center", gap: 8, background: T.card, padding: "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                >
+                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+                    {(user?.name || "A")[0].toUpperCase()}
+                  </div>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
+                  <ChevronDown size={14} color={T.ink3} />
                 </div>
-                <span style={{ fontSize: isMobile ? 8 : 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
-                <ChevronDown size={isMobile ? 8 : 14} color={T.ink3} />
-              </div>
+              )}
               {profileOpen && (
                 <div style={{ position: "absolute", top: 44, right: 0, background: T.card, borderRadius: 12, boxShadow: "0 8px 24px rgba(20,15,5,0.18)", padding: 6, minWidth: 160, zIndex: 10 }}>
                   <div style={{ padding: "8px 12px", fontSize: 12, color: T.ink3, borderBottom: `1px solid ${T.rule}`, marginBottom: 4 }}>
@@ -2020,7 +2058,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Subject cards + exam pills */}
-          <div style={{ display: view === "college" || HUB_VIEWS.includes(view) ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: view === "college" || view === "doubt" || HUB_VIEWS.includes(view) ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
             <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
               {SUBJECTS.map((s) => (
                 <div
@@ -2048,161 +2086,125 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Chat card */}
           {view === "doubt" && (
-          <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            {messages.length === 0 && (
-              <DoubtDeskBanner userName={user?.name} streak={streakData.current} xp={xp} exam={exam} />
-            )}
-            {messages.length > 0 && (
-              <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
-                {messages.map((m, i) =>
-                  m.role === "user" ? (
-                    <div key={i} style={{ alignSelf: "flex-end", maxWidth: "82%" }}>
-                      <div className="ibuddie-user-bubble" style={{ background: ACCENT, color: "#fff", padding: "14px 18px", borderRadius: "16px 16px 4px 16px", fontSize: 15, lineHeight: 1.6, textAlign: "left" }}>
-                        {m.imagePreview && (
-                          <img src={m.imagePreview} alt="attached" style={{ width: "100%", maxWidth: 220, borderRadius: 10, marginBottom: 8, display: "block" }} />
-                        )}
-                        {m.content}
-                      </div>
+          <div
+            className="ibuddie-doubt-card"
+            style={bp === "mobile"
+              ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }
+              : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 20, display: "flex", flexDirection: "column", minHeight: 0 }}
+          >
+            {messages.length === 0 ? (
+              <DoubtHome
+                compact={bp === "mobile"}
+                name={user?.name}
+                exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
+                subject={subject}
+                subjects={SUBJECTS}
+                onSubject={chooseSubject}
+                streak={streakData.current}
+                usage={isGuest
+                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free" }
+                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                onUpgrade={isGuest ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
+                onGo={goTo}
+                onPrompt={(text) => setInput(text)}
+              />
+            ) : (
+              <>
+                {/* Context bar: back to the Doubt Desk home, what this doubt is about, exam */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 12, marginBottom: 4, borderBottom: `1px solid ${T.rule}`, flexShrink: 0 }}>
+                  <button onClick={startNewChat} aria-label="New doubt" title="Back to Doubt Desk (this chat is saved in history)" style={{ width: 36, height: 36, borderRadius: 10, border: "none", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <ChevronLeft size={20} color={T.ink} />
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {messages.find((m) => m.role === "assistant" && m.topic)?.topic || messages.find((m) => m.role === "user")?.content || "Doubt"}
                     </div>
-                  ) : (
-                    <div key={i} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
-                      {m.topic && (
-                        <div style={{ display: "flex", gap: 6, marginBottom: 7, flexWrap: "wrap" }}>
-                          <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: `${SUBJECTS.find((s) => s.id === m.subject)?.color || ACCENT}14`, color: SUBJECTS.find((s) => s.id === m.subject)?.color || ACCENT }}>
-                            {m.topic}
-                          </span>
-                          {m.difficulty && (
-                            <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: T.sunk, color: T.ink }}>
-                              {m.difficulty}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {parseMessageSegments(m.body).map((seg, si) =>
-                        seg.type === "code" ? (
-                          <div key={si} style={{ background: "#1E1E1E", borderRadius: 12, overflow: "hidden", marginBottom: 4 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "#2A2A2A" }}>
-                              <span style={{ fontSize: 12, color: "#B5B0A8", fontFamily: "monospace" }}>{seg.language}</span>
-                              <div
-                                onClick={() => copyCodeBlock(seg.content, `${i}-${si}`)}
-                                style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#B5B0A8", fontSize: 11.5 }}
-                              >
-                                {copiedCodeKey === `${i}-${si}` ? (
-                                  <>
-                                    <Check size={13} />
-                                    <span>Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy size={13} />
-                                    <span>Copy code</span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                            <pre style={{ margin: 0, padding: "14px 16px", overflowX: "auto", fontSize: 13.5, lineHeight: 1.6, color: "#E8E6E1", fontFamily: "'SF Mono', Consolas, monospace", textAlign: "left" }}>
-                              <code>{seg.content}</code>
-                            </pre>
-                          </div>
-                        ) : (
-                          seg.content.trim() && (
-                            <div key={si} className="ibuddie-ai-bubble" style={{ background: T.sunk, padding: "16px 18px", borderRadius: "4px 16px 16px 16px", fontSize: 15, lineHeight: 1.75, color: T.ink, whiteSpace: "pre-wrap", marginBottom: 4, textAlign: "left" }}>
-                              {seg.content.trim()}
-                            </div>
-                          )
-                        )
-                      )}
-                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                        <div
-                          onClick={() => copyToClipboard(m.body, i)}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: T.ink3, fontSize: 11.5 }}
-                        >
-                          {copiedIndex === i ? (
-                            <>
-                              <Check size={13} />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={13} />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </div>
-                        <div
-                          onClick={() => speakMessage(m.body, i)}
-                          title={loadingIndex === i ? "Generating voice…" : speakingIndex === i ? "Stop" : "Listen to this reply"}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: speakingIndex === i ? T.green : T.ink3, fontSize: 11.5 }}
-                        >
-                          {loadingIndex === i ? (
-                            <>
-                              <Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} />
-                              <span>Loading…</span>
-                            </>
-                          ) : speakingIndex === i ? (
-                            <>
-                              <VolumeX size={13} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
-                              <span>Stop</span>
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 size={13} />
-                              <span>Listen</span>
-                            </>
-                          )}
-                        </div>
-                        {m.body && (
-                          <div
-                            onClick={() => explainDifferently(i)}
-                            title="Get a different explanation"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: loading ? "default" : "pointer", color: loading ? "#C9C3B8" : T.ink3, fontSize: 11.5 }}
-                          >
-                            <HelpCircle size={13} />
-                            <span>Still confused?</span>
-                          </div>
-                        )}
-                        {m.body && messages[i - 1]?.content && (
-                          <div
-                            onClick={() => showShortcut(i)}
-                            title="Find a faster trick for this question"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: T.ink3, fontSize: 11.5 }}
-                          >
-                            <Zap size={13} />
-                            <span>Shortcut</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )
-                )}
-                {loading && <div style={{ alignSelf: "flex-start", fontSize: 12.5, color: T.ink3 }}>thinking…</div>}
-              </div>
-            )}
+                    <div style={{ fontSize: 12, color: T.ink3 }}>{currentSubject.label} · {exam}</div>
+                  </div>
+                  {bp !== "mobile" && <Segmented options={EXAMS} value={exam} onChange={setExam} size="sm" style={{ flexShrink: 0 }} />}
+                </div>
 
-            {messages.length === 0 && (
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", color: T.ink3, marginBottom: 22, minHeight: 0 }}>
-                <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-                  <div
-                    style={{
-                      width: 104,
-                      height: 104,
-                      borderRadius: "50%",
-                      background: INK,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      boxShadow: "0 10px 28px rgba(23,20,15,0.16)",
-                      animation: "avatarBob 3.2s ease-in-out infinite",
-                    }}
-                  >
-                    <ReactiveFace size={56} isSpeaking={false} />
+                <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 22, minHeight: 0, padding: "14px 2px 6px" }}>
+                  <div style={{ width: "100%", maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 22 }}>
+                  {messages.map((m, i) =>
+                    m.role === "user" ? (
+                      <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%" }}>
+                        <div style={{ background: T.ink, color: T.paper, padding: "11px 15px", borderRadius: "18px 18px 4px 18px", fontSize: bp === "mobile" ? 14 : 15, lineHeight: "22px", textAlign: "left", whiteSpace: "pre-wrap" }}>
+                          {m.imagePreview && (
+                            <img src={m.imagePreview} alt="Attached" style={{ width: "100%", maxWidth: 220, borderRadius: 10, marginBottom: 8, display: "block" }} />
+                          )}
+                          {m.content}
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={i} style={{ alignSelf: "stretch", minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, flexWrap: "wrap" }}>
+                          <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <Sparkles size={13} color={T.gold} />
+                          </span>
+                          <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>iBuddie</span>
+                          {MODELS[messages[i - 1]?.model] && <span style={{ fontSize: 12, color: T.ink3 }}>· {MODELS[messages[i - 1].model].label}</span>}
+                          {m.subject && m.subject !== "general" && <Tag subject={SUBJECTS.find((s) => s.id === m.subject)?.label}>{SUBJECTS.find((s) => s.id === m.subject)?.label}</Tag>}
+                          {m.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{m.difficulty}</Tag>}
+                        </div>
+                        {m.topic && <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink2, marginBottom: 6 }}>{m.topic}</div>}
+                        <div style={{ fontSize: bp === "mobile" ? 14 : 15, lineHeight: "24px", color: T.ink, textAlign: "left" }}>
+                          {parseMessageSegments(m.body).map((seg, si) =>
+                            seg.type === "code" ? (
+                              <div key={si} style={{ background: "#1E1E1E", borderRadius: 12, overflow: "hidden", margin: "8px 0" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "#2A2A2A" }}>
+                                  <span style={{ fontSize: 12, color: "#B5B0A8", fontFamily: "monospace" }}>{seg.language}</span>
+                                  <button
+                                    onClick={() => copyCodeBlock(seg.content, `${i}-${si}`)}
+                                    style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#B5B0A8", fontSize: 11.5, border: "none", background: "transparent", fontFamily: "inherit", padding: 4 }}
+                                  >
+                                    {copiedCodeKey === `${i}-${si}` ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy code</>}
+                                  </button>
+                                </div>
+                                <pre style={{ margin: 0, padding: "14px 16px", overflowX: "auto", fontSize: 13.5, lineHeight: 1.6, color: "#E8E6E1", fontFamily: "'SF Mono', Consolas, monospace", textAlign: "left" }}>
+                                  <code>{seg.content}</code>
+                                </pre>
+                              </div>
+                            ) : (
+                              seg.content.trim() && <AnswerText key={si} text={seg.content.trim()} />
+                            )
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", marginTop: 2 }}>
+                          {[
+                            { key: "copy", show: true, onClick: () => copyToClipboard(m.body, i), icon: copiedIndex === i ? Check : Copy, text: copiedIndex === i ? "Copied" : "Copy" },
+                            { key: "listen", show: true, onClick: () => speakMessage(m.body, i), icon: loadingIndex === i ? Loader2 : speakingIndex === i ? VolumeX : Volume2, text: loadingIndex === i ? "Loading…" : speakingIndex === i ? "Stop" : "Listen", spin: loadingIndex === i, color: speakingIndex === i ? T.green : undefined },
+                            { key: "shortcut", show: Boolean(m.body && messages[i - 1]?.content), onClick: () => showShortcut(i), icon: Zap, text: "Shortcut" },
+                          ].filter((a) => a.show).map((a) => (
+                            <button key={a.key} onClick={a.onClick} style={{ display: "inline-flex", alignItems: "center", gap: 5, height: 32, padding: "0 8px", borderRadius: 8, border: "none", background: "transparent", cursor: "pointer", color: a.color || T.ink3, fontSize: 12, fontFamily: "inherit" }}>
+                              <a.icon size={14} style={a.spin ? { animation: "spin 0.8s linear infinite" } : undefined} /> {a.text}
+                            </button>
+                          ))}
+                        </div>
+                        {/* Follow-ups turn one doubt into a short learning loop (last answer only) */}
+                        {i === messages.length - 1 && !loading && m.body && messages[i - 1]?.content && (
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                            <Chip variant="gold" onClick={() => explainDifferently(i)}><Sparkles size={12} /> Explain simpler</Chip>
+                            <Chip onClick={() => askFollowUp(i, "practice")}>Give me a practice question</Chip>
+                            <Chip onClick={() => askFollowUp(i, "kanglish")}>Explain in Kanglish</Chip>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )}
+                  {loading && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.ink3 }}>
+                      <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <Sparkles size={13} color={T.gold} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
+                      </span>
+                      iBuddie is thinking…
+                    </div>
+                  )}
                   </div>
                 </div>
-                <div className="ibuddie-empty-headline" style={{ fontSize: 14.5 }}>
-                  {subject === "general" ? "Ask me anything to get started." : `Ask any ${currentSubject.label.toLowerCase()} doubt to get started.`}
-                </div>
-                <AvatarKeyframes />
-              </div>
+              </>
             )}
 
             {/* Ask box (src/ui/Composer.jsx) */}
@@ -2210,7 +2212,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFileSelected} style={{ display: "none" }} />
             <Composer
               compact={bp === "mobile"}
-              style={{ marginTop: messages.length === 0 ? 0 : 16 }}
+              style={{ marginTop: 12, flexShrink: 0 }}
               value={input}
               onChange={setInput}
               onKeyDown={handleKeyDown}
@@ -3789,6 +3791,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               busyPlan={upgradeBusy}
               onChoose={handleUpgrade}
               onClose={() => setUpgradeOpen(false)}
+              sheet={bp === "mobile"}
             />
           )}
         </div>

@@ -97,14 +97,14 @@ export function NoticeBell({ notices, isMobile, unreadReplies, onOpenReports }) 
   }
   return (
     <div style={{ position: "relative" }}>
-      <button onClick={toggle} aria-label="Notifications" style={{ border: "none", background: "none", padding: 2, cursor: "pointer", position: "relative", display: "flex" }}>
-        <Bell size={isMobile ? 10 : 17} color={T.ink3} />
-        {unseen > 0 && <span style={{ position: "absolute", top: 0, right: 0, width: isMobile ? 5 : 8, height: isMobile ? 5 : 8, borderRadius: "50%", background: "#D9420D", border: `1.5px solid ${T.card}` }} />}
+      <button onClick={toggle} aria-label="Notifications" style={{ border: "none", background: "none", width: 36, height: 36, cursor: "pointer", position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Bell size={17} color={T.ink3} />
+        {unseen > 0 && <span style={{ position: "absolute", top: 7, right: 8, width: 8, height: 8, borderRadius: "50%", background: "#D9420D", border: `1.5px solid ${T.card}` }} />}
       </button>
       {open && (
         <>
           <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 9 }} />
-          <div style={{ position: "absolute", top: isMobile ? 22 : 30, right: isMobile ? -60 : -8, width: "min(340px, 88vw)", maxHeight: "70vh", overflowY: "auto", background: T.card, borderRadius: 14, boxShadow: "0 10px 28px rgba(20,15,5,0.2)", padding: 10, zIndex: 10 }}>
+          <div style={{ position: "absolute", top: 40, right: isMobile ? -84 : -8, width: "min(340px, 88vw)", maxHeight: "70vh", overflowY: "auto", background: T.card, borderRadius: 14, boxShadow: "0 10px 28px rgba(20,15,5,0.2)", padding: 10, zIndex: 10 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, padding: "2px 4px 8px" }}>NOTIFICATIONS</div>
             {unreadReplies > 0 && (
               <button onClick={() => { setOpen(false); onOpenReports(); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, border: "1px solid #DCD5F8", background: "#F1EEFD", borderRadius: 12, padding: "9px 11px", marginBottom: 8, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>

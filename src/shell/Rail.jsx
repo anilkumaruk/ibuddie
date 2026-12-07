@@ -70,7 +70,7 @@ export function RailPane({ groupKey, view, onGo, onNewChat, onClose, history, in
           >
             <Plus size={16} /> New doubt
           </button>
-          <HistoryList {...history} />
+          <HistoryList {...history} grouped />
         </>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, overflowY: "auto" }}>
