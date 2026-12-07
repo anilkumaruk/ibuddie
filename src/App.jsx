@@ -29,6 +29,7 @@ import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
 import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
 import ReportProblem from "./ReportProblem.jsx";
+import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
@@ -175,6 +176,27 @@ function timeAgo(ts) {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
+// Student preferences kept on this device (set from Settings). Falls back when the stored
+// value is missing or no longer one of the allowed options.
+function readPref(key, fallback, allowed) {
+  try {
+    const v = localStorage.getItem(key);
+    if (v == null) return fallback;
+    const parsed = typeof fallback === "number" ? Number(v) : v;
+    return !allowed || allowed.includes(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // storage blocked — the preference just isn't remembered
+  }
+}
+const STUDY_MINUTES = [15, 30, 45, 60];
+
 export default function App({ user: authUser, onLogout, onExitGuest }) {
   const isGuest = !!authUser?.isGuest;
   // A guest session is deliberately throwaway: nothing is written to, or read from, their
@@ -183,8 +205,8 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // without touching a single rule that applies to signed-in users.
   const user = isGuest ? { ...authUser, uid: null } : authUser;
 
-  const [subject, setSubject] = useState("general");
-  const [exam, setExam] = useState("NEET");
+  const [subject, setSubject] = useState(() => readPref("ibuddie_subject", "general", SUBJECTS.map((s) => s.id)));
+  const [exam, setExam] = useState(() => readPref("ibuddie_exam", "NEET", EXAMS));
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -212,7 +234,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const wakeRecognitionRef = useRef(null);
   const [voiceCallOpen, setVoiceCallOpen] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [voiceLang, setVoiceLang] = useState("en-IN"); // "en-IN" | "kn-IN" — language for voice input
+  const [voiceLang, setVoiceLang] = useState(() => readPref("ibuddie_voice_lang", "en-IN", ["en-IN", "kn-IN"])); // language for voice input
   const [speakingIndex, setSpeakingIndex] = useState(null); // index of the assistant message currently reading aloud (loading OR playing)
   const [loadingIndex, setLoadingIndex] = useState(null); // index of the message whose Sarvam audio is still being generated (before playback actually starts)
   const [attachedImage, setAttachedImage] = useState(null); // { mediaType, data, previewUrl }
@@ -293,10 +315,11 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [selectedStudyDay, setSelectedStudyDay] = useState(null); // which day number is shown in the week-strip detail view
   const [pyqList, setPyqList] = useState([]);
   const [expandedPyqIndex, setExpandedPyqIndex] = useState(null); // which question card is expanded to show its solution
-  const [pucYear, setPucYear] = useState("2nd"); // "1st" | "2nd"
+  const [pucYear, setPucYear] = useState(() => readPref("ibuddie_puc_year", "2nd", ["1st", "2nd"])); // "1st" | "2nd"
+  const [studyMinutes, setStudyMinutes] = useState(() => readPref("ibuddie_study_minutes", 30, STUDY_MINUTES)); // default focus-session length
   const [studySession, setStudySession] = useState({
     status: "setup", // "setup" | "active" | "complete"
-    durationMinutes: 30,
+    durationMinutes: studyMinutes,
     subjectId: "physics",
     topic: "",
     secondsLeft: 0,
@@ -328,6 +351,11 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       localStorage.setItem("ibuddie_theme", theme);
     } catch {}
   }, [theme]);
+
+  useEffect(() => writePref("ibuddie_exam", exam), [exam]);
+  useEffect(() => writePref("ibuddie_subject", subject), [subject]);
+  useEffect(() => writePref("ibuddie_voice_lang", voiceLang), [voiceLang]);
+  useEffect(() => writePref("ibuddie_puc_year", pucYear), [pucYear]);
 
   // On (re)opening the app, file any leftover session from last time into Chat History,
   // then always start on a fresh chat instead of resuming where we left off.
@@ -791,7 +819,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function resetStudySession() {
-    setStudySession({ status: "setup", durationMinutes: 30, subjectId: "physics", topic: "", secondsLeft: 0 });
+    setStudySession({ status: "setup", durationMinutes: studyMinutes, subjectId: "physics", topic: "", secondsLeft: 0 });
   }
 
   function formatStudyTimer(seconds) {
@@ -1735,6 +1763,20 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       alert(e.message && !/fetch/i.test(e.message) ? e.message : "Couldn't start checkout. Please try again.");
       setUpgradeBusy(null);
     }
+  }
+
+  async function clearAllHistory() {
+    localStorage.removeItem("ibuddie_messages");
+    if (user?.uid) {
+      try {
+        const snap = await getDocs(collection(db, "users", user.uid, "conversations"));
+        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+      } catch (e) {
+        console.error("Failed to clear conversations from Firestore:", e);
+      }
+    }
+    setMessages([]);
+    setConversations([]);
   }
 
   async function handleCancelSubscription() {
@@ -3794,128 +3836,66 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             </div>
           )}
 
-          {/* Settings modal */}
           {settingsOpen && (
-            <div
-              onClick={() => setSettingsOpen(false)}
-              style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
-            >
-              <div onClick={(e) => e.stopPropagation()} style={{ background: "#FFFFFF", borderRadius: 18, padding: 24, width: 340, maxHeight: "85vh", overflowY: "auto" }}>
-                <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 16 }}>Settings</div>
-                <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 4 }}>Signed in as</div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: "#2B2018", marginBottom: 18 }}>{user?.name || "—"}</div>
-
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10, paddingTop: 10, borderTop: "1px solid #E4E2DA" }}>Subscriptions</div>
-                {(() => {
-                  const sub = activeSubscription(subscriptions);
-                  const allowance = ["haiku", "sonnet"].map((k) => `${MODELS[k].label}: ${usageCounts[k] || 0}/${limitFor(k)} today`).join(" · ");
-                  return (
-                    <div style={{ padding: "12px", borderRadius: 12, background: isPaidPlan ? "linear-gradient(160deg, #1A1A1A, #3A3A3A)" : "#F9F9F7", border: isPaidPlan ? "none" : "1px solid #E4E2DA", marginBottom: 10 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                        {isPaidPlan && <Crown size={14} color="#FFFFFF" />}
-                        <span style={{ color: isPaidPlan ? "#FFFFFF" : "#2B2018", fontWeight: 700, fontSize: 13 }}>iBuddie {currentPlan.name}</span>
-                        {isPaidPlan && <span style={{ color: "#EDEDE9", fontSize: 11, marginLeft: "auto" }}>₹{currentPlan.price}/month</span>}
-                      </div>
-                      <div style={{ color: isPaidPlan ? "#EDEDE9" : "#8C7D6B", fontSize: 11, marginBottom: 8 }}>
-                        {isPaidPlan && sub?.expiresAt ? `Renews or ends on ${new Date(sub.expiresAt).toLocaleDateString()} · ` : ""}{allowance}
-                      </div>
-                      {currentPlan.id !== "elite" && (
-                        <div
-                          onClick={() => { setSettingsOpen(false); openPlans(); }}
-                          style={{ background: isPaidPlan ? "#FFFFFF" : ACCENT, color: isPaidPlan ? "#1A1A1A" : "#fff", textAlign: "center", borderRadius: 8, padding: "7px 0", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}
-                        >
-                          {isPaidPlan ? "See higher plans" : "See plans — from ₹" + Math.min(...plans.filter((p) => p.price > 0).map((p) => p.price)) + "/month"}
-                        </div>
-                      )}
-                      {sub?.subscriptionId && (
-                        <div
-                          onClick={() => !cancelBusy && handleCancelSubscription()}
-                          style={{ color: "#B0AAA0", fontSize: 10.5, marginTop: 8, cursor: cancelBusy ? "default" : "pointer", textDecoration: "underline" }}
-                        >
-                          {cancelBusy ? "Cancelling…" : "Cancel auto-renewal"}
-                        </div>
-                      )}
-                    </div>
+            <SettingsPage
+              onClose={() => setSettingsOpen(false)}
+              isMobile={isMobile}
+              theme={theme}
+              setTheme={setTheme}
+              user={user}
+              isGuest={isGuest}
+              onExitGuest={onExitGuest}
+              currentPlan={currentPlan}
+              isPaidPlan={isPaidPlan}
+              plans={plans}
+              subscription={activeSubscription(subscriptions)}
+              usageCounts={usageCounts}
+              limitFor={limitFor}
+              onOpenPlans={() => { setSettingsOpen(false); openPlans(); }}
+              onCancelSubscription={handleCancelSubscription}
+              cancelBusy={cancelBusy}
+              streakData={streakData}
+              xp={xp}
+              badges={badges}
+              onAchievements={() => { setSettingsOpen(false); setAchievementsOpen(true); }}
+              exam={exam}
+              setExam={setExam}
+              exams={EXAMS}
+              pucYear={pucYear}
+              setPucYear={setPucYear}
+              subject={subject}
+              setSubject={setSubject}
+              subjects={SUBJECTS}
+              models={MODELS}
+              selectableModels={SELECTABLE_MODELS}
+              selectedModel={selectedModel}
+              setSelectedModel={setSelectedModel}
+              studyMinutes={studyMinutes}
+              setStudyMinutes={(m) => {
+                setStudyMinutes(m);
+                writePref("ibuddie_study_minutes", m);
+                setStudySession((prev) => (prev.status === "setup" ? { ...prev, durationMinutes: m } : prev));
+              }}
+              studyExamDate={studyExamDate}
+              setStudyExamDate={(d) => {
+                setStudyExamDate(d);
+                writePref("ibuddie_exam_date", d);
+                if (user?.uid) {
+                  setDoc(doc(db, "users", user.uid, "studyPlan", "current"), { examDate: d }, { merge: true }).catch((e) =>
+                    console.error("Failed to save exam date to Firestore:", e)
                   );
-                })()}
-
-                <div style={{ padding: "10px 0", borderTop: "1px solid #E4E2DA" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: "#2B2018" }}>Dark sidebar theme</div>
-                    <div
-                      onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-                      style={{
-                        width: 40, height: 22, borderRadius: 999, cursor: "pointer",
-                        background: theme === "dark" ? GREEN : "#E4E2DA",
-                        position: "relative", transition: "background 0.15s ease",
-                      }}
-                    >
-                      <div style={{
-                        position: "absolute", top: 2, left: theme === "dark" ? 20 : 2,
-                        width: 18, height: 18, borderRadius: "50%", background: "#FFFFFF",
-                        transition: "left 0.15s ease",
-                      }} />
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginTop: 4 }}>
-                    Switches the left navigation to a dark look. More of the app will follow in a future update.
-                  </div>
-                </div>
-                <div style={{ padding: "10px 0", borderTop: "1px solid #E4E2DA" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: "#2B2018" }}>"Hey Darling" wake word</div>
-                    <div
-                      onClick={() => setWakeWordEnabled((prev) => !prev)}
-                      style={{
-                        width: 40, height: 22, borderRadius: 999, cursor: "pointer",
-                        background: wakeWordEnabled ? GREEN : "#E4E2DA",
-                        position: "relative", transition: "background 0.15s ease",
-                      }}
-                    >
-                      <div style={{
-                        position: "absolute", top: 2, left: wakeWordEnabled ? 20 : 2,
-                        width: 18, height: 18, borderRadius: "50%", background: "#FFFFFF",
-                        transition: "left 0.15s ease",
-                      }} />
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginTop: 4 }}>
-                    Keeps the mic listening in the background so saying "Hey Darling" opens a voice call automatically. Only works while this tab is open and focused.
-                  </div>
-                </div>
-                <div
-                  onClick={async () => {
-                    localStorage.removeItem("ibuddie_messages");
-                    if (user?.uid) {
-                      try {
-                        const snap = await getDocs(collection(db, "users", user.uid, "conversations"));
-                        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
-                      } catch (e) {
-                        console.error("Failed to clear conversations from Firestore:", e);
-                      }
-                    }
-                    setMessages([]);
-                    setConversations([]);
-                    setSettingsOpen(false);
-                  }}
-                  style={{ padding: "10px 0", fontSize: 13.5, fontWeight: 600, color: "#2B2018", cursor: "pointer", borderTop: "1px solid #E4E2DA" }}
-                >
-                  Clear all chat history
-                </div>
-                <div
-                  onClick={() => { setSettingsOpen(false); onLogout && onLogout(); }}
-                  style={{ padding: "10px 0", fontSize: 13.5, fontWeight: 600, color: "#B23B3B", cursor: "pointer", borderTop: "1px solid #E4E2DA" }}
-                >
-                  Logout
-                </div>
-                <div
-                  onClick={() => setSettingsOpen(false)}
-                  style={{ marginTop: 12, textAlign: "center", fontSize: 13, color: "#8C7D6B", cursor: "pointer" }}
-                >
-                  Close
-                </div>
-              </div>
-            </div>
+                }
+              }}
+              voiceLang={voiceLang}
+              setVoiceLang={setVoiceLang}
+              wakeWordEnabled={wakeWordEnabled}
+              setWakeWordEnabled={setWakeWordEnabled}
+              notices={notices}
+              supportUnread={supportUnread}
+              onReport={(kind) => { setSettingsOpen(false); setReportOpen(kind); }}
+              onClearHistory={clearAllHistory}
+              onLogout={() => { setSettingsOpen(false); onLogout && onLogout(); }}
+            />
           )}
 
           {/* Guest limit prompt — shown once a guest's free Doubt Desk questions are gone.
