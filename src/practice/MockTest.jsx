@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Timer, Flag, ChevronLeft, ChevronRight, LayoutGrid, Calendar, RotateCcw, Share2, Sparkles, Loader2, ChevronDown } from "lucide-react";
 import { T } from "../theme.js";
 import { Button, Segmented, Card, Tag, ProgressBar, Option, BottomSheet, EmptyState } from "../ui/kit.jsx";
+import { SubjectChips } from "../topics/ImportantTopics.jsx";
 
 // Daily Mock Test (REDESIGN_SPEC.md §5, pages 7 and 11): setup, the test itself (with a
 // question palette — a side panel on tablet/laptop, a bottom sheet on phones), and results.
@@ -32,6 +33,18 @@ function Ring({ value, size = 104, stroke = 10, color = T.green, children }) {
 }
 
 // ---------- Setup ----------
+
+// Title, exam switch and subject chips above the setup screen (phase 8: replaces the old
+// app-wide subject/exam bar, which no other screen uses any more).
+function SetupHeader({ exams, exam, onExam, subjects, subjectId, onSubject }) {
+  return (
+    <div style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
+      <h1 style={{ fontFamily: T.font.display, fontSize: 26, lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "2px 0 12px" }}>Daily mock test</h1>
+      {exams && <Segmented options={exams} value={exam} onChange={onExam} style={{ marginBottom: 12 }} />}
+      <SubjectChips subjects={subjects} value={subjectId} onChange={onSubject} />
+    </div>
+  );
+}
 
 function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPucYear, chapters, chapter, onChapter, onStart, history }) {
   const total = history.length;
@@ -354,16 +367,13 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
 
 export default function MockTest(props) {
   const { bp, isGeneral, subjects, onSubject, subjectLabel, exam, test } = props;
+  const header = <SetupHeader exams={props.exams} exam={exam} onExam={props.onExam} subjects={subjects} subjectId={isGeneral ? "general" : props.subjectId} onSubject={onSubject} />;
   if (isGeneral) {
     return (
-      <div style={{ margin: "auto", maxWidth: 420, textAlign: "center" }}>
-        <EmptyState icon={Calendar} text="Pick a subject for your mock test." />
-        <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-          {subjects.filter((s) => s.id !== "general").map((s) => (
-            <Button key={s.id} variant="ghost" onClick={() => onSubject(s.id)} style={{ height: 40 }}><s.icon size={15} /> {s.label}</Button>
-          ))}
-        </div>
-      </div>
+      <>
+        {header}
+        <EmptyState icon={Calendar} text="Pick a subject above for your mock test." />
+      </>
     );
   }
   if (test.status === "loading") {
@@ -380,11 +390,14 @@ export default function MockTest(props) {
     return <Results subjectLabel={subjectLabel} test={test} history={props.history} onAgain={props.onReset} onPractise={props.onPractise} />;
   }
   return (
+    <>
+    {header}
     <Setup
       subjectLabel={subjectLabel} exam={exam} count={test.count} onCount={props.onCount}
       mode={props.mode} onMode={props.onMode} pucYear={props.pucYear} onPucYear={props.onPucYear}
       chapters={props.chapters} chapter={props.chapter} onChapter={props.onChapter}
       onStart={props.onStart} history={props.history}
     />
+    </>
   );
 }

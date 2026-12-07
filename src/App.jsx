@@ -27,7 +27,7 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
-import { useBreakpoint, useVisualViewport } from "./useBreakpoint.js";
+import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
 import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
 import Sidebar from "./shell/Sidebar.jsx";
 import { Rail, RailPane } from "./shell/Rail.jsx";
@@ -37,6 +37,7 @@ import Composer, { ModelPill } from "./ui/Composer.jsx";
 import { Segmented, Chip, Tag } from "./ui/kit.jsx";
 import DoubtHome from "./doubt/DoubtHome.jsx";
 import AnswerText from "./doubt/AnswerText.jsx";
+import ContextPanel from "./doubt/ContextPanel.jsx";
 import MockTest from "./practice/MockTest.jsx";
 import PyqBank from "./practice/PyqBank.jsx";
 import VoiceViva from "./practice/VoiceViva.jsx";
@@ -281,6 +282,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // icon rail + list pane on tablet, the grouped sidebar on laptop.
   const bp = useBreakpoint();
   const viewport = useVisualViewport();
+  const wideDesk = useMinWidth(1280); // Doubt Desk context panel (REDESIGN_SPEC.md §7)
   const keyboardUp = bp === "mobile" && viewport.keyboardOpen; // shrink above the keyboard, hide the tab bar
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readPref("ibuddie_sidebar_collapsed", "0", ["0", "1"]) === "1");
   useEffect(() => writePref("ibuddie_sidebar_collapsed", sidebarCollapsed ? "1" : "0"), [sidebarCollapsed]);
@@ -1906,13 +1908,6 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         }
         @media (max-width: 768px) {
           .ibuddie-main { padding-top: 12px !important; padding-left: 12px !important; padding-right: 12px !important; }
-          .ibuddie-subjects { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
-          .ibuddie-subjects > div { flex-shrink: 0; }
-          .ibuddie-chat-card { padding: 14px !important; }
-          .ibuddie-empty-headline { font-size: 13px !important; }
-          .ibuddie-user-bubble { font-size: 13px !important; padding: 10px 14px !important; }
-          .ibuddie-ai-bubble { font-size: 13px !important; padding: 12px 14px !important; line-height: 1.6 !important; }
-          .ibuddie-tag { font-size: 9px !important; padding: 2px 7px !important; }
         }
       `}</style>
 
@@ -2058,29 +2053,6 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             />
           )}
 
-          {/* Subject cards + exam pills */}
-          <div style={{ display: ["college", "doubt", "pyq", "voiceviva", "rankpredictor", "ailecture", "studywithme", "topics", "formulas", "tricks", "revision", "studyplan"].includes(view) || HUB_VIEWS.includes(view) || (view === "mocktest" && mockTest.status !== "setup") ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
-            <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
-              {SUBJECTS.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => { setSubject(s.id); setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); setMockTestChapter(""); }}
-                  style={{
-                    width: isMobile ? 50 : 56, padding: isMobile ? "6px 5px" : "6px 5px", borderRadius: isMobile ? 9 : 10, textAlign: "center", cursor: "pointer",
-                    background: subject === s.id ? `${s.color}14` : T.card,
-                    border: subject === s.id ? `1.5px solid ${s.color}` : `1.5px solid ${T.rule}`,
-                  }}
-                >
-                  <s.icon size={isMobile ? 12 : 14} color={s.color} style={{ marginBottom: isMobile ? 3 : 4 }} />
-                  <div style={{ fontSize: isMobile ? 7 : 8.5, fontWeight: 600, color: subject === s.id ? s.color : T.ink3 }}>{s.label}</div>
-                </div>
-              ))}
-            </div>
-            {subject !== "general" && (
-              <Segmented options={EXAMS} value={exam} onChange={setExam} size="sm" />
-            )}
-          </div>
-
           {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory}
             revisionDue={view === "topicshub" ? analyzeTopicRecency().length : 0}
             formulaCount={view === "topicshub" ? Object.values(FORMULA_BANK).reduce((n, ys) => n + Object.values(ys).reduce((m, chs) => m + Object.values(chs).reduce((k, l) => k + l.length, 0), 0), 0) : 0}
@@ -2096,11 +2068,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Chat card */}
           {view === "doubt" && (
+          <div style={{ flex: 1, display: "flex", gap: 16, minHeight: 0, minWidth: 0 }}>
           <div
             className="ibuddie-doubt-card"
             style={bp === "mobile"
-              ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }
-              : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 20, display: "flex", flexDirection: "column", minHeight: 0 }}
+              ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }
+              : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 20, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}
           >
             {messages.length === 0 ? (
               <DoubtHome
@@ -2261,6 +2234,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               }
             />
           </div>
+          {wideDesk && messages.length > 0 && (() => {
+            const lastAnswer = messages.map((m, i) => (m.role === "assistant" ? i : -1)).filter((i) => i > 0).pop();
+            const topic = [...messages].reverse().find((m) => m.role === "assistant" && m.topic)?.topic || "";
+            return (
+              <ContextPanel
+                streak={streakData.current}
+                usage={isGuest
+                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "Free" }
+                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                subjectLabel={currentSubject.label}
+                topic={topic}
+                onGo={goTo}
+                onFormula={(f) => { setFormulaPucYear(f.year); setFormulaChapter(f.chapter); setView("formulas"); }}
+                canPractice={!loading && lastAnswer != null && Boolean(messages[lastAnswer]?.body)}
+                onPractice={() => askFollowUp(lastAnswer, "practice")}
+              />
+            );
+          })()}
+          </div>
           )}
 
           {/* Study With Me card */}
@@ -2346,7 +2338,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 subjects={SUBJECTS}
                 onSubject={chooseSubject}
                 subjectLabel={currentSubject.label}
+                subjectId={subject}
                 exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
                 test={mockTest}
                 history={mockTestHistory}
                 mode={mockTestMode}

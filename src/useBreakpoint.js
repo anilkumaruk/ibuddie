@@ -33,3 +33,15 @@ export function useVisualViewport() {
   }, []);
   return state;
 }
+
+// True when the window is at least `min` px wide — e.g. the Doubt Desk's right context panel,
+// which only appears at ≥ 1280 px (REDESIGN_SPEC.md §7).
+export function useMinWidth(min) {
+  const [ok, setOk] = useState(() => window.innerWidth >= min);
+  useEffect(() => {
+    const f = () => setOk(window.innerWidth >= min);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, [min]);
+  return ok;
+}
