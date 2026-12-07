@@ -3,6 +3,7 @@ import { PhoneOff } from "lucide-react";
 import { AvatarKeyframes, INK, PAPER } from "./AvatarWidget.jsx";
 import HologramTutor from "./HologramTutor.jsx";
 import { authHeaders } from "./apiAuth.js";
+import { T } from "./theme.js";
 
 const GREETINGS = {
   "en-IN": "Hey buddy! What can I help you with today?",
@@ -591,7 +592,7 @@ export default function VoiceCallModal({
       <HologramTutor size={280} isSpeaking={phase === "speaking"} analyserRef={analyserRef} />
 
       {mode === "viva" && !showSummary && (
-        <div style={{ marginTop: 18, color: "#B8860B", fontSize: 12.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}>
+        <div style={{ marginTop: 18, color: T.gold, fontSize: 12.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}>
           Question {questionCount || 1}
         </div>
       )}
@@ -599,7 +600,7 @@ export default function VoiceCallModal({
       {showSummary ? (
         <div style={{ marginTop: 20, maxWidth: 420, width: "100%", padding: "0 24px", textAlign: "center" }}>
           <div style={{ color: PAPER, fontSize: 20, fontWeight: 700, marginBottom: 10 }}>🎉 Viva complete</div>
-          <div style={{ color: "#8C7D6B", fontSize: 13, marginBottom: 18 }}>{questionCount} question{questionCount === 1 ? "" : "s"} covered</div>
+          <div style={{ color: T.ink3, fontSize: 13, marginBottom: 18 }}>{questionCount} question{questionCount === 1 ? "" : "s"} covered</div>
           <div style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: 18, color: PAPER, fontSize: 14, lineHeight: 1.6, marginBottom: 24, minHeight: 60 }}>
             {vivaSummary === null ? "Preparing your feedback…" : vivaSummary}
           </div>
@@ -607,7 +608,7 @@ export default function VoiceCallModal({
             onClick={handleEndCall}
             style={{
               display: "inline-flex", alignItems: "center", gap: 8,
-              background: "#B23B3B", color: "#fff", border: "none",
+              background: T.red, color: "#fff", border: "none",
               padding: "12px 28px", borderRadius: 999, fontSize: 15, fontWeight: 700, cursor: "pointer",
             }}
           >
@@ -621,7 +622,7 @@ export default function VoiceCallModal({
           </div>
 
           {lastHeard && phase !== "error" && (
-            <div style={{ marginTop: 10, color: "#8C7D6B", fontSize: 14, maxWidth: 420, textAlign: "center" }}>
+            <div style={{ marginTop: 10, color: T.ink3, fontSize: 14, maxWidth: 420, textAlign: "center" }}>
               "{lastHeard}"
             </div>
           )}
@@ -630,7 +631,7 @@ export default function VoiceCallModal({
             onClick={mode === "viva" ? endViva : handleEndCall}
             style={{
               marginTop: 48, display: "flex", alignItems: "center", gap: 8,
-              background: "#B23B3B", color: "#fff", border: "none",
+              background: T.red, color: "#fff", border: "none",
               padding: "12px 28px", borderRadius: 999, fontSize: 15, fontWeight: 700, cursor: "pointer",
             }}
           >

@@ -2,14 +2,15 @@ import { useState, useEffect } from "react";
 import { X, Loader2, Send, CheckCircle2 } from "lucide-react";
 import { callFeedback } from "./supportApi.js";
 import { FEEDBACK_CATEGORIES } from "../lib/adminOps.js";
+import { T } from "./theme.js";
 
 // "Report a problem" + "My reports" for students (main app) and "Contact support" for college
 // staff (staff portal, source="staff"). Messages go to the admin panel's Feedback inbox and
 // the team's replies come back here.
 
-const C = { text: "#2B2018", muted: "#8C7D6B", line: "#E4E2DA", accent: "#4A32C2", soft: "#F1EEFD", page: "#FAF9F5" };
-const field = { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 13.5, color: C.text, background: "#FFFFFF", fontFamily: "inherit" };
-const btn = (primary) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 10, border: primary ? "none" : `1px solid ${C.line}`, background: primary ? C.accent : "#FFFFFF", color: primary ? "#FFFFFF" : C.text, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
+const C = { text: T.ink, muted: T.ink3, line: T.rule, accent: "#4A32C2", soft: "#F1EEFD", page: "#FAF9F5" };
+const field = { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 13.5, color: C.text, background: T.card, fontFamily: "inherit" };
+const btn = (primary) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 10, border: primary ? "none" : `1px solid ${C.line}`, background: primary ? C.accent : T.card, color: primary ? T.card : C.text, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
 const STATUS_TEXT = { open: "Waiting for the team", replied: "The team replied", resolved: "Resolved" };
 
 function NewReport({ source, page, onSent }) {
@@ -37,7 +38,7 @@ function NewReport({ source, page, onSent }) {
       </select>
       <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: C.text, marginBottom: 6 }}>Tell us what happened</label>
       <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={5} maxLength={2000} placeholder={source === "staff" ? "Your question for the iBuddie team…" : "What were you doing, and what went wrong? Mention the subject or question if it's about an answer."} style={{ ...field, resize: "vertical" }} />
-      {error && <div style={{ fontSize: 12.5, color: "#B23B3B", marginTop: 8 }}>{error}</div>}
+      {error && <div style={{ fontSize: 12.5, color: T.red, marginTop: 8 }}>{error}</div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, gap: 10 }}>
         <span style={{ fontSize: 11.5, color: C.muted }}>We'll reply here{page ? ` · sent from ${page}` : ""}</span>
         <button onClick={send} disabled={busy || message.trim().length < 5} style={{ ...btn(true), opacity: busy || message.trim().length < 5 ? 0.55 : 1 }}>
@@ -73,16 +74,16 @@ function MyReports({ onSeen }) {
       setBusy("");
     }
   }
-  if (error) return <div style={{ fontSize: 13, color: "#B23B3B" }}>{error}</div>;
+  if (error) return <div style={{ fontSize: 13, color: T.red }}>{error}</div>;
   if (!data) return <div style={{ padding: 24, textAlign: "center" }}><Loader2 size={18} color={C.muted} className="spin" /></div>;
   if (!data.items.length) return <div style={{ fontSize: 13, color: C.muted, padding: "16px 0" }}>You haven't sent any reports yet.</div>;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {data.items.map((r) => (
-        <div key={r.id} style={{ background: "#FFFFFF", border: `1px solid ${r.unread ? "#DCD5F8" : C.line}`, borderRadius: 12, padding: 12 }}>
+        <div key={r.id} style={{ background: T.card, border: `1px solid ${r.unread ? "#DCD5F8" : C.line}`, borderRadius: 12, padding: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5, color: C.muted, marginBottom: 6 }}>
             <span>{FEEDBACK_CATEGORIES[r.category] || "Report"} · {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
-            <span style={{ fontWeight: 700, color: r.status === "replied" ? C.accent : r.status === "resolved" ? "#2F6B4A" : C.muted }}>{STATUS_TEXT[r.status] || r.status}</span>
+            <span style={{ fontWeight: 700, color: r.status === "replied" ? C.accent : r.status === "resolved" ? T.green : C.muted }}>{STATUS_TEXT[r.status] || r.status}</span>
           </div>
           <div style={{ fontSize: 13, color: C.text, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{r.message}</div>
           {r.replies.map((m, i) => (
@@ -119,12 +120,12 @@ export default function ReportProblem({ onClose, source = "student", page, start
         </div>
         <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
           {[["new", source === "staff" ? "New message" : "New report"], ["mine", source === "staff" ? "My messages" : "My reports"]].map(([k, label]) => (
-            <button key={k} onClick={() => { setTab(k); setSent(false); }} style={{ ...btn(false), padding: "6px 12px", fontSize: 12.5, background: tab === k ? C.text : "#FFFFFF", color: tab === k ? "#FFFFFF" : C.text, border: tab === k ? "none" : `1px solid ${C.line}` }}>{label}</button>
+            <button key={k} onClick={() => { setTab(k); setSent(false); }} style={{ ...btn(false), padding: "6px 12px", fontSize: 12.5, background: tab === k ? C.text : T.card, color: tab === k ? T.card : C.text, border: tab === k ? "none" : `1px solid ${C.line}` }}>{label}</button>
           ))}
         </div>
         {tab === "new" && (sent ? (
           <div style={{ textAlign: "center", padding: "18px 6px" }}>
-            <CheckCircle2 size={34} color="#2F6B4A" />
+            <CheckCircle2 size={34} color={T.green} />
             <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginTop: 8 }}>Thanks — we've got it.</div>
             <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.5 }}>The iBuddie team reads every message. You'll see our reply under {source === "staff" ? "My messages" : "My reports"}, and the bell will show a dot.</div>
             <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 16 }}>

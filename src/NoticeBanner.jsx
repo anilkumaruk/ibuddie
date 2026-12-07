@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Bell, X, CalendarDays, Sparkles, Info, TriangleAlert, ChevronRight, MessageSquare } from "lucide-react";
 import { fetchPublic } from "./supportApi.js";
 import { noticesForExam } from "../lib/adminOps.js";
+import { T } from "./theme.js";
 
 // Notices from the iBuddie team (admin panel → Notices): the newest one the student hasn't
 // closed shows as a banner above the subject cards; all live ones are listed under the bell.
@@ -11,7 +12,7 @@ const TONES = {
   info: { icon: Info, color: "#2B4A8B", bg: "#EEF3FC", line: "#D3DEF4" },
   exam: { icon: CalendarDays, color: "#8F4A08", bg: "#FDF3E6", line: "#F0DCC0" },
   new: { icon: Sparkles, color: "#4A32C2", bg: "#F1EEFD", line: "#DCD5F8" },
-  warning: { icon: TriangleAlert, color: "#B23B3B", bg: "#FBEFEF", line: "#EBCACA" },
+  warning: { icon: TriangleAlert, color: T.red, bg: "#FBEFEF", line: "#EBCACA" },
 };
 const DISMISSED_KEY = "ibuddie_notices_dismissed";
 const SEEN_KEY = "ibuddie_notices_seen";
@@ -47,14 +48,14 @@ export function NoticeCard({ notice, onClose, compact, preview }) {
       <Icon size={compact ? 15 : 17} color={t.color} style={{ flexShrink: 0, marginTop: 1 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: compact ? 12.5 : 13.5, fontWeight: 700, color: t.color }}>{notice.title || "Notice title"}</div>
-        {notice.body && <div style={{ fontSize: compact ? 12 : 12.5, color: "#2B2018", marginTop: 2, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{notice.body}</div>}
+        {notice.body && <div style={{ fontSize: compact ? 12 : 12.5, color: T.ink, marginTop: 2, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{notice.body}</div>}
         {notice.link && (
           <button onClick={() => !preview && openLink(notice.link)} style={{ marginTop: 6, border: "none", background: "none", padding: 0, fontSize: 12.5, fontWeight: 700, color: t.color, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 2, fontFamily: "inherit" }}>
             {notice.linkLabel || "Open"} <ChevronRight size={13} />
           </button>
         )}
       </div>
-      {onClose && <X size={15} color="#8C7D6B" style={{ cursor: "pointer", flexShrink: 0 }} onClick={onClose} aria-label="Close notice" />}
+      {onClose && <X size={15} color={T.ink3} style={{ cursor: "pointer", flexShrink: 0 }} onClick={onClose} aria-label="Close notice" />}
     </div>
   );
 }
@@ -96,15 +97,15 @@ export function NoticeBell({ notices, isMobile, unreadReplies, onOpenReports }) 
   }
   return (
     <div style={{ position: "relative" }}>
-      <button onClick={toggle} aria-label="Notifications" style={{ border: "none", background: "none", padding: 2, cursor: "pointer", position: "relative", display: "flex" }}>
-        <Bell size={isMobile ? 10 : 17} color="#8C7D6B" />
-        {unseen > 0 && <span style={{ position: "absolute", top: 0, right: 0, width: isMobile ? 5 : 8, height: isMobile ? 5 : 8, borderRadius: "50%", background: "#D9420D", border: "1.5px solid #FFFFFF" }} />}
+      <button onClick={toggle} aria-label="Notifications" style={{ border: "none", background: "none", width: 36, height: 36, cursor: "pointer", position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Bell size={17} color={T.ink3} />
+        {unseen > 0 && <span style={{ position: "absolute", top: 7, right: 8, width: 8, height: 8, borderRadius: "50%", background: "#D9420D", border: `1.5px solid ${T.card}` }} />}
       </button>
       {open && (
         <>
           <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 9 }} />
-          <div style={{ position: "absolute", top: isMobile ? 22 : 30, right: isMobile ? -60 : -8, width: "min(340px, 88vw)", maxHeight: "70vh", overflowY: "auto", background: "#FFFFFF", borderRadius: 14, boxShadow: "0 10px 28px rgba(20,15,5,0.2)", padding: 10, zIndex: 10 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", padding: "2px 4px 8px" }}>NOTIFICATIONS</div>
+          <div style={{ position: "absolute", top: 40, right: isMobile ? -84 : -8, width: "min(340px, 88vw)", maxHeight: "70vh", overflowY: "auto", background: T.card, borderRadius: 14, boxShadow: "0 10px 28px rgba(20,15,5,0.2)", padding: 10, zIndex: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, padding: "2px 4px 8px" }}>NOTIFICATIONS</div>
             {unreadReplies > 0 && (
               <button onClick={() => { setOpen(false); onOpenReports(); }} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, border: "1px solid #DCD5F8", background: "#F1EEFD", borderRadius: 12, padding: "9px 11px", marginBottom: 8, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
                 <MessageSquare size={15} color="#4A32C2" />
@@ -116,7 +117,7 @@ export function NoticeBell({ notices, isMobile, unreadReplies, onOpenReports }) 
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {notices.map((n) => <NoticeCard key={n.id} notice={n} compact />)}
               </div>
-            ) : !unreadReplies && <div style={{ fontSize: 12.5, color: "#8C7D6B", padding: "10px 4px" }}>You're all caught up.</div>}
+            ) : !unreadReplies && <div style={{ fontSize: 12.5, color: T.ink3, padding: "10px 4px" }}>You're all caught up.</div>}
           </div>
         </>
       )}

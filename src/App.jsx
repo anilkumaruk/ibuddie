@@ -2,12 +2,10 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
-  ClipboardCheck, Calendar, Settings, Mic,
-  Paperclip, Camera, Send, PlayCircle, Crown,
-  ChevronDown, Copy, Check,
-  ChevronLeft, ChevronRight, Plus, MessageSquare, Menu,
-  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, HelpCircle, Search, Sigma, TrendingUp, Brain, Zap,
-  Volume2, VolumeX, Loader2, Phone, Presentation, School,
+  ChevronDown, ChevronLeft, Copy, Check,
+  History,
+  Timer, CheckCircle2, XCircle, Flame, Award, Sparkles, Zap,
+  Volume2, VolumeX, Loader2,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { db, signInWithGooglePopup } from "./Login.jsx";
@@ -17,13 +15,10 @@ import {
 } from "../lib/guestQuota.js";
 import { STORED_PYQ_PAPERS } from "./data/pyqPapers.js";
 import { FORMULA_BANK } from "./data/formulaBank.js";
-import { predictNeetRank, predictJeeRank, predictKcetRank } from "./data/rankData.js";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
-import AvatarWidget, { ReactiveFace, AvatarKeyframes, INK } from "./AvatarWidget.jsx";
+import AvatarWidget from "./AvatarWidget.jsx";
 import VoiceCallModal from "./VoiceCallModal.jsx";
-import DoubtDeskBanner from "./components/DoubtDeskBanner.jsx";
 import AiLecture from "./AiLecture.jsx";
-import { renderFormula } from "./renderFormula.jsx";
 import CollegeHub from "./CollegeHub.jsx";
 import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
@@ -32,7 +27,28 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
+import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
+import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
+import Sidebar from "./shell/Sidebar.jsx";
+import { Rail, RailPane } from "./shell/Rail.jsx";
+import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
+import Hub from "./shell/Hub.jsx";
+import Composer, { ModelPill } from "./ui/Composer.jsx";
+import { Segmented, Chip, Tag } from "./ui/kit.jsx";
+import DoubtHome from "./doubt/DoubtHome.jsx";
+import AnswerText from "./doubt/AnswerText.jsx";
+import ContextPanel from "./doubt/ContextPanel.jsx";
+import MockTest from "./practice/MockTest.jsx";
+import PyqBank from "./practice/PyqBank.jsx";
+import VoiceViva from "./practice/VoiceViva.jsx";
+import RankPredictor from "./practice/RankPredictor.jsx";
+import StudyWithMe from "./lectures/StudyWithMe.jsx";
+import ImportantTopics from "./topics/ImportantTopics.jsx";
+import FormulaBank from "./topics/FormulaBank.jsx";
+import Revision from "./topics/Revision.jsx";
+import StudyPlan from "./me/StudyPlan.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
+import { T } from "./theme.js";
 
 // AI models a student can pick. How many doubts a day each allows depends on the student's
 // plan (Free / Starter / Pro / Elite — see lib/plans.js); the local iBuddie model is unlimited.
@@ -45,11 +61,11 @@ const MODELS = {
 const SELECTABLE_MODELS = ["haiku", "sonnet", "ibuddie"];
 
 const SUBJECTS = [
-  { id: "general", label: "General", color: "#B8860B", icon: LayoutGrid },
-  { id: "physics", label: "Physics", color: "#B8860B", icon: Atom },
-  { id: "chemistry", label: "Chemistry", color: "#B8860B", icon: FlaskConical },
-  { id: "biology", label: "Biology", color: "#B8860B", icon: Dna },
-  { id: "math", label: "Mathematics", color: "#B8860B", icon: Calculator },
+  { id: "general", label: "General", color: T.gold, icon: LayoutGrid },
+  { id: "physics", label: "Physics", color: T.gold, icon: Atom },
+  { id: "chemistry", label: "Chemistry", color: T.gold, icon: FlaskConical },
+  { id: "biology", label: "Biology", color: T.gold, icon: Dna },
+  { id: "math", label: "Mathematics", color: T.gold, icon: Calculator },
 ];
 
 const EXAMS = ["NEET", "JEE", "KCET", "Boards"];
@@ -89,8 +105,7 @@ const BADGE_DEFS = [
   { id: "focus_5hr", label: "5 Hours Focused", emoji: "📚", check: (s) => s.totalStudyMinutes >= 300 },
   { id: "focus_20hr", label: "20 Hours Focused", emoji: "🏆", check: (s) => s.totalStudyMinutes >= 1200 },
 ];
-const ACCENT = "#17140F"; // landing page's "ink"
-const GREEN = "#2F6B4A"; // landing page's checkmark green
+const ACCENT = T.ink; // landing page's "ink" // landing page's checkmark green
 
 // Direct links to the actual original PDF papers (unprocessed, exactly as printed),
 // hosted in the ibuddie-pyq GitHub repo. Keyed as `${exam}_${year}_${setNumber}`.
@@ -101,24 +116,8 @@ const STORED_PDF_PAPERS = {
   "NEET_2026_80": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2080.pdf",
 };
 
-const NAV_ITEMS = [
-  { key: "doubt", label: "Doubt Desk", icon: ClipboardCheck },
-  { key: "studywithme", label: "Study With Me", icon: Timer },
-  { key: "voiceviva", label: "Voice Viva", icon: Mic },
-  { key: "ailecture", label: "AI Lecture", icon: Presentation },
-  { key: "mocktest", label: "Daily Mock Test", icon: Calendar },
-  { key: "topics", label: "Important Topics", icon: BookMarked },
-  { key: "pyq", label: "PYQ Bank", icon: FileQuestion },
-  { key: "studyplan", label: "Study Plan", icon: Target },
-  { key: "formulas", label: "Formula Bank", icon: Sigma },
-  { key: "tricks", label: "Tricks & Shortcuts", icon: Zap },
-  { key: "rankpredictor", label: "Rank Predictor", icon: TrendingUp },
-  { key: "revision", label: "Revision Reminders", icon: Brain },
-  { key: "college", label: "My College", icon: School },
-];
-
 // The URL is the source of truth for which module is open. Every `view` value already used
-// throughout this file (see NAV_ITEMS above and the `view === "..."` render blocks below) maps
+// throughout this file (see NAV in src/nav.js and the `view === "..."` render blocks below) maps
 // to exactly one canonical path here; VIEW_TO_PATH is what `setView()` navigates to, and its
 // inverse is how the current `view` is derived from location.pathname on every render — so a
 // direct link, a refresh, or the browser's Back/Forward buttons all resolve the same way a
@@ -139,13 +138,20 @@ const VIEW_TO_PATH = {
   rankpredictor: "/rank-predictor",
   revision: "/revision-reminders",
   college: "/my-college", // class invite links land here as /my-college?join=CODE
+  // Tab hubs (mobile landing pages for each bottom tab; reachable on every screen size)
+  practice: "/practice",
+  lectures: "/lectures",
+  topicshub: "/topics",
+  me: "/me",
 };
 // Firestore data each page needs beyond what every page loads (profile + chat history).
 // Fetched the first time one of these pages opens instead of on every app start.
 const VIEW_DATA = {
+  practice: ["mockTests"],
   mocktest: ["mockTests"],
-  studyplan: ["mockTests", "studyPlan"],
+  studyplan: ["mockTests", "studyPlan", "topicReviews"],
   revision: ["mockTests", "topicReviews"],
+  topicshub: ["mockTests", "topicReviews"],
   studywithme: ["studyPlan"],
 };
 
@@ -166,14 +172,6 @@ function parseReply(raw) {
     body = lines.filter((l) => l !== topicLine && l !== diffLine).join("\n").trim();
   }
   return { topic, difficulty, body };
-}
-
-function timeAgo(ts) {
-  const mins = Math.max(1, Math.round((Date.now() - ts) / 60000));
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
 }
 
 // Student preferences kept on this device (set from Settings). Falls back when the stored
@@ -210,7 +208,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 768 : true));
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 768 : false));
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -240,7 +237,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [attachedImage, setAttachedImage] = useState(null); // { mediaType, data, previewUrl }
   const [conversations, setConversations] = useState([]); // loaded from Firestore once the user is known — see loadConversations effect
   const [selectedModel, setSelectedModel] = useState("haiku"); // "haiku" | "sonnet" | "ibuddie" (gemini paused for now)
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState(null); // index of the message whose Copy button was just clicked
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
@@ -271,7 +267,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // sync with which module is open. Only the first path segment is matched, so "/" and any
   // unrecognized path both fall back to "doubt" (the existing default/home module), and a
   // future deep path like "/ai-lecture/physics/laws-of-motion" already resolves to "ailecture".
-  // Every other read of `view` in this file (NAV_ITEMS highlighting, the header label, the
+  // Every other read of `view` in this file (nav highlighting, the header label, the
   // per-module render blocks) is unchanged — this is a drop-in replacement for the old
   // useState pair, not a restructure of how modules are rendered.
   const location = useLocation();
@@ -281,6 +277,56 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const path = VIEW_TO_PATH[key];
     if (path && path !== location.pathname) navigate(path);
   }
+
+  // Navigation shell (REDESIGN_SPEC.md §2–3). bp picks the shell: bottom tabs on mobile, an
+  // icon rail + list pane on tablet, the grouped sidebar on laptop.
+  const bp = useBreakpoint();
+  const viewport = useVisualViewport();
+  const wideDesk = useMinWidth(1280); // Doubt Desk context panel (REDESIGN_SPEC.md §7)
+  const keyboardUp = bp === "mobile" && viewport.keyboardOpen; // shrink above the keyboard, hide the tab bar
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readPref("ibuddie_sidebar_collapsed", "0", ["0", "1"]) === "1");
+  useEffect(() => writePref("ibuddie_sidebar_collapsed", sidebarCollapsed ? "1" : "0"), [sidebarCollapsed]);
+  const [paneGroup, setPaneGroup] = useState(null); // tablet list pane: a NAV group key, or null
+  const [historyOpen, setHistoryOpen] = useState(false); // mobile chat-history sheet
+  useEffect(() => {
+    if (bp === "mobile") setPaneGroup(null);
+    else setHistoryOpen(false);
+  }, [bp]);
+
+  // Every nav surface calls this with a NAV item key (a page, or an action like "plans").
+  function goTo(key) {
+    if (key === "history") {
+      if (bp === "mobile") setHistoryOpen(true);
+      else if (bp === "tablet" || sidebarCollapsed) setPaneGroup("ask");
+      return;
+    }
+    if (key === "plans") return openPlans();
+    if (key === "settings") return setSettingsOpen(true);
+    if (key === "report") return setReportOpen("new");
+    if (key === "reports") return setReportOpen("mine");
+    if (key === "pyq") { setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); }
+    setView(key);
+  }
+  function onTab(groupKey) {
+    const group = NAV.find((g) => g.key === groupKey);
+    setView(group.hub || "doubt");
+  }
+  function onRailGroup(groupKey) {
+    setPaneGroup((open) => (open === groupKey ? null : groupKey));
+  }
+  const historyProps = {
+    conversations,
+    subjects: SUBJECTS,
+    query: historySearchQuery,
+    onQuery: setHistorySearchQuery,
+    onOpen: (conv) => {
+      openConversation(conv);
+      setView("doubt");
+      setHistorySearchQuery("");
+      setHistoryOpen(false);
+      if (bp === "tablet") setPaneGroup(null);
+    },
+  };
   const [trickSeed, setTrickSeed] = useState(null); // { text, n } — question handed from Doubt Desk to Tricks
   const [collegeInvites, setCollegeInvites] = useState(0); // pending class invites from a teacher — shows a dot on My College
   const [mockTest, setMockTest] = useState({
@@ -323,11 +369,13 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     subjectId: "physics",
     topic: "",
     secondsLeft: 0,
+    paused: false,
   });
   const [vivaCallOpen, setVivaCallOpen] = useState(false);
   const [vivaSetup, setVivaSetup] = useState({ subjectId: "physics", topic: "", purpose: "neet" });
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null); // same upload, but opens the camera on phones
   const recognitionRef = useRef(null);
   const audioPlayerRef = useRef(null); // holds the currently-playing Sarvam AI audio, if any
   const ttsQueueRef = useRef(null); // { cancelled: bool } — lets us stop a chunked playback queue early
@@ -682,7 +730,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // keeps running in the background if the student switches to Doubt Desk to
   // ask the mentor something, so the timer really does "stay with them".
   useEffect(() => {
-    if (studySession.status !== "active") return;
+    if (studySession.status !== "active" || studySession.paused) return;
     if (studySession.secondsLeft <= 0) {
       finishStudySession();
       return;
@@ -692,7 +740,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     }, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studySession.status, studySession.secondsLeft]);
+  }, [studySession.status, studySession.secondsLeft, studySession.paused]);
 
   // Paywall check only — does NOT consume usage. Call this before the fetch;
   // call consumeUsage() separately, only after a request actually succeeds,
@@ -810,7 +858,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function startStudySession() {
-    setStudySession((prev) => ({ ...prev, status: "active", secondsLeft: prev.durationMinutes * 60 }));
+    setStudySession((prev) => ({ ...prev, status: "active", paused: false, secondsLeft: prev.durationMinutes * 60 }));
   }
 
   function finishStudySession() {
@@ -819,7 +867,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function resetStudySession() {
-    setStudySession({ status: "setup", durationMinutes: studyMinutes, subjectId: "physics", topic: "", secondsLeft: 0 });
+    setStudySession({ status: "setup", durationMinutes: studyMinutes, subjectId: "physics", topic: "", secondsLeft: 0, paused: false });
   }
 
   function formatStudyTimer(seconds) {
@@ -1208,12 +1256,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     }
   }
 
-  function formatTimer(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  }
-
   // Shared by Doubt Desk and Tricks before any /api/ask call. Guests get GUEST_FREE_QUESTIONS
   // answered questions, then the sign-in prompt — this is the fast path only; api/ask.js
   // enforces the same limit against the anonymous ID token, so nothing here can be skipped
@@ -1399,6 +1441,28 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     if (!originalQuestion || !previousAnswer || loading) return;
     const prompt = `I asked: "${originalQuestion}"\n\nYou explained: "${previousAnswer.slice(0, 600)}"\n\nI still don't fully understand — can you explain this again in a different way? Try a simpler analogy or break it into smaller steps, don't just repeat the same explanation.`;
     sendMessage(prompt, "Can you explain that differently? I'm still confused.");
+  }
+
+  // Follow-up chips under an answer. The API has no memory of earlier turns, so each prompt
+  // carries the original question and the answer it builds on.
+  function askFollowUp(assistantIndex, kind) {
+    const originalQuestion = messages[assistantIndex - 1]?.content;
+    const previousAnswer = messages[assistantIndex]?.body;
+    if (!originalQuestion || !previousAnswer || loading) return;
+    const context = `I asked: "${originalQuestion}"\n\nYou explained: "${previousAnswer.slice(0, 600)}"\n\n`;
+    if (kind === "practice") {
+      sendMessage(`${context}Give me one ${exam}-style practice question on this same concept (with four options if it suits the topic). Then give the correct answer with a short worked solution.`, "Give me a practice question on this.");
+    } else if (kind === "kanglish") {
+      sendMessage(`${context}Explain this again in Kanglish — simple Kannada written in English letters, mixed with the English technical terms, the way Karnataka students actually talk.`, "Explain this in Kanglish.");
+    }
+  }
+
+  function chooseSubject(id) {
+    setSubject(id);
+    setPyqStep("browse");
+    setPyqSetNumber("");
+    setPyqBrowseMode("questions");
+    setMockTestChapter("");
   }
 
   function handleFileSelected(e) {
@@ -1807,263 +1871,166 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   }
 
   return (
-    <div data-ibuddie-theme={theme} style={{ height: "100vh", width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
+    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ ...(keyboardUp ? { height: viewport.height } : null), width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-        ::placeholder { color: #8C7D6B; }
+        ::placeholder { color: ${T.ink3}; }
         textarea:focus { outline: none; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .ibuddie-root, .ibuddie-main { height: 100vh; }
+        @supports (height: 100dvh) { .ibuddie-root, .ibuddie-main { height: 100dvh; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         [data-ibuddie-theme] {
-          --ibuddie-sidebar-bg: #F2EFE7;
-          --ibuddie-sidebar-border: #DAD4C5;
-          --ibuddie-sidebar-text: #17140F;
-          --ibuddie-sidebar-muted: #8C7D6B;
-          --ibuddie-sidebar-gold-text: #8F6A08;
+          --ibuddie-sidebar-bg: ${T.paper};
+          --ibuddie-sidebar-border: ${T.rule};
+          --ibuddie-sidebar-text: ${T.ink};
+          --ibuddie-sidebar-muted: ${T.ink3};
+          --ibuddie-sidebar-gold-text: ${T.goldDark};
           --ibuddie-sidebar-chip-bg: rgba(23,20,15,0.06);
+          --ibuddie-nav-bg: ${T.card};
+          --ibuddie-nav-active-bg: ${T.goldSoft};
+          --ibuddie-nav-active-text: ${T.goldDark};
+          --ibuddie-nav-pill-bg: ${T.ink};
+          --ibuddie-nav-pill-text: ${T.paper};
         }
         [data-ibuddie-theme="dark"] {
           --ibuddie-sidebar-bg: #201C15;
           --ibuddie-sidebar-border: #3A342A;
-          --ibuddie-sidebar-text: #F2EFE7;
+          --ibuddie-sidebar-text: ${T.paper};
           --ibuddie-sidebar-muted: #B0A28C;
           --ibuddie-sidebar-gold-text: #E0B24D;
           --ibuddie-sidebar-chip-bg: rgba(255,255,255,0.08);
+          --ibuddie-nav-bg: #1A1712;
+          --ibuddie-nav-active-bg: rgba(224,178,77,0.16);
+          --ibuddie-nav-active-text: #E0B24D;
+          --ibuddie-nav-pill-bg: ${T.paper};
+          --ibuddie-nav-pill-text: ${T.ink};
         }
         @media (max-width: 768px) {
-          .ibuddie-main { padding: 12px !important; }
-          .ibuddie-subjects { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
-          .ibuddie-subjects > div { flex-shrink: 0; }
-          .ibuddie-chat-card { padding: 14px !important; }
-          .ibuddie-input-icons { gap: 10px !important; }
-          .ibuddie-empty-headline { font-size: 13px !important; }
-          .ibuddie-user-bubble { font-size: 13px !important; padding: 10px 14px !important; }
-          .ibuddie-ai-bubble { font-size: 13px !important; padding: 12px 14px !important; line-height: 1.6 !important; }
-          .ibuddie-tag { font-size: 9px !important; padding: 2px 7px !important; }
-          .ibuddie-input-textarea { font-size: 13px !important; }
+          .ibuddie-main { padding-top: 12px !important; padding-left: 12px !important; padding-right: 12px !important; }
         }
       `}</style>
 
-      {/* Mobile sidebar backdrop */}
-      {isMobile && sidebarOpen && (
-        <div
-          onClick={() => setSidebarOpen(false)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 30 }}
+      {/* Navigation: sidebar (laptop), rail + list pane (tablet), bottom tabs (mobile) — all from src/nav.js */}
+      {bp === "laptop" && !sidebarCollapsed && (
+        <Sidebar
+          view={view}
+          onGo={goTo}
+          onNewChat={() => { startNewChat(); setView("doubt"); }}
+          onCollapse={() => setSidebarCollapsed(true)}
+          plan={{ paid: isPaidPlan, name: currentPlan.name }}
+          onPlan={() => setSettingsOpen(true)}
+          invites={collegeInvites}
+          user={{ name: user?.name, detail: [pucYear === "1st" ? "1st PUC" : "2nd PUC", exam, currentPlan.name].join(" · ") }}
+          onSettings={() => setSettingsOpen(true)}
+          history={historyProps}
         />
       )}
-
-      {/* Sidebar */}
-      <div
-        style={{
-          width: sidebarOpen ? 236 : 72, background: "var(--ibuddie-sidebar-bg)", display: "flex", flexDirection: "column",
-          padding: sidebarOpen ? "22px 16px" : "22px 10px", flexShrink: 0, transition: "width 0.18s ease",
-          position: isMobile ? "fixed" : "relative", top: 0, left: 0, height: isMobile ? "100vh" : "auto",
-          zIndex: isMobile ? 35 : 1, transform: isMobile && !sidebarOpen ? "translateX(-100%)" : "translateX(0)",
-          overflowY: "auto",
-        }}
-      >
-        <div
-          onClick={() => setSidebarOpen((v) => !v)}
-          style={{
-            position: "absolute", top: 24, right: -12, width: 24, height: 24, borderRadius: "50%",
-            background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", boxShadow: "0 2px 8px rgba(0,0,0,0.25)", zIndex: 2,
-          }}
-        >
-          {sidebarOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 6px", marginBottom: 18, justifyContent: sidebarOpen ? "flex-start" : "center", flexWrap: "wrap" }}>
-          {sidebarOpen ? (
-            <>
-              <span style={{ fontSize: 22, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i<span style={{ color: "#B8860B" }}>Buddie</span></span>
-              {isPaidPlan && [currentPlan.id].map((k) => (
-                <div
-                  key={k}
-                  onClick={() => setSettingsOpen(true)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 3, background: "#B8860B14", border: "1px solid #B8860B33", borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
-                >
-                  <Crown size={10} color="#B8860B" />
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ibuddie-sidebar-gold-text)" }}>{currentPlan.name}</span>
-                </div>
-              ))}
-            </>
-          ) : (
-            <span style={{ fontSize: 20, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i</span>
+      {(bp === "tablet" || (bp === "laptop" && sidebarCollapsed)) && (
+        <>
+          <Rail
+            view={view}
+            paneGroup={paneGroup}
+            onGroup={onRailGroup}
+            invites={collegeInvites}
+            userName={user?.name}
+            onSettings={() => setSettingsOpen(true)}
+            onExpand={bp === "laptop" ? () => { setSidebarCollapsed(false); setPaneGroup(null); } : null}
+          />
+          {paneGroup && (
+            <RailPane
+              groupKey={paneGroup}
+              view={view}
+              onGo={(key) => { goTo(key); setPaneGroup(null); }}
+              onNewChat={() => { startNewChat(); setView("doubt"); }}
+              onClose={() => setPaneGroup(null)}
+              history={historyProps}
+              invites={collegeInvites}
+            />
           )}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          {NAV_ITEMS.map((item) => (
-            <div
-              key={item.key}
-              title={item.label}
-              onClick={() => {
-                if (item.key === "doubt") startNewChat();
-                if (item.key === "pyq") { setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); }
-                setView(item.key);
-                if (isMobile) setSidebarOpen(false);
-              }}
-              style={{
-                display: "flex", alignItems: "center", gap: 11,
-                padding: sidebarOpen ? "7px 12px" : "7px 0",
-                justifyContent: sidebarOpen ? "flex-start" : "center",
-                borderRadius: 10,
-                background: view === item.key ? ACCENT : "transparent",
-                color: view === item.key ? "#FFFFFF" : "var(--ibuddie-sidebar-muted)",
-                fontSize: 13.5, fontWeight: 500, cursor: "pointer",
-              }}
-            >
-              <item.icon size={17} />
-              {sidebarOpen && (
-                <>
-                  <span style={{ flex: 1 }}>{item.label}</span>
-                  {item.key === "college" && collegeInvites > 0 && (
-                    <span title="You have a class invite" style={{ width: 8, height: 8, borderRadius: "50%", background: "#D9720D", flexShrink: 0 }} />
-                  )}
-                  {item.key === "doubt" && (
-                    <Plus size={15} color={view === item.key ? "#FFFFFF" : "var(--ibuddie-sidebar-muted)"} style={{ flexShrink: 0 }} />
-                  )}
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Chat History */}
-        {sidebarOpen && (
-          <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--ibuddie-sidebar-border)", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-            <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ibuddie-sidebar-muted)", marginBottom: 8, letterSpacing: "0.03em", textTransform: "uppercase" }}>Chat History</div>
-            {conversations.length > 0 && (
-              <div style={{ position: "relative", marginBottom: 8 }}>
-                <Search size={13} color="var(--ibuddie-sidebar-muted)" style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)" }} />
-                <input
-                  type="text"
-                  value={historySearchQuery}
-                  onChange={(e) => setHistorySearchQuery(e.target.value)}
-                  placeholder="Search your past doubts…"
-                  style={{ width: "100%", padding: "7px 10px 7px 28px", borderRadius: 8, border: "1px solid var(--ibuddie-sidebar-border)", fontSize: 11.5, color: "var(--ibuddie-sidebar-text)", boxSizing: "border-box", background: "var(--ibuddie-sidebar-bg)" }}
-                />
-              </div>
-            )}
-            {conversations.length === 0 && <div style={{ fontSize: 11.5, color: "var(--ibuddie-sidebar-muted)" }}>Past chats will show up here once you start a new one.</div>}
-            {(() => {
-              const q = historySearchQuery.trim().toLowerCase();
-              const results = q === "" ? conversations.map((conv) => ({ conv, snippet: null })) : conversations
-                .map((conv) => {
-                  if (conv.title.toLowerCase().includes(q)) return { conv, snippet: null };
-                  const hit = (conv.messages || []).find((m) =>
-                    (m.content && m.content.toLowerCase().includes(q)) ||
-                    (m.body && m.body.toLowerCase().includes(q)) ||
-                    (m.topic && m.topic.toLowerCase().includes(q))
-                  );
-                  if (!hit) return null;
-                  const text = hit.body || hit.content || hit.topic || "";
-                  const idx = text.toLowerCase().indexOf(q);
-                  const start = Math.max(0, idx - 25);
-                  const snippet = (start > 0 ? "…" : "") + text.slice(start, idx + q.length + 40) + "…";
-                  return { conv, snippet };
-                })
-                .filter(Boolean);
-
-              if (q !== "" && results.length === 0) {
-                return <div style={{ fontSize: 11.5, color: "var(--ibuddie-sidebar-muted)", padding: "6px 4px" }}>No past doubts match "{historySearchQuery}"</div>;
-              }
-
-              return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minHeight: 200, overflowY: "auto" }}>
-                  {results.map(({ conv, snippet }) => {
-                    const s = SUBJECTS.find((sub) => sub.id === conv.subject);
-                    return (
-                      <div
-                        key={conv.id}
-                        onClick={() => { openConversation(conv); setView("doubt"); setHistorySearchQuery(""); if (isMobile) setSidebarOpen(false); }}
-                        style={{ display: "flex", gap: 9, padding: "6px 4px", borderRadius: 8, cursor: "pointer" }}
-                      >
-                        <div style={{ width: 26, height: 26, borderRadius: 7, background: "var(--ibuddie-sidebar-chip-bg)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                          {s ? <s.icon size={12} color="var(--ibuddie-sidebar-text)" /> : <MessageSquare size={12} color="var(--ibuddie-sidebar-text)" />}
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--ibuddie-sidebar-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{conv.title}</div>
-                          {snippet ? (
-                            <div style={{ fontSize: 10, color: "var(--ibuddie-sidebar-gold-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{snippet}</div>
-                          ) : (
-                            <div style={{ fontSize: 10, color: "var(--ibuddie-sidebar-muted)" }}>{s?.label || "General"} · {timeAgo(conv.ts)}</div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
-        {!sidebarOpen && <div style={{ flex: 1 }} />}
-      </div>
+        </>
+      )}
+      {bp === "mobile" && !keyboardUp && <TabBar view={view} onTab={onTab} invites={collegeInvites} />}
+      {bp === "mobile" && historyOpen && <HistorySheet onClose={() => setHistoryOpen(false)} history={historyProps} />}
 
       {/* Main */}
-      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: isMobile ? "14px 10px 22px" : "8px 10px 22px", gap: 20, minWidth: 0, height: "100vh", overflow: "hidden" }}>
+      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: keyboardUp ? "14px 10px 8px" : bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: keyboardUp ? viewport.height : undefined, overflow: "hidden" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Top bar */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 3 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              {isMobile && (
-                <Menu size={12} color="#2B2018" style={{ cursor: "pointer" }} onClick={() => setSidebarOpen(true)} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+              {bp === "mobile" && view === "doubt" ? (
+                <span style={{ fontSize: 21, fontWeight: 800, letterSpacing: "-0.02em", color: T.ink }}>i<span style={{ color: T.gold }}>Buddie</span></span>
+              ) : (
+                <span style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, color: T.ink3, letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {bp === "mobile" ? itemLabel(view) : `AI Mentor · ${itemLabel(view)}`}
+                </span>
               )}
-              <span style={{ fontSize: isMobile ? 7 : 12, fontWeight: 600, color: "#8C7D6B", letterSpacing: "0.04em" }}>
-                AI MENTOR · {view === "doubt" ? "DOUBT DESK" : view === "studywithme" ? "STUDY WITH ME" : view === "voiceviva" ? "VOICE VIVA" : view === "ailecture" ? "AI LECTURE" : view === "mocktest" ? "DAILY MOCK TEST" : view === "pyq" ? "PYQ BANK" : view === "studyplan" ? "STUDY PLAN" : view === "formulas" ? "FORMULA BANK" : view === "tricks" ? "TRICKS & SHORTCUTS" : view === "rankpredictor" ? "RANK PREDICTOR" : view === "revision" ? "REVISION REMINDERS" : view === "college" ? "MY COLLEGE" : "IMPORTANT TOPICS"}
-              </span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 14, position: "relative" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: bp === "mobile" ? 6 : 14, position: "relative", flexShrink: 0 }}>
+              {bp === "mobile" && view === "doubt" && (
+                <button onClick={() => goTo("history")} aria-label="Chat history" title="Chat history" style={{ width: 36, height: 36, borderRadius: 999, border: `1px solid ${T.rule2}`, background: T.card, color: T.ink2, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <History size={16} />
+                </button>
+              )}
               {user?.uid && (
-                <div
+                <button
                   onClick={() => setAchievementsOpen(true)}
-                  style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6, background: "#FFFFFF", padding: isMobile ? "3px 7px" : "5px 12px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                  title="Streak and XP"
+                  style={{ display: "flex", alignItems: "center", gap: 6, height: bp === "mobile" ? 36 : undefined, background: T.card, padding: bp === "mobile" ? "0 10px" : "5px 12px", borderRadius: 999, border: bp === "mobile" ? `1px solid ${T.rule2}` : "none", boxShadow: bp === "mobile" ? "none" : "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer", fontFamily: "inherit" }}
                 >
-                  <Flame size={isMobile ? 11 : 15} color={streakData.current > 0 ? "#D9720D" : "#8C7D6B"} fill={streakData.current > 0 ? "#D9720D" : "none"} />
-                  <span style={{ fontSize: isMobile ? 8 : 12.5, fontWeight: 700, color: "#2B2018" }}>{streakData.current}</span>
-                  <span style={{ fontSize: isMobile ? 7 : 11, color: "#8C7D6B", borderLeft: "1px solid #E4E2DA", paddingLeft: isMobile ? 4 : 8, marginLeft: 1 }}>{xp} XP</span>
-                </div>
+                  <Flame size={15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>{streakData.current}</span>
+                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}>{xp} XP</span>}
+                </button>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
-              <div
-                onClick={() => setProfileOpen((v) => !v)}
-                style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 8, background: "#FFFFFF", padding: isMobile ? "3px 6px 3px 3px" : "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
-              >
-                <div style={{ width: isMobile ? 16 : 26, height: isMobile ? 16 : 26, borderRadius: "50%", background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: isMobile ? 7 : 12, fontWeight: 700, flexShrink: 0 }}>
+              {bp === "mobile" ? (
+                <button
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-label="Account menu"
+                  style={{ width: 36, height: 36, borderRadius: "50%", border: "none", background: T.goldSoft, color: T.goldDark, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}
+                >
                   {(user?.name || "A")[0].toUpperCase()}
+                </button>
+              ) : (
+                <div
+                  onClick={() => setProfileOpen((v) => !v)}
+                  style={{ display: "flex", alignItems: "center", gap: 8, background: T.card, padding: "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                >
+                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+                    {(user?.name || "A")[0].toUpperCase()}
+                  </div>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
+                  <ChevronDown size={14} color={T.ink3} />
                 </div>
-                <span style={{ fontSize: isMobile ? 8 : 13, fontWeight: 600, color: "#2B2018", whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
-                <ChevronDown size={isMobile ? 8 : 14} color="#8C7D6B" />
-              </div>
+              )}
               {profileOpen && (
-                <div style={{ position: "absolute", top: 44, right: 0, background: "#FFFFFF", borderRadius: 12, boxShadow: "0 8px 24px rgba(20,15,5,0.18)", padding: 6, minWidth: 160, zIndex: 10 }}>
-                  <div style={{ padding: "8px 12px", fontSize: 12, color: "#8C7D6B", borderBottom: "1px solid #E4E2DA", marginBottom: 4 }}>
+                <div style={{ position: "absolute", top: 44, right: 0, background: T.card, borderRadius: 12, boxShadow: "0 8px 24px rgba(20,15,5,0.18)", padding: 6, minWidth: 160, zIndex: 10 }}>
+                  <div style={{ padding: "8px 12px", fontSize: 12, color: T.ink3, borderBottom: `1px solid ${T.rule}`, marginBottom: 4 }}>
                     {user?.name || "Account"}
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setSettingsOpen(true); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer" }}
                   >
                     Settings
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setReportOpen("new"); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer" }}
                   >
                     Report a problem
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setReportOpen("mine"); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
                   >
                     My reports{supportUnread && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#D9420D" }} />}
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); onLogout && onLogout(); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#B23B3B", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.red, borderRadius: 8, cursor: "pointer" }}
                   >
                     Logout
                   </div>
@@ -2086,1134 +2053,380 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             />
           )}
 
-          {/* Subject cards + exam pills */}
-          <div style={{ display: view === "college" ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
-            <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
-              {SUBJECTS.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => { setSubject(s.id); setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); setMockTestChapter(""); }}
-                  style={{
-                    width: isMobile ? 50 : 56, padding: isMobile ? "6px 5px" : "6px 5px", borderRadius: isMobile ? 9 : 10, textAlign: "center", cursor: "pointer",
-                    background: subject === s.id ? `${s.color}14` : "#FFFFFF",
-                    border: subject === s.id ? `1.5px solid ${s.color}` : "1.5px solid #E4E2DA",
-                  }}
-                >
-                  <s.icon size={isMobile ? 12 : 14} color={s.color} style={{ marginBottom: isMobile ? 3 : 4 }} />
-                  <div style={{ fontSize: isMobile ? 7 : 8.5, fontWeight: 600, color: subject === s.id ? s.color : "#8C7D6B" }}>{s.label}</div>
-                </div>
-              ))}
-            </div>
-            {subject !== "general" && (
-              <div style={{ display: "flex", gap: 4, background: "#FFFFFF", border: "1px solid #E4E2DA", borderRadius: 10, padding: 3 }}>
-                {EXAMS.map((ex) => (
-                  <div
-                    key={ex}
-                    onClick={() => setExam(ex)}
-                    style={{
-                      padding: "7px 16px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, cursor: "pointer",
-                      background: exam === ex ? "#FFFFFF" : "transparent",
-                      color: exam === ex ? ACCENT : "#8C7D6B",
-                      border: exam === ex ? `1px solid ${ACCENT}` : "1px solid transparent",
-                    }}
-                  >
-                    {ex}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory}
+            revisionDue={view === "topicshub" ? analyzeTopicRecency().length : 0}
+            formulaCount={view === "topicshub" ? Object.values(FORMULA_BANK).reduce((n, ys) => n + Object.values(ys).reduce((m, chs) => m + Object.values(chs).reduce((k, l) => k + l.length, 0), 0), 0) : 0}
+            onFormulaOpen={(subjLabel, year, chapter) => {
+              const id = SUBJECTS.find((x) => x.label === subjLabel)?.id;
+              if (id) setSubject(id);
+              setFormulaPucYear(year);
+              setFormulaChapter(chapter);
+              setView("formulas");
+            }} />}
 
-          {view === "college" && <CollegeHub isMobile={isMobile} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
+          {view === "college" && <CollegeHub bp={bp} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
 
           {/* Chat card */}
           {view === "doubt" && (
-          <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            {messages.length === 0 && (
-              <DoubtDeskBanner userName={user?.name} streak={streakData.current} xp={xp} exam={exam} />
-            )}
-            {messages.length > 0 && (
-              <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
-                {messages.map((m, i) =>
-                  m.role === "user" ? (
-                    <div key={i} style={{ alignSelf: "flex-end", maxWidth: "82%" }}>
-                      <div className="ibuddie-user-bubble" style={{ background: ACCENT, color: "#fff", padding: "14px 18px", borderRadius: "16px 16px 4px 16px", fontSize: 15, lineHeight: 1.6, textAlign: "left" }}>
-                        {m.imagePreview && (
-                          <img src={m.imagePreview} alt="attached" style={{ width: "100%", maxWidth: 220, borderRadius: 10, marginBottom: 8, display: "block" }} />
-                        )}
-                        {m.content}
-                      </div>
-                    </div>
-                  ) : (
-                    <div key={i} style={{ alignSelf: "flex-start", maxWidth: "92%" }}>
-                      {m.topic && (
-                        <div style={{ display: "flex", gap: 6, marginBottom: 7, flexWrap: "wrap" }}>
-                          <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: `${SUBJECTS.find((s) => s.id === m.subject)?.color || ACCENT}14`, color: SUBJECTS.find((s) => s.id === m.subject)?.color || ACCENT }}>
-                            {m.topic}
-                          </span>
-                          {m.difficulty && (
-                            <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: "#F2F2F0", color: "#1A1A1A" }}>
-                              {m.difficulty}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {parseMessageSegments(m.body).map((seg, si) =>
-                        seg.type === "code" ? (
-                          <div key={si} style={{ background: "#1E1E1E", borderRadius: 12, overflow: "hidden", marginBottom: 4 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "#2A2A2A" }}>
-                              <span style={{ fontSize: 12, color: "#B5B0A8", fontFamily: "monospace" }}>{seg.language}</span>
-                              <div
-                                onClick={() => copyCodeBlock(seg.content, `${i}-${si}`)}
-                                style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#B5B0A8", fontSize: 11.5 }}
-                              >
-                                {copiedCodeKey === `${i}-${si}` ? (
-                                  <>
-                                    <Check size={13} />
-                                    <span>Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy size={13} />
-                                    <span>Copy code</span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                            <pre style={{ margin: 0, padding: "14px 16px", overflowX: "auto", fontSize: 13.5, lineHeight: 1.6, color: "#E8E6E1", fontFamily: "'SF Mono', Consolas, monospace", textAlign: "left" }}>
-                              <code>{seg.content}</code>
-                            </pre>
-                          </div>
-                        ) : (
-                          seg.content.trim() && (
-                            <div key={si} className="ibuddie-ai-bubble" style={{ background: "#F2F2F0", padding: "16px 18px", borderRadius: "4px 16px 16px 16px", fontSize: 15, lineHeight: 1.75, color: "#2B2018", whiteSpace: "pre-wrap", marginBottom: 4, textAlign: "left" }}>
-                              {seg.content.trim()}
-                            </div>
-                          )
-                        )
-                      )}
-                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                        <div
-                          onClick={() => copyToClipboard(m.body, i)}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: "#8C7D6B", fontSize: 11.5 }}
-                        >
-                          {copiedIndex === i ? (
-                            <>
-                              <Check size={13} />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={13} />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </div>
-                        <div
-                          onClick={() => speakMessage(m.body, i)}
-                          title={loadingIndex === i ? "Generating voice…" : speakingIndex === i ? "Stop" : "Listen to this reply"}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: speakingIndex === i ? "#2F6B4A" : "#8C7D6B", fontSize: 11.5 }}
-                        >
-                          {loadingIndex === i ? (
-                            <>
-                              <Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} />
-                              <span>Loading…</span>
-                            </>
-                          ) : speakingIndex === i ? (
-                            <>
-                              <VolumeX size={13} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
-                              <span>Stop</span>
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 size={13} />
-                              <span>Listen</span>
-                            </>
-                          )}
-                        </div>
-                        {m.body && (
-                          <div
-                            onClick={() => explainDifferently(i)}
-                            title="Get a different explanation"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: loading ? "default" : "pointer", color: loading ? "#C9C3B8" : "#8C7D6B", fontSize: 11.5 }}
-                          >
-                            <HelpCircle size={13} />
-                            <span>Still confused?</span>
-                          </div>
-                        )}
-                        {m.body && messages[i - 1]?.content && (
-                          <div
-                            onClick={() => showShortcut(i)}
-                            title="Find a faster trick for this question"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: "#8C7D6B", fontSize: 11.5 }}
-                          >
-                            <Zap size={13} />
-                            <span>Shortcut</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )
-                )}
-                {loading && <div style={{ alignSelf: "flex-start", fontSize: 12.5, color: "#8C7D6B" }}>thinking…</div>}
-              </div>
-            )}
-
-            {messages.length === 0 && (
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", color: "#8C7D6B", marginBottom: 22, minHeight: 0 }}>
-                <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-                  <div
-                    style={{
-                      width: 104,
-                      height: 104,
-                      borderRadius: "50%",
-                      background: INK,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      boxShadow: "0 10px 28px rgba(23,20,15,0.16)",
-                      animation: "avatarBob 3.2s ease-in-out infinite",
-                    }}
-                  >
-                    <ReactiveFace size={56} isSpeaking={false} />
-                  </div>
-                </div>
-                <div className="ibuddie-empty-headline" style={{ fontSize: 14.5 }}>
-                  {subject === "general" ? "Ask me anything to get started." : `Ask any ${currentSubject.label.toLowerCase()} doubt to get started.`}
-                </div>
-                <AvatarKeyframes />
-              </div>
-            )}
-
-            {/* Input row */}
-            <div style={{ marginTop: messages.length === 0 ? 0 : 16, border: "1px solid #E4E2DA", borderRadius: 16, padding: "10px 12px", background: "#FFFFFF" }}>
-              {attachedImage && (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#F2F2F0", borderRadius: 10, padding: "6px 8px", marginBottom: 8 }}>
-                  <img src={attachedImage.previewUrl} alt="attached" style={{ width: 40, height: 40, borderRadius: 6, objectFit: "cover" }} />
-                  <span style={{ fontSize: 12, color: "#8C7D6B" }}>Image attached</span>
-                  <span onClick={() => setAttachedImage(null)} style={{ cursor: "pointer", fontSize: 13, color: "#B23B3B", padding: "0 6px" }}>✕</span>
-                </div>
-              )}
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
-                rows={3}
-                spellCheck={false}
-                className="ibuddie-input-textarea"
-                style={{ width: "100%", border: "none", outline: "none", resize: "none", fontFamily: "'Inter', sans-serif", fontSize: 14, color: "#2B2018", background: "#FFFFFF" }}
+          <div style={{ flex: 1, display: "flex", gap: 16, minHeight: 0, minWidth: 0 }}>
+          <div
+            className="ibuddie-doubt-card"
+            style={bp === "mobile"
+              ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }
+              : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 20, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}
+          >
+            {messages.length === 0 ? (
+              <DoubtHome
+                compact={bp === "mobile"}
+                name={user?.name}
+                exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
+                subject={subject}
+                subjects={SUBJECTS}
+                onSubject={chooseSubject}
+                streak={streakData.current}
+                usage={isGuest
+                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free" }
+                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                onUpgrade={isGuest ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
+                onGo={goTo}
+                onPrompt={(text) => setInput(text)}
               />
-              <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} style={{ display: "none" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-                <div className="ibuddie-input-icons" style={{ display: "flex", alignItems: "center", gap: 14, color: "#8C7D6B" }}>
-                  <Paperclip size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
-                  <Camera size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
-
-                  {/* Model picker — dropdown inline in the ask box */}
-                  <div style={{ position: "relative" }}>
-                    <div
-                      onClick={() => setModelMenuOpen((v) => !v)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 4, cursor: "pointer",
-                        padding: "5px 10px", borderRadius: 999, border: "1px solid #E4E2DA",
-                        background: "#F9F9F7",
-                      }}
-                    >
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018" }}>{MODELS[selectedModel].label}</span>
-                      <ChevronDown size={13} color="#8C7D6B" style={{ transform: modelMenuOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s" }} />
-                    </div>
-
-                    {modelMenuOpen && (
-                      <>
-                        <div onClick={() => setModelMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 39 }} />
-                        <div
-                          style={{
-                            position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
-                            background: "#FFFFFF", border: "1px solid #E4E2DA", borderRadius: 12,
-                            boxShadow: "0 8px 24px rgba(20,15,10,0.12)", padding: 6, width: 200,
-                          }}
-                        >
-                          {SELECTABLE_MODELS.map((key) => {
-                            const m = MODELS[key];
-                            const isActive = selectedModel === key;
-                            const limit = limitFor(key);
-                            const remaining = Math.max(0, limit - (usageCounts[key] || 0));
-                            const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
-                            return (
-                              <div
-                                key={key}
-                                onClick={() => { setSelectedModel(key); setModelMenuOpen(false); }}
-                                style={{
-                                  display: "flex", flexDirection: "column", gap: 1,
-                                  padding: "8px 10px", borderRadius: 8, cursor: "pointer",
-                                  background: isActive ? "#F2F2F0" : "transparent",
-                                }}
-                              >
-                                <span style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{m.label}</span>
-                                <span style={{ fontSize: 10.5, color: "#8C7D6B" }}>
-                                  {limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <div
-                    onClick={() => setVoiceLang((prev) => (prev === "en-IN" ? "kn-IN" : "en-IN"))}
-                    title="Voice input language"
-                    style={{
-                      fontSize: 10.5, fontWeight: 700, color: "#8C7D6B", cursor: "pointer",
-                      border: "1px solid #E4E2DA", borderRadius: 999, padding: "3px 8px", userSelect: "none",
-                    }}
-                  >
-                    {voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
-                  </div>
-                  <Mic
-                    size={18}
-                    color={recording ? "#B23B3B" : "#8C7D6B"}
-                    style={{ cursor: "pointer", animation: recording ? "pulse 1s infinite" : "none" }}
-                    onClick={toggleVoiceInput}
-                    title={`Voice input (${voiceLang === "en-IN" ? "English" : "Kannada"})`}
-                  />
-                  <Phone
-                    size={18}
-                    color="#8C7D6B"
-                    style={{ cursor: "pointer" }}
-                    onClick={() => {
-                      if (isPaidPlan) setVoiceCallOpen(true);
-                      else openPlans("Live voice calls are included in every paid plan.");
-                    }}
-                    title="Talk live with iBuddie"
-                  />
-                  <button
-                    onClick={() => sendMessage()}
-                    disabled={loading || (!input.trim() && !attachedImage)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6,
-                      padding: "9px 20px", borderRadius: 12, border: "none",
-                      background: loading || (!input.trim() && !attachedImage) ? "#E4E2DA" : ACCENT,
-                      color: loading || (!input.trim() && !attachedImage) ? "#8C7D6B" : "#fff",
-                      fontWeight: 600, fontSize: 13.5, cursor: loading || (!input.trim() && !attachedImage) ? "default" : "pointer",
-                    }}
-                  >
-                    <Send size={14} /> Ask
+            ) : (
+              <>
+                {/* Context bar: back to the Doubt Desk home, what this doubt is about, exam */}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 12, marginBottom: 4, borderBottom: `1px solid ${T.rule}`, flexShrink: 0 }}>
+                  <button onClick={startNewChat} aria-label="New doubt" title="Back to Doubt Desk (this chat is saved in history)" style={{ width: 36, height: 36, borderRadius: 10, border: "none", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <ChevronLeft size={20} color={T.ink} />
                   </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {messages.find((m) => m.role === "assistant" && m.topic)?.topic || messages.find((m) => m.role === "user")?.content || "Doubt"}
+                    </div>
+                    <div style={{ fontSize: 12, color: T.ink3 }}>{currentSubject.label} · {exam}</div>
+                  </div>
+                  {bp !== "mobile" && <Segmented options={EXAMS} value={exam} onChange={setExam} size="sm" style={{ flexShrink: 0 }} />}
                 </div>
-              </div>
-            </div>
+
+                <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 22, minHeight: 0, padding: "14px 2px 6px" }}>
+                  <div style={{ width: "100%", maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 22 }}>
+                  {messages.map((m, i) =>
+                    m.role === "user" ? (
+                      <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%" }}>
+                        <div style={{ background: T.ink, color: T.paper, padding: "11px 15px", borderRadius: "18px 18px 4px 18px", fontSize: bp === "mobile" ? 14 : 15, lineHeight: "22px", textAlign: "left", whiteSpace: "pre-wrap" }}>
+                          {m.imagePreview && (
+                            <img src={m.imagePreview} alt="Attached" style={{ width: "100%", maxWidth: 220, borderRadius: 10, marginBottom: 8, display: "block" }} />
+                          )}
+                          {m.content}
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={i} style={{ alignSelf: "stretch", minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, flexWrap: "wrap" }}>
+                          <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <Sparkles size={13} color={T.gold} />
+                          </span>
+                          <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>iBuddie</span>
+                          {MODELS[messages[i - 1]?.model] && <span style={{ fontSize: 12, color: T.ink3 }}>· {MODELS[messages[i - 1].model].label}</span>}
+                          {m.subject && m.subject !== "general" && <Tag subject={SUBJECTS.find((s) => s.id === m.subject)?.label}>{SUBJECTS.find((s) => s.id === m.subject)?.label}</Tag>}
+                          {m.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{m.difficulty}</Tag>}
+                        </div>
+                        {m.topic && <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink2, marginBottom: 6 }}>{m.topic}</div>}
+                        <div style={{ fontSize: bp === "mobile" ? 14 : 15, lineHeight: "24px", color: T.ink, textAlign: "left" }}>
+                          {parseMessageSegments(m.body).map((seg, si) =>
+                            seg.type === "code" ? (
+                              <div key={si} style={{ background: "#1E1E1E", borderRadius: 12, overflow: "hidden", margin: "8px 0" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", background: "#2A2A2A" }}>
+                                  <span style={{ fontSize: 12, color: "#B5B0A8", fontFamily: "monospace" }}>{seg.language}</span>
+                                  <button
+                                    onClick={() => copyCodeBlock(seg.content, `${i}-${si}`)}
+                                    style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#B5B0A8", fontSize: 11.5, border: "none", background: "transparent", fontFamily: "inherit", padding: 4 }}
+                                  >
+                                    {copiedCodeKey === `${i}-${si}` ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy code</>}
+                                  </button>
+                                </div>
+                                <pre style={{ margin: 0, padding: "14px 16px", overflowX: "auto", fontSize: 13.5, lineHeight: 1.6, color: "#E8E6E1", fontFamily: "'SF Mono', Consolas, monospace", textAlign: "left" }}>
+                                  <code>{seg.content}</code>
+                                </pre>
+                              </div>
+                            ) : (
+                              seg.content.trim() && <AnswerText key={si} text={seg.content.trim()} />
+                            )
+                          )}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", marginTop: 2 }}>
+                          {[
+                            { key: "copy", show: true, onClick: () => copyToClipboard(m.body, i), icon: copiedIndex === i ? Check : Copy, text: copiedIndex === i ? "Copied" : "Copy" },
+                            { key: "listen", show: true, onClick: () => speakMessage(m.body, i), icon: loadingIndex === i ? Loader2 : speakingIndex === i ? VolumeX : Volume2, text: loadingIndex === i ? "Loading…" : speakingIndex === i ? "Stop" : "Listen", spin: loadingIndex === i, color: speakingIndex === i ? T.green : undefined },
+                            { key: "shortcut", show: Boolean(m.body && messages[i - 1]?.content), onClick: () => showShortcut(i), icon: Zap, text: "Shortcut" },
+                          ].filter((a) => a.show).map((a) => (
+                            <button key={a.key} onClick={a.onClick} style={{ display: "inline-flex", alignItems: "center", gap: 5, height: 32, padding: "0 8px", borderRadius: 8, border: "none", background: "transparent", cursor: "pointer", color: a.color || T.ink3, fontSize: 12, fontFamily: "inherit" }}>
+                              <a.icon size={14} style={a.spin ? { animation: "spin 0.8s linear infinite" } : undefined} /> {a.text}
+                            </button>
+                          ))}
+                        </div>
+                        {/* Follow-ups turn one doubt into a short learning loop (last answer only) */}
+                        {i === messages.length - 1 && !loading && m.body && messages[i - 1]?.content && (
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                            <Chip variant="gold" onClick={() => explainDifferently(i)}><Sparkles size={12} /> Explain simpler</Chip>
+                            <Chip onClick={() => askFollowUp(i, "practice")}>Give me a practice question</Chip>
+                            <Chip onClick={() => askFollowUp(i, "kanglish")}>Explain in Kanglish</Chip>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )}
+                  {loading && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.ink3 }}>
+                      <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <Sparkles size={13} color={T.gold} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
+                      </span>
+                      iBuddie is thinking…
+                    </div>
+                  )}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Ask box (src/ui/Composer.jsx) */}
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} style={{ display: "none" }} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFileSelected} style={{ display: "none" }} />
+            <Composer
+              compact={bp === "mobile"}
+              style={{ marginTop: 12, flexShrink: 0 }}
+              value={input}
+              onChange={setInput}
+              onKeyDown={handleKeyDown}
+              placeholder={subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
+              onSend={() => sendMessage()}
+              canSend={!loading && Boolean(input.trim() || attachedImage)}
+              sending={loading}
+              attachment={attachedImage}
+              onRemoveAttachment={() => setAttachedImage(null)}
+              onAttach={() => fileInputRef.current?.click()}
+              onCamera={() => cameraInputRef.current?.click()}
+              recording={recording}
+              onMic={toggleVoiceInput}
+              voiceLangLabel={voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
+              onToggleVoiceLang={() => setVoiceLang((prev) => (prev === "en-IN" ? "kn-IN" : "en-IN"))}
+              onCall={() => {
+                if (isPaidPlan) setVoiceCallOpen(true);
+                else openPlans("Live voice calls are included in every paid plan.");
+              }}
+              modelPill={
+                <ModelPill
+                  value={selectedModel}
+                  label={MODELS[selectedModel].label}
+                  onSelect={setSelectedModel}
+                  options={SELECTABLE_MODELS.map((key) => {
+                    const limit = limitFor(key);
+                    const remaining = Math.max(0, limit - (usageCounts[key] || 0));
+                    const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
+                    return {
+                      key,
+                      label: MODELS[key].label,
+                      note: limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`,
+                    };
+                  })}
+                />
+              }
+            />
+          </div>
+          {wideDesk && messages.length > 0 && (() => {
+            const lastAnswer = messages.map((m, i) => (m.role === "assistant" ? i : -1)).filter((i) => i > 0).pop();
+            const topic = [...messages].reverse().find((m) => m.role === "assistant" && m.topic)?.topic || "";
+            return (
+              <ContextPanel
+                streak={streakData.current}
+                usage={isGuest
+                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "Free" }
+                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                subjectLabel={currentSubject.label}
+                topic={topic}
+                onGo={goTo}
+                onFormula={(f) => { setFormulaPucYear(f.year); setFormulaChapter(f.chapter); setView("formulas"); }}
+                canPractice={!loading && lastAnswer != null && Boolean(messages[lastAnswer]?.body)}
+                onPractice={() => askFollowUp(lastAnswer, "practice")}
+              />
+            );
+          })()}
           </div>
           )}
 
           {/* Study With Me card */}
-          {view === "studywithme" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {studySession.status === "setup" ? (() => {
-                const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
-                const todaysPlanDay = studyPlan.find((d) => d.day === daysSinceGenerated) || studyPlan[0];
-                const suggestedTopic = todaysPlanDay?.tasks?.find((t, ti) => !studyPlanCompletedTasks[`${todaysPlanDay.day}-${ti}`]) || todaysPlanDay?.tasks?.[0] || "";
-
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <Timer size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Study With Me</div>
-                    <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>Pick a focus session length — iBuddie stays with you the whole time.</div>
-
-                    {todaysPlanDay && suggestedTopic && (
-                      <button
-                        onClick={() => {
-                          const subj = SUBJECTS.find((s) => s.label === todaysPlanDay.subject);
-                          setStudySession((prev) => ({ ...prev, subjectId: subj ? subj.id : prev.subjectId, topic: suggestedTopic }));
-                        }}
-                        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 20, cursor: "pointer" }}
-                      >
-                        <Target size={20} color="#B8860B" style={{ flexShrink: 0 }} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 11, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{todaysPlanDay.subject} — {suggestedTopic}</div>
-                        </div>
-                        <span style={{ fontSize: 11.5, color: ACCENT, fontWeight: 700, flexShrink: 0 }}>Use this</span>
-                      </button>
-                    )}
-
-                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-                      {SUBJECTS.filter((s) => s.id !== "general").map((s) => (
-                        <button
-                          key={s.id}
-                          onClick={() => setStudySession((prev) => ({ ...prev, subjectId: s.id }))}
-                          style={{
-                            display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10,
-                            border: studySession.subjectId === s.id ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
-                            background: studySession.subjectId === s.id ? "#17140F0D" : "#FFFFFF",
-                            color: "#2B2018", fontWeight: 600, fontSize: 12.5, cursor: "pointer",
-                          }}
-                        >
-                          <s.icon size={14} /> {s.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <input
-                      type="text"
-                      value={studySession.topic}
-                      onChange={(e) => setStudySession((prev) => ({ ...prev, topic: e.target.value }))}
-                      placeholder="What are you studying? (e.g. Current Electricity)"
-                      style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 13.5, color: "#2B2018", marginBottom: 20, boxSizing: "border-box" }}
-                    />
-
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>Duration</div>
-                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24, flexWrap: "wrap" }}>
-                      {[15, 30, 45, 60].map((mins) => (
-                        <button
-                          key={mins}
-                          onClick={() => setStudySession((prev) => ({ ...prev, durationMinutes: mins }))}
-                          style={{
-                            padding: "10px 18px", borderRadius: 10,
-                            border: studySession.durationMinutes === mins ? "none" : "1px solid #E4E2DA",
-                            background: studySession.durationMinutes === mins ? ACCENT : "#FFFFFF",
-                            color: studySession.durationMinutes === mins ? "#fff" : "#2B2018",
-                            fontWeight: 700, fontSize: 13.5, cursor: "pointer",
-                          }}
-                        >
-                          {mins} min
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      onClick={startStudySession}
-                      style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                    >
-                      <Timer size={16} /> Let's study together
-                    </button>
-                  </div>
-                );
-              })() : studySession.status === "active" ? (() => {
-                const totalSeconds = studySession.durationMinutes * 60;
-                const elapsedPercent = totalSeconds > 0 ? Math.round(((totalSeconds - studySession.secondsLeft) / totalSeconds) * 100) : 0;
-                const subjectMeta = SUBJECTS.find((s) => s.id === studySession.subjectId) || SUBJECTS[1];
-                const filledBars = Math.round(elapsedPercent / 10);
-
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <div style={{ fontSize: 13.5, color: "#8C7D6B", marginBottom: 4 }}>📚 Let's study together.</div>
-                    <div style={{ fontSize: 40, fontWeight: 800, color: "#2B2018", letterSpacing: 1, fontVariantNumeric: "tabular-nums", marginBottom: 22 }}>
-                      {formatStudyTimer(studySession.secondsLeft)}
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 20, textAlign: "left" }}>
-                      <subjectMeta.icon size={22} color="#B8860B" style={{ flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 11, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{subjectMeta.label}{studySession.topic ? ` — ${studySession.topic}` : ""}</div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: 3, marginBottom: 8 }}>
-                      {Array.from({ length: 10 }).map((_, i) => (
-                        <div key={i} style={{ flex: 1, height: 8, borderRadius: 4, background: i < filledBars ? GREEN : "#E4E2DA" }} />
-                      ))}
-                    </div>
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 26 }}>{elapsedPercent}% through this session</div>
-
-                    <button
-                      onClick={() => {
-                        setInput(studySession.topic ? `I need help with ${studySession.topic}` : "I need help with what I'm studying right now.");
-                        if (subjectMeta.id !== "general") setSubject(subjectMeta.id);
-                        setView("doubt");
-                      }}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${ACCENT}`, background: "#FFFFFF", color: ACCENT, fontWeight: 700, fontSize: 13.5, cursor: "pointer", marginBottom: 10 }}
-                    >
-                      Need help? Ask Mentor
-                    </button>
-                    <button
-                      onClick={resetStudySession}
-                      style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none", background: "transparent", color: "#8C7D6B", fontWeight: 600, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      End session early
-                    </button>
-                  </div>
-                );
-              })() : (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
-                  <div style={{ fontSize: 34, marginBottom: 10 }}>🎉</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 18 }}>Session complete</div>
-                  <div style={{ display: "flex", justifyContent: "center", gap: 24, marginBottom: 26 }}>
-                    <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: GREEN }}>+{Math.round(studySession.durationMinutes * (5 / 3))} XP</div>
-                      <div style={{ fontSize: 11, color: "#8C7D6B" }}>earned</div>
-                    </div>
-                    <div style={{ width: 1, background: "#E4E2DA" }} />
-                    <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: "#2B2018" }}>{studySession.durationMinutes} min</div>
-                      <div style={{ fontSize: 11, color: "#8C7D6B" }}>focused</div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={resetStudySession}
-                    style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                  >
-                    Start another session
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          {view === "studywithme" && (() => {
+            const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
+            const todaysPlanDay = studyPlan.find((d) => d.day === daysSinceGenerated) || studyPlan[0];
+            const suggestedTopic = todaysPlanDay?.tasks?.find((t, ti) => !studyPlanCompletedTasks[`${todaysPlanDay.day}-${ti}`]) || todaysPlanDay?.tasks?.[0] || "";
+            const mission = todaysPlanDay && suggestedTopic
+              ? { subject: todaysPlanDay.subject, subjectId: SUBJECTS.find((x) => x.label === todaysPlanDay.subject)?.id, topic: suggestedTopic }
+              : null;
+            const focus = studySession.status === "active";
+            return (
+              <div style={focus ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } : bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8, display: "flex", flexDirection: "column" }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}
+              >
+                <StudyWithMe
+                  bp={bp}
+                  session={studySession}
+                  subjects={SUBJECTS}
+                  mission={mission}
+                  streak={streakData.current}
+                  onSession={(patch) => setStudySession((prev) => ({ ...prev, ...patch }))}
+                  onStart={startStudySession}
+                  onPause={() => setStudySession((prev) => ({ ...prev, paused: !prev.paused }))}
+                  onEnd={() => { if (window.confirm("End this focus session early? It won't count towards your XP.")) resetStudySession(); }}
+                  onReset={resetStudySession}
+                  onAsk={() => {
+                    const subjectMeta = SUBJECTS.find((x) => x.id === studySession.subjectId) || SUBJECTS[1];
+                    setInput(studySession.topic ? `I need help with ${studySession.topic}` : "I need help with what I'm studying right now.");
+                    if (subjectMeta.id !== "general") setSubject(subjectMeta.id);
+                    setView("doubt");
+                  }}
+                  onClose={() => setView("lectures")}
+                />
+              </div>
+            );
+          })()}
 
           {/* Voice Viva card */}
           {view === "voiceviva" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                <Mic size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Voice Viva Mode</div>
-                <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>
-                  iBuddie asks questions out loud, listens to your spoken answer, and immediately follows up — a real oral exam, hands-free.
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-                  {SUBJECTS.filter((s) => s.id !== "general").map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => setVivaSetup((prev) => ({ ...prev, subjectId: s.id }))}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10,
-                        border: vivaSetup.subjectId === s.id ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
-                        background: vivaSetup.subjectId === s.id ? "#17140F0D" : "#FFFFFF",
-                        color: "#2B2018", fontWeight: 600, fontSize: 12.5, cursor: "pointer",
-                      }}
-                    >
-                      <s.icon size={14} /> {s.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="text"
-                  value={vivaSetup.topic}
-                  onChange={(e) => setVivaSetup((prev) => ({ ...prev, topic: e.target.value }))}
-                  placeholder="Narrow it down? (e.g. Current Electricity) — optional"
-                  style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 13.5, color: "#2B2018", marginBottom: 20, boxSizing: "border-box" }}
-                />
-
-                <div style={{ fontSize: 11.5, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>What's this for?</div>
-                <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24, flexWrap: "wrap" }}>
-                  {VIVA_PURPOSES.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setVivaSetup((prev) => ({ ...prev, purpose: p.id }))}
-                      style={{
-                        padding: "8px 14px", borderRadius: 10,
-                        border: vivaSetup.purpose === p.id ? "none" : "1px solid #E4E2DA",
-                        background: vivaSetup.purpose === p.id ? ACCENT : "#FFFFFF",
-                        color: vivaSetup.purpose === p.id ? "#fff" : "#2B2018",
-                        fontWeight: 700, fontSize: 12.5, cursor: "pointer",
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  onClick={() => {
-                    if (isPaidPlan) setVivaCallOpen(true);
-                    else openPlans("Voice Viva calls are included in every paid plan.");
-                  }}
-                  style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                >
-                  <Mic size={16} /> 🎙️ Viva Me
-                </button>
-                <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 12 }}>Requires an active iBuddie subscription — this uses live voice, same as Voice Call.</div>
-              </div>
+            <div
+              style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}
+            >
+              <VoiceViva
+                subjects={SUBJECTS}
+                setup={vivaSetup}
+                onSetup={(patch) => setVivaSetup((prev) => ({ ...prev, ...patch }))}
+                purposes={VIVA_PURPOSES}
+                canCall={isPaidPlan}
+                onStart={() => {
+                  if (isPaidPlan) setVivaCallOpen(true);
+                  else openPlans("Voice Viva calls are included in every paid plan.");
+                }}
+              />
             </div>
           )}
 
           {/* Mock Test card */}
           {view === "ailecture" && (
-            <AiLecture subject={currentSubject} isGeneral={subject === "general"} exam={exam} />
+            <AiLecture
+              bp={bp}
+              subject={currentSubject}
+              subjects={SUBJECTS}
+              onSubject={chooseSubject}
+              isGeneral={subject === "general"}
+              exam={exam}
+              onAsk={(text) => { startNewChat(); setInput(text); setView("doubt"); }}
+            />
           )}
 
           {view === "mocktest" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Calendar size={28} color="#B8860B" style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to start a mock test.</div>
-                </div>
-              ) : mockTest.status === "setup" ? (() => {
-                const totalTests = mockTestHistory.length;
-                const avgScore = totalTests > 0 ? Math.round(mockTestHistory.reduce((sum, r) => sum + (r.score / r.total) * 100, 0) / totalTests) : 0;
-                const bestResult = totalTests > 0 ? mockTestHistory.reduce((best, r) => ((r.score / r.total) > (best.score / best.total) ? r : best)) : null;
-                const bestPct = bestResult ? Math.round((bestResult.score / bestResult.total) * 100) : 0;
-                const subjectCounts = {};
-                for (const r of mockTestHistory) subjectCounts[r.subject] = (subjectCounts[r.subject] || 0) + 1;
-                const last7DaysTests = mockTestHistory.filter((r) => Date.now() - r.ts < 7 * 24 * 60 * 60 * 1000);
-                const RING_R = 30, RING_C = 2 * Math.PI * 30;
-
-                return (
-                  <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
-                    {totalTests > 0 && (
-                      <div style={{ background: "linear-gradient(135deg, #B8860B, #8F6A08)", borderRadius: 16, padding: 20, marginBottom: 22, display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-                        <div style={{ position: "relative", width: 76, height: 76, flexShrink: 0 }}>
-                          <svg width={76} height={76} style={{ transform: "rotate(-90deg)" }}>
-                            <circle cx={38} cy={38} r={RING_R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={7} />
-                            <circle cx={38} cy={38} r={RING_R} fill="none" stroke="#fff" strokeWidth={7} strokeLinecap="round" strokeDasharray={RING_C} strokeDashoffset={RING_C - (avgScore / 100) * RING_C} />
-                          </svg>
-                          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 800, color: "#fff" }}>{avgScore}%</div>
-                        </div>
-                        <div style={{ flex: 1, minWidth: 160 }}>
-                          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", fontWeight: 600, marginBottom: 2 }}>Your Test Progress</div>
-                          <div style={{ fontSize: 22, fontWeight: 800, color: "#fff", marginBottom: 4 }}>{totalTests} Tests Taken</div>
-                          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.85)" }}>Average {avgScore}% · Best {bestPct}% ({bestResult.subject})</div>
-                        </div>
-                      </div>
-                    )}
-
-                    <div style={{ textAlign: "center", marginBottom: 26 }}>
-                      <Calendar size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                      <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} Mock Test</div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>{exam} level · timed · auto-scored</div>
-                    </div>
-
-                    {/* Mode selector */}
-                    <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
-                      <div
-                        onClick={() => { setMockTestMode("full"); setMockTestChapter(""); }}
-                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "full" ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA", background: mockTestMode === "full" ? "#B8860B0D" : "#FFFFFF" }}
-                      >
-                        <PlayCircle size={18} color="#8F6A08" style={{ marginBottom: 4 }} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#2B2018" }}>Full Syllabus</div>
-                        <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>Mixed topics</div>
-                      </div>
-                      <div
-                        onClick={() => setMockTestMode("chapter")}
-                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "chapter" ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA", background: mockTestMode === "chapter" ? "#B8860B0D" : "#FFFFFF" }}
-                      >
-                        <BookMarked size={18} color="#8F6A08" style={{ marginBottom: 4 }} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#2B2018" }}>Chapter Test</div>
-                        <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>One chapter only</div>
-                      </div>
-                    </div>
-
-                    {mockTestMode === "chapter" && (
-                      <div style={{ marginBottom: 20 }}>
-                        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 12 }}>
-                          {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                            <div
-                              key={p.id}
-                              onClick={() => { setMockTestPucYear(p.id); setMockTestChapter(""); }}
-                              style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: mockTestPucYear === p.id ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: mockTestPucYear === p.id ? "#B8860B14" : "#FFFFFF", color: mockTestPucYear === p.id ? "#8F6A08" : "#2B2018" }}
-                            >
-                              {p.label}
-                            </div>
-                          ))}
-                        </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto" }}>
-                          {(PUC_SYLLABUS[currentSubject.label]?.[mockTestPucYear] || []).map((chapter) => (
-                            <div
-                              key={chapter}
-                              onClick={() => setMockTestChapter(chapter)}
-                              style={{ padding: "10px 14px", borderRadius: 9, cursor: "pointer", fontSize: 12.5, border: mockTestChapter === chapter ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: mockTestChapter === chapter ? "#B8860B14" : "#F9F9F7", color: "#2B2018" }}
-                            >
-                              {chapter}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div style={{ textAlign: "center", marginBottom: mockTestHistory.length > 0 ? 32 : 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8C7D6B", marginBottom: 10 }}>Number of questions</div>
-                      <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 26 }}>
-                        {[5, 10, 15].map((n) => (
-                          <div
-                            key={n}
-                            onClick={() => setMockTest((prev) => ({ ...prev, count: n }))}
-                            style={{
-                              padding: "9px 18px", borderRadius: 10, cursor: "pointer", fontSize: 14, fontWeight: 700,
-                              border: mockTest.count === n ? "1.5px solid #B8860B" : "1.5px solid #E4E2DA",
-                              background: mockTest.count === n ? "#B8860B14" : "#FFFFFF",
-                              color: mockTest.count === n ? "#8F6A08" : "#2B2018",
-                            }}
-                          >
-                            {n}
-                          </div>
-                        ))}
-                      </div>
-                      <button
-                        onClick={startMockTest}
-                        disabled={mockTestMode === "chapter" && !mockTestChapter}
-                        style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: (mockTestMode === "chapter" && !mockTestChapter) ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: (mockTestMode === "chapter" && !mockTestChapter) ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                      >
-                        <PlayCircle size={17} /> Start Test
-                      </button>
-                    </div>
-
-                    {Object.keys(subjectCounts).length > 0 && (
-                      <div style={{ marginBottom: 32 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>Your Tests by Subject</div>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          {SUBJECTS.filter((s) => s.id !== "general").map((s) => (
-                            <div key={s.id} style={{ flex: "1 1 100px", padding: "12px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7", textAlign: "center" }}>
-                              <s.icon size={16} color={s.color} style={{ marginBottom: 4 }} />
-                              <div style={{ fontSize: 12, fontWeight: 700, color: "#2B2018" }}>{s.label}</div>
-                              <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>{subjectCounts[s.label] || 0} taken</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {mockTestHistory.length > 0 && (
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 4 }}>Your Recent Attempts</div>
-                        <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 12 }}>{last7DaysTests.length} test{last7DaysTests.length === 1 ? "" : "s"} in the last 7 days · synced to your account, visible on any device</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          {mockTestHistory.slice(0, 8).map((r, i) => {
-                            const pct = Math.round((r.score / r.total) * 100);
-                            return (
-                              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                                <div style={{
-                                  width: 40, height: 40, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-                                  fontSize: 11, fontWeight: 800, color: "#fff",
-                                  background: pct >= 70 ? "#2F6B4A" : pct >= 40 ? "#B8860B" : "#B23B3B",
-                                }}>
-                                  {pct}%
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                  <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{r.subject}{r.chapter ? ` · ${r.chapter}` : ""} · {r.score}/{r.total}</div>
-                                  <div style={{ fontSize: 11, color: "#8C7D6B" }}>{new Date(r.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
-                                </div>
-                                {r.wrongTopics && r.wrongTopics.length > 0 && (
-                                  <div style={{ fontSize: 10.5, color: "#8C7D6B", textAlign: "right", maxWidth: 140 }}>
-                                    Missed: {r.wrongTopics.slice(0, 2).join(", ")}{r.wrongTopics.length > 2 ? "…" : ""}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })() : mockTest.status === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building your {currentSubject.label} test…</div>
-              ) : mockTest.status === "active" ? (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8C7D6B" }}>Question {mockTest.currentIndex + 1} of {mockTest.questions.length}</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: mockTest.timeLeft < 30 ? "#B23B3B" : "#2B2018" }}>
-                      <Timer size={15} /> {formatTimer(mockTest.timeLeft)}
-                    </div>
-                  </div>
-                  <div style={{ height: 4, background: "#F2F2F0", borderRadius: 999, marginBottom: 26, overflow: "hidden" }}>
-                    <div style={{ height: "100%", width: `${((mockTest.currentIndex + 1) / mockTest.questions.length) * 100}%`, background: "#B8860B", transition: "width 0.2s ease" }} />
-                  </div>
-                  <div style={{ fontSize: 16.5, fontWeight: 600, color: "#2B2018", marginBottom: 22, lineHeight: 1.5 }}>
-                    {mockTest.questions[mockTest.currentIndex].question}
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 28 }}>
-                    {mockTest.questions[mockTest.currentIndex].options.map((opt, oi) => {
-                      const isSelected = mockTest.answers[mockTest.currentIndex] === oi;
-                      return (
-                        <div
-                          key={oi}
-                          onClick={() => selectMockAnswer(mockTest.currentIndex, oi)}
-                          style={{
-                            padding: "13px 16px", borderRadius: 12, cursor: "pointer", fontSize: 14.5,
-                            border: isSelected ? "1.5px solid #17140F" : "1.5px solid #E4E2DA",
-                            background: isSelected ? "#F2F2F0" : "#FFFFFF",
-                            color: "#2B2018",
-                          }}
-                        >
-                          {opt}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                    <button
-                      onClick={() => setMockTest((prev) => ({ ...prev, currentIndex: Math.max(0, prev.currentIndex - 1) }))}
-                      disabled={mockTest.currentIndex === 0}
-                      style={{ padding: "10px 18px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: mockTest.currentIndex === 0 ? "#C7C2B6" : "#2B2018", fontWeight: 600, fontSize: 13.5, cursor: mockTest.currentIndex === 0 ? "default" : "pointer" }}
-                    >
-                      Previous
-                    </button>
-                    {mockTest.currentIndex < mockTest.questions.length - 1 ? (
-                      <button
-                        onClick={() => setMockTest((prev) => ({ ...prev, currentIndex: prev.currentIndex + 1 }))}
-                        style={{ padding: "10px 22px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
-                      >
-                        Next
-                      </button>
-                    ) : (
-                      <button
-                        onClick={finishMockTest}
-                        style={{ padding: "10px 22px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
-                      >
-                        Submit
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ textAlign: "center", marginBottom: 26 }}>
-                    <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 4 }}>Your score</div>
-                    <div style={{ fontSize: 36, fontWeight: 800, color: "#2B2018" }}>{mockTest.score} / {mockTest.questions.length}</div>
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24 }}>
-                    {mockTest.questions.map((q, qi) => {
-                      const userAnswer = mockTest.answers[qi];
-                      const isCorrect = userAnswer === q.correctIndex;
-                      return (
-                        <div key={qi} style={{ background: "#F2F2F0", borderRadius: 12, padding: 16 }}>
-                          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                            {isCorrect ? <CheckCircle2 size={16} color={GREEN} style={{ flexShrink: 0, marginTop: 2 }} /> : <XCircle size={16} color="#B23B3B" style={{ flexShrink: 0, marginTop: 2 }} />}
-                            <div style={{ fontSize: 14, fontWeight: 600, color: "#2B2018" }}>{q.question}</div>
-                          </div>
-                          <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 4 }}>
-                            Correct answer: <span style={{ color: GREEN, fontWeight: 600 }}>{q.options[q.correctIndex]}</span>
-                            {!isCorrect && userAnswer !== undefined && <> · Your answer: <span style={{ color: "#B23B3B", fontWeight: 600 }}>{q.options[userAnswer]}</span></>}
-                          </div>
-                          <div style={{ fontSize: 12.5, color: "#8C7D6B", lineHeight: 1.5 }}>{q.explanation}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <button
-                    onClick={resetMockTest}
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                  >
-                    <RotateCcw size={15} /> Try Another Test
-                  </button>
-                </div>
-              )}
+            <div
+              style={bp === "mobile"
+                ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflowY: mockTest.status === "active" ? "hidden" : "auto" }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, display: "flex", flexDirection: "column", minHeight: 0, overflowY: mockTest.status === "active" ? "hidden" : "auto" }}
+            >
+              <MockTest
+                bp={bp}
+                isGeneral={subject === "general"}
+                subjects={SUBJECTS}
+                onSubject={chooseSubject}
+                subjectLabel={currentSubject.label}
+                subjectId={subject}
+                exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
+                test={mockTest}
+                history={mockTestHistory}
+                mode={mockTestMode}
+                onMode={(m) => { setMockTestMode(m); if (m === "full") setMockTestChapter(""); }}
+                pucYear={mockTestPucYear}
+                onPucYear={(y) => { setMockTestPucYear(y); setMockTestChapter(""); }}
+                chapters={PUC_SYLLABUS[currentSubject.label]?.[mockTestPucYear] || []}
+                chapter={mockTestChapter}
+                onChapter={setMockTestChapter}
+                onCount={(n) => setMockTest((prev) => ({ ...prev, count: n }))}
+                onStart={startMockTest}
+                onSelect={selectMockAnswer}
+                onJump={(idx) => setMockTest((prev) => ({ ...prev, currentIndex: Math.max(0, Math.min(prev.questions.length - 1, idx)) }))}
+                onFinish={finishMockTest}
+                onQuit={() => { if (window.confirm("Quit this test? Your answers won't be saved.")) resetMockTest(); }}
+                onReset={resetMockTest}
+                onPractise={(topics) => {
+                  startNewChat();
+                  setInput(`Give me 5 ${exam}-level ${currentSubject.label} practice questions on ${topics.join(", ")}, with the answers and a short solution for each.`);
+                  setView("doubt");
+                }}
+              />
             </div>
           )}
 
-          {/* Important Topics card */}
           {view === "topics" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <BookMarked size={28} color="#B8860B" style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to see its important topics.</div>
-                </div>
-              ) : topicsState.status === "setup" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
-                  <BookMarked size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 18 }}>High-yield topics for {exam}, by chapter, with what to focus on and practice questions.</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "#8C7D6B", marginBottom: 8 }}>PUC Year</div>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 24 }}>
-                    {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => setPucYear(p.id)}
-                        style={{
-                          padding: "9px 18px", borderRadius: 10, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-                          border: pucYear === p.id ? "1.5px solid #B8860B" : "1.5px solid #E4E2DA",
-                          background: pucYear === p.id ? "#B8860B14" : "#FFFFFF",
-                          color: pucYear === p.id ? "#8F6A08" : "#2B2018",
-                        }}
-                      >
-                        {p.label}
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={generateTopics}
-                    style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                  >
-                    Show Important Topics
-                  </button>
-                </div>
-              ) : topicsState.status === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Finding the highest-yield {currentSubject.label} topics…</div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 20 }}>{pucYear} PUC · {exam} level · by chapter, highest weightage first</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 20 }}>
-                    {topicsState.list.map((ch, ci) => (
-                      <div key={ci} style={{ border: "1px solid #E4E2DA", borderRadius: 14, overflow: "hidden" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "#F2F2F0" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: 6, background: "#B8860B22", color: "#8F6A08", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>{ch.chapter}</div>
-                          </div>
-                          {ch.weightage && (
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: "#8F6A08", background: "#B8860B14", padding: "3px 9px", borderRadius: 999, whiteSpace: "nowrap" }}>{ch.weightage}</div>
-                          )}
-                        </div>
-                        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                          {(ch.topics || []).map((t, ti) => (
-                            <div key={ti} style={{ paddingLeft: 12, borderLeft: "2px solid #E4E2DA" }}>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018", marginBottom: 3 }}>{t.topic}</div>
-                              <div style={{ fontSize: 12, color: "#8C7D6B", lineHeight: 1.5, marginBottom: 2 }}><strong style={{ color: "#2B2018" }}>Why it matters: </strong>{t.why}</div>
-                              <div style={{ fontSize: 12, color: "#8C7D6B", lineHeight: 1.5, marginBottom: t.sampleQuestions?.length ? 8 : 0 }}><strong style={{ color: "#2B2018" }}>Focus on: </strong>{t.focus}</div>
-                              {t.sampleQuestions?.length > 0 && (
-                                <div style={{ background: "#F9F9F7", border: "1px solid #E4E2DA", borderRadius: 8, padding: 10 }}>
-                                  <div style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Practice questions in this style</div>
-                                  {t.sampleQuestions.map((sq, si) => (
-                                    <div key={si} style={{ fontSize: 12, color: "#2B2018", lineHeight: 1.5, marginBottom: si < t.sampleQuestions.length - 1 ? 5 : 0 }}>{si + 1}. {sq}</div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => setTopicsState({ status: "setup", list: [] })}
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                  >
-                    <RotateCcw size={15} /> Regenerate
-                  </button>
-                </div>
-              )}
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <ImportantTopics
+                subjects={SUBJECTS}
+                subjectId={subject}
+                onSubject={chooseSubject}
+                subjectLabel={currentSubject.label}
+                exam={exam}
+                pucYear={pucYear}
+                onPucYear={setPucYear}
+                state={topicsState}
+                onGenerate={generateTopics}
+                onReset={() => setTopicsState({ status: "setup", list: [] })}
+                onPractise={(chapter, questions) => {
+                  startNewChat();
+                  setInput(`Help me practise ${currentSubject.label} — ${chapter}. Here are the questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\nGive me a hint for each first, then the full solution when I ask.`);
+                  setView("doubt");
+                }}
+                onWatch={() => setView("ailecture")}
+              />
             </div>
           )}
 
           {view === "pyq" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to see practice questions.</div>
-                </div>
-              ) : pyqStep === "browse" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — PYQ Bank</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>How do you want to browse?</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    <div
-                      onClick={() => setPyqStep("puc")}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>By Chapter</div>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#8F6A08", background: "#B8860B1A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>AI GENERATED</span>
-                      </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Pick your class and a specific chapter to practice</div>
-                    </div>
-                    <div
-                      onClick={() => { setPyqBrowseMode("questions"); setPyqStep("years"); }}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>By Year</div>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#215038", background: "#2F6B4A1A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>REAL PAPERS</span>
-                      </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Real questions from a specific exam year and set (covers the full syllabus, not split by class)</div>
-                    </div>
-                    <div
-                      onClick={() => { setPyqBrowseMode("pdf"); setPyqStep("years"); }}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>View Original PDF</div>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#1A4D6E", background: "#2B7FB01A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>EXACT PAPER</span>
-                      </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>See the unprocessed paper exactly as printed, for a specific year and set</div>
-                    </div>
-                  </div>
-                </div>
-              ) : pyqStep === "puc" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — By Chapter</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>Which class are you in?</div>
-                  <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
-                    {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => { setPucYear(p.id); setPyqStep("chapters"); }}
-                        style={{
-                          padding: "14px 28px", borderRadius: 12, cursor: "pointer", fontSize: 14.5, fontWeight: 700,
-                          border: "1.5px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018",
-                        }}
-                      >
-                        {p.label}
-                      </div>
-                    ))}
-                  </div>
-                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
-                    ← Back
-                  </div>
-                </div>
-              ) : pyqStep === "chapters" ? (
-                <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8, textAlign: "center" }}>{pucYear} PUC · {currentSubject.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 20, textAlign: "center" }}>Choose a chapter</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {(PUC_SYLLABUS[currentSubject.label]?.[pucYear] || []).map((chapter) => (
-                      <div
-                        key={chapter}
-                        onClick={() => generatePyq("chapter", chapter)}
-                        style={{ padding: "13px 16px", borderRadius: 10, border: "1px solid #E4E2DA", cursor: "pointer", fontSize: 13.5, color: "#2B2018", display: "flex", alignItems: "center", justifyContent: "space-between" }}
-                      >
-                        {chapter}
-                        <ChevronDown size={14} color="#8C7D6B" style={{ transform: "rotate(-90deg)" }} />
-                      </div>
-                    ))}
-                  </div>
-                  <div onClick={() => setPyqStep("puc")} style={{ marginTop: 18, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline", textAlign: "center" }}>
-                    ← Back
-                  </div>
-                </div>
-              ) : pyqStep === "years" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8 }}>{currentSubject.label} · {exam}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Choose a year</div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens the real, unprocessed paper in a new tab." : "Real questions from that year's actual paper, where available."}</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
-                    {[2026, 2025, 2024, 2023, 2022].map((yr) => (
-                      <div
-                        key={yr}
-                        onClick={() => generatePyq("year", String(yr))}
-                        style={{ padding: "13px 22px", borderRadius: 12, border: "1.5px solid #E4E2DA", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "#2B2018" }}
-                      >
-                        {yr}
-                      </div>
-                    ))}
-                  </div>
-                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
-                    ← Back
-                  </div>
-                </div>
-              ) : pyqStep === "sets" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8 }}>{currentSubject.label} · {exam} {pyqSelection}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Choose a set</div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens that booklet's PDF in a new tab." : "Each year is released as multiple question booklets — pick the set code."}</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
-                    {["50", "60", "70", "80"].map((setNum) => (
-                      <div
-                        key={setNum}
-                        onClick={() => selectPyqSet(setNum)}
-                        style={{ padding: "13px 22px", borderRadius: 12, border: "1.5px solid #E4E2DA", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "#2B2018" }}
-                      >
-                        Set {setNum}
-                      </div>
-                    ))}
-                  </div>
-                  <div onClick={() => setPyqStep("years")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
-                    ← Back
-                  </div>
-                </div>
-              ) : pyqStep === "unavailable" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{exam} {pyqSelection}{pyqSetNumber ? ` Set ${pyqSetNumber}` : ""} not added yet</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>{pyqBrowseMode === "pdf" ? "We haven't uploaded the original PDF for this one yet." : `We haven't stored a real ${currentSubject.label} paper for this one yet.`} Try another set or year, or browse by chapter instead.</div>
-                  <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-                    <button
-                      onClick={() => setPyqStep("sets")}
-                      style={{ padding: "11px 20px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
-                    >
-                      ← Try Another Set
-                    </button>
-                    <button
-                      onClick={() => setPyqStep("years")}
-                      style={{ padding: "11px 20px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
-                    >
-                      ← Try Another Year
-                    </button>
-                    <button
-                      onClick={() => setPyqStep("puc")}
-                      style={{ padding: "11px 20px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
-                    >
-                      Browse by Chapter
-                    </button>
-                  </div>
-                </div>
-              ) : pyqStep === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building {currentSubject.label} practice questions…</div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — {pyqSelectionType === "chapter" ? pyqSelection : `${exam} ${pyqSelection}${pyqSetNumber ? ` (Set ${pyqSetNumber})` : ""}`}</div>
-                  <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 20 }}>{pyqSelectionType === "chapter" ? `${pucYear} PUC · ` : ""}{exam} level · tap a question to reveal the answer and full solution</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 20 }}>
-                    {pyqList.map((q, qi) => {
-                      const isOpen = expandedPyqIndex === qi;
-                      return (
-                        <div key={qi} style={{ border: "1px solid #E4E2DA", borderRadius: 14, overflow: "hidden" }}>
-                          <div
-                            onClick={() => setExpandedPyqIndex(isOpen ? null : qi)}
-                            style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "14px 16px", background: "#F2F2F0", cursor: "pointer" }}
-                          >
-                            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                              <div style={{ width: 22, height: 22, borderRadius: 6, background: "#B8860B22", color: "#8F6A08", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>{qi + 1}</div>
-                              <div>
-                                <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018", lineHeight: 1.5 }}>{q.question}</div>
-                                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                                  <span style={{ fontSize: 10, fontWeight: 700, color: "#8F6A08", background: "#B8860B14", padding: "2px 8px", borderRadius: 999 }}>{q.topic}</span>
-                                  <span style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", background: "#F9F9F7", border: "1px solid #E4E2DA", padding: "2px 8px", borderRadius: 999 }}>{q.difficulty}</span>
-                                </div>
-                              </div>
-                            </div>
-                            <ChevronDown size={16} color="#8C7D6B" style={{ flexShrink: 0, marginTop: 3, transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s ease" }} />
-                          </div>
-                          {isOpen && (
-                            <div style={{ padding: 16 }}>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
-                                {(q.options || []).map((opt, oi) => (
-                                  <div
-                                    key={oi}
-                                    style={{
-                                      display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, fontSize: 13,
-                                      border: oi === q.correctIndex ? "1.5px solid #2F6B4A" : "1px solid #E4E2DA",
-                                      background: oi === q.correctIndex ? "#2F6B4A14" : "#FFFFFF",
-                                      color: oi === q.correctIndex ? "#215038" : "#2B2018",
-                                      fontWeight: oi === q.correctIndex ? 700 : 400,
-                                    }}
-                                  >
-                                    {oi === q.correctIndex ? <CheckCircle2 size={15} color="#2F6B4A" style={{ flexShrink: 0 }} /> : <div style={{ width: 15, flexShrink: 0 }} />}
-                                    {opt}
-                                  </div>
-                                ))}
-                              </div>
-                              {q.correctIndex === null && (
-                                <div style={{ background: "#FFF4E5", border: "1px solid #E8C468", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 11.5, color: "#8F6A08", fontWeight: 700 }}>
-                                  ⚠ Answer not confidently resolved — see note below
-                                </div>
-                              )}
-                              <div style={{ background: "#F9F9F7", border: "1px solid #E4E2DA", borderRadius: 10, padding: 12 }}>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Step-by-step solution</div>
-                                <div style={{ fontSize: 12.5, color: "#2B2018", lineHeight: 1.6 }}>{q.solution}</div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: "flex", gap: 10 }}>
-                    <button
-                      onClick={() => setPyqStep(pyqSelectionType === "chapter" ? "chapters" : "years")}
-                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer" }}
-                    >
-                      ← Pick Another
-                    </button>
-                    <button
-                      onClick={() => generatePyq(pyqSelectionType, pyqSelection)}
-                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                    >
-                      <RotateCcw size={15} /> New Set
-                    </button>
-                  </div>
-                </div>
-              )}
+            <div
+              style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}
+            >
+              <PyqBank
+                isGeneral={subject === "general"}
+                subjects={SUBJECTS}
+                onSubject={chooseSubject}
+                subjectLabel={currentSubject.label}
+                exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
+                step={pyqStep}
+                setStep={setPyqStep}
+                browseMode={pyqBrowseMode}
+                setBrowseMode={setPyqBrowseMode}
+                pucYear={pucYear}
+                setPucYear={setPucYear}
+                chapters={PUC_SYLLABUS[currentSubject.label]?.[pucYear] || []}
+                onGenerate={generatePyq}
+                selection={pyqSelection}
+                selectionType={pyqSelectionType}
+                setNumber={pyqSetNumber}
+                onSelectSet={selectPyqSet}
+                list={pyqList}
+                expanded={expandedPyqIndex}
+                setExpanded={setExpandedPyqIndex}
+                onAsk={(q) => {
+                  startNewChat();
+                  setInput(`${q.question}${q.options?.length ? `\n${q.options.map((o, oi) => `${"ABCDEF"[oi]}) ${o}`).join("\n")}` : ""}`);
+                  setView("doubt");
+                }}
+              />
             </div>
           )}
 
@@ -3221,7 +2434,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             <Tricks
               subjectLabel={currentSubject.label}
               exam={exam}
-              isMobile={isMobile}
+              bp={bp}
               uid={user?.uid || null}
               askAi={askAi}
               seedQuestion={trickSeed}
@@ -3229,489 +2442,121 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "formulas" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Sigma size={28} color="#B8860B" style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick Physics, Chemistry, or Mathematics from above to browse formulas.</div>
-                </div>
-              ) : !FORMULA_BANK[currentSubject.label] ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Sigma size={28} color="#B8860B" style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>{currentSubject.label} is fact/process-based rather than formula-based, so it isn't covered here. Try Physics, Chemistry, or Mathematics.</div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — Formula Bank</div>
-                  <div style={{ fontSize: 12, color: "#8C7D6B", marginBottom: 18 }}>A curated, verified reference — not exhaustive, but the core formulas you need most</div>
-
-                  <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                    {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => { setFormulaPucYear(p.id); setFormulaChapter(""); }}
-                        style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: formulaPucYear === p.id ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: formulaPucYear === p.id ? "#B8860B14" : "#FFFFFF", color: formulaPucYear === p.id ? "#8F6A08" : "#2B2018" }}
-                      >
-                        {p.label}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
-                    <div style={{ flex: "1 1 200px", maxWidth: 260 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 8 }}>Chapters</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 480, overflowY: "auto" }}>
-                        {Object.keys(FORMULA_BANK[currentSubject.label]?.[formulaPucYear] || {}).map((chapter) => (
-                          <div
-                            key={chapter}
-                            onClick={() => setFormulaChapter(chapter)}
-                            style={{ padding: "9px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, border: formulaChapter === chapter ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: formulaChapter === chapter ? "#B8860B14" : "#F9F9F7", color: "#2B2018" }}
-                          >
-                            {chapter}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div style={{ flex: "2 1 320px", minWidth: 0 }}>
-                      {!formulaChapter ? (
-                        <div style={{ color: "#8C7D6B", fontSize: 13, padding: "20px 0" }}>← Pick a chapter to see its formulas</div>
-                      ) : (
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: "#2B2018", marginBottom: 14 }}>{formulaChapter}</div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                            {(FORMULA_BANK[currentSubject.label]?.[formulaPucYear]?.[formulaChapter] || []).map((f, i) => (
-                              <div key={i} style={{ padding: "12px 14px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>{f.name}</div>
-                                <div style={{ fontSize: 14, color: "#2B2018", fontFamily: "'SF Mono', Consolas, monospace" }}>{renderFormula(f.formula)}</div>
-                                {f.note && <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 4 }}>{f.note}</div>}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <FormulaBank
+                bp={bp}
+                subjects={SUBJECTS}
+                subjectId={subject}
+                onSubject={setSubject}
+                subjectLabel={currentSubject.label}
+                pucYear={formulaPucYear}
+                onPucYear={setFormulaPucYear}
+                chapter={formulaChapter}
+                onChapter={setFormulaChapter}
+              />
             </div>
           )}
 
-          {view === "rankpredictor" && exam === "Boards" ? (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0 }}>
-              <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 340 }}>
-                <TrendingUp size={26} color="#B8860B" style={{ marginBottom: 12 }} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Rank Predictor isn't for Boards</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>Board exams don't have an all-India competitive rank the way NEET, JEE, and KCET do — switch to one of those exam modes to use this tool.</div>
-              </div>
-            </div>
-          ) : view === "rankpredictor" && (() => {
-            const marks = parseFloat(rankMarksInput);
-            const puc = parseFloat(rankPucInput);
-            const hasValidMarks = !isNaN(marks) && marks >= 0;
-            const maxMarks = exam === "NEET" ? 720 : exam === "JEE" ? 300 : 180;
-
-            let result = null;
-            if (hasValidMarks) {
-              if (exam === "NEET") result = { type: "neet", data: predictNeetRank(Math.min(marks, 720)) };
-              else if (exam === "JEE") result = { type: "jee", data: predictJeeRank(Math.min(marks, 300)) };
-              else if (exam === "KCET" && !isNaN(puc) && puc >= 0 && puc <= 100) result = { type: "kcet", data: predictKcetRank(Math.min(marks, 180), puc) };
-            }
-
-            return (
-              <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-                <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
-                  <div style={{ textAlign: "center", marginBottom: 18 }}>
-                    <TrendingUp size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{exam} Rank Predictor</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Based on real official data — not a guarantee</div>
-                  </div>
-
-                  <div style={{ background: "#FFF4E9", border: "1px solid #E9C99A", borderRadius: 12, padding: "12px 14px", marginBottom: 20, fontSize: 11.5, color: "#7A5A1E", lineHeight: 1.5 }}>
-                    ⚠️ Rank at the same score changes a lot year to year depending on how hard that year's paper was, and how many students appeared. Treat this as a planning range, not a promised rank — your actual result depends on the specific year's difficulty.
-                  </div>
-
-                  <div style={{ marginBottom: 16 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Your {exam} score (out of {maxMarks})</div>
-                    <input
-                      type="number"
-                      value={rankMarksInput}
-                      onChange={(e) => setRankMarksInput(e.target.value)}
-                      placeholder={`e.g. ${exam === "NEET" ? "550" : exam === "JEE" ? "180" : "130"}`}
-                      style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, boxSizing: "border-box" }}
-                    />
-                  </div>
-
-                  {exam === "KCET" && (
-                    <div style={{ marginBottom: 16 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Your 2nd PUC PCM percentage</div>
-                      <input
-                        type="number"
-                        value={rankPucInput}
-                        onChange={(e) => setRankPucInput(e.target.value)}
-                        placeholder="e.g. 92"
-                        style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, boxSizing: "border-box" }}
-                      />
-                      <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 5 }}>KCET rank isn't based on exam marks alone — KEA uses 50% KCET marks + 50% your actual 2nd PUC PCM %. Both are needed for a real estimate.</div>
-                    </div>
-                  )}
-
-                  {!result && exam === "KCET" && hasValidMarks && (
-                    <div style={{ fontSize: 12.5, color: "#B23B3B", marginBottom: 16 }}>Enter your 2nd PUC PCM percentage too — KCET rank can't be estimated from exam marks alone.</div>
-                  )}
-
-                  {result?.type === "neet" && (
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated AIR Range</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
-                        {result.data.y2025 && (
-                          <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>IF PAPER IS HARD (like NEET 2025)</div>
-                            <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>AIR {result.data.y2025[0].toLocaleString("en-IN")} – {result.data.y2025[1].toLocaleString("en-IN")}</div>
-                          </div>
-                        )}
-                        {result.data.y2024 && (
-                          <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>IF PAPER IS EASIER (like NEET 2024)</div>
-                            <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>AIR {result.data.y2024[0].toLocaleString("en-IN")} – {result.data.y2024[1].toLocaleString("en-IN")}</div>
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: "#8C7D6B", lineHeight: 1.5 }}>The gap between these two is real, not an error — {marks} marks genuinely meant very different ranks in 2024 vs 2025 because the papers were so differently difficult. Your actual rank will likely land somewhere in this general zone, closer to whichever year's difficulty your exam resembles.</div>
-                    </div>
-                  )}
-
-                  {result?.type === "jee" && (
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
-                      {result.data ? (
-                        <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7", marginBottom: 14 }}>
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>Rank {result.data[0].toLocaleString("en-IN")} – {result.data[1].toLocaleString("en-IN")}</div>
-                        </div>
-                      ) : (
-                        <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 14 }}>Score out of range — try a value between 0 and 300.</div>
-                      )}
-                      <div style={{ fontSize: 11.5, color: "#B23B3B", lineHeight: 1.5 }}>Important: JEE Main uses normalized percentiles, not raw marks — NTA doesn't officially publish a marks-to-rank table. This estimate is built from third-party data that disagreed by 40-80 marks at the same percentile in our own research, so treat this range as a rough zone, not a precise figure — wider than the NEET estimate above.</div>
-                    </div>
-                  )}
-
-                  {result?.type === "kcet" && (
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
-                      <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7", marginBottom: 10 }}>
-                        <div style={{ fontSize: 11, color: "#8C7D6B", marginBottom: 4 }}>Combined merit score: {result.data.combined}%</div>
-                        {result.data.range ? (
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>Rank {result.data.range[0].toLocaleString("en-IN")} – {result.data.range[1].toLocaleString("en-IN")}</div>
-                        ) : (
-                          <div style={{ fontSize: 13, color: "#8C7D6B" }}>Out of predictable range</div>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: "#8C7D6B", lineHeight: 1.5 }}>Based on KEA's real 50:50 formula (KCET marks + 2nd PUC PCM%), calibrated against 2025 KCET data (~3 lakh candidates). Board-mark normalization across different boards can shift this somewhat.</div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-
-          {view === "revision" && (() => {
-            const dueTopics = analyzeTopicRecency();
-            return (
-              <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-                <div style={{ maxWidth: 520, margin: "0 auto", width: "100%" }}>
-                  <div style={{ textAlign: "center", marginBottom: 22 }}>
-                    <Brain size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>Revision Reminders</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Topics you're about to forget, resurfaced before you do</div>
-                  </div>
-
-                  {dueTopics.length === 0 ? (
-                    <div style={{ textAlign: "center", color: "#8C7D6B", fontSize: 13, padding: "30px 0" }}>
-                      Nothing due for review yet. As you ask doubts and take mock tests, topics you haven't touched in 3+ days will show up here.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {dueTopics.map((t, i) => {
-                        const urgency = t.daysSince >= 30 ? { label: "LONG OVERDUE", color: "#B23B3B" } : t.daysSince >= 14 ? { label: "OVERDUE", color: "#B8860B" } : t.daysSince >= 7 ? { label: "DUE SOON", color: "#8F6A08" } : { label: "COMING UP", color: "#8C7D6B" };
-                        return (
-                          <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3, flexWrap: "wrap" }}>
-                                <span style={{ fontSize: 9.5, fontWeight: 800, color: urgency.color, background: `${urgency.color}14`, padding: "2px 8px", borderRadius: 999 }}>{urgency.label}</span>
-                                <span style={{ fontSize: 10.5, color: "#8C7D6B" }}>{t.subject}</span>
-                              </div>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018" }}>{t.topic}</div>
-                              <div style={{ fontSize: 11, color: "#8C7D6B" }}>Last studied {t.daysSince} day{t.daysSince === 1 ? "" : "s"} ago</div>
-                            </div>
-                            <button
-                              onClick={() => startRecallCheck(t.subject, t.topic)}
-                              style={{ padding: "9px 14px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }}
-                            >
-                              Quick Check
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-
-          {view === "studyplan" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {!studyExamDate || studyPlanStep === "setup" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <Target size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Study Plan</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>When is your {exam} exam?</div>
-                  <input
-                    type="date"
-                    value={studyExamDate}
-                    onChange={(e) => setStudyExamDate(e.target.value)}
-                    style={{ padding: "12px 16px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, color: "#2B2018", marginBottom: 18 }}
-                  />
-                  <div>
-                    <button
-                      disabled={!studyExamDate}
-                      onClick={() => {
-                        localStorage.setItem("ibuddie_exam_date", studyExamDate);
-                        if (user?.uid) {
-                          setDoc(doc(db, "users", user.uid, "studyPlan", "current"), { examDate: studyExamDate }, { merge: true }).catch((e) =>
-                            console.error("Failed to save exam date to Firestore:", e)
-                          );
-                        }
-                        setStudyPlanStep("analysis");
-                      }}
-                      style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: studyExamDate ? ACCENT : "#E4E2DA", color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: studyExamDate ? "pointer" : "not-allowed" }}
-                    >
-                      Continue
-                    </button>
-                  </div>
-                </div>
-              ) : studyPlanStep === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building your personalized study plan…</div>
-              ) : studyPlanStep === "plan" ? (() => {
-                const allSubjects = [...new Set(studyPlan.map((d) => d.subject))];
-                const totalTasks = studyPlan.reduce((sum, d) => sum + (d.tasks?.length || 0), 0);
-                const completedCount = Object.keys(studyPlanCompletedTasks).length;
-                const overallPercent = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
-                const subjectStats = allSubjects.map((subj) => {
-                  const subjDays = studyPlan.filter((d) => d.subject === subj);
-                  const subjTotal = subjDays.reduce((sum, d) => sum + (d.tasks?.length || 0), 0);
-                  const subjDone = subjDays.reduce((sum, d) => sum + (d.tasks || []).filter((_, ti) => studyPlanCompletedTasks[`${d.day}-${ti}`]).length, 0);
-                  return { subject: subj, percent: subjTotal > 0 ? Math.round((subjDone / subjTotal) * 100) : 0, done: subjDone, total: subjTotal };
-                });
-                const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
-                const currentDay = studyPlan.find((d) => d.day === selectedStudyDay) || studyPlan[0];
-                const topWeakTopic = analyzeWeakTopics();
-                const focusEntry = Object.entries(topWeakTopic).sort((a, b) => (b[1][0]?.count || 0) - (a[1][0]?.count || 0))[0];
-                const RING_R = 44, RING_C = 2 * Math.PI * 44;
-
-                return (
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 8 }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018" }}>Your {studyPlan.length}-Day Plan</div>
-                      <div
-                        onClick={() => {
-                          localStorage.removeItem("ibuddie_exam_date");
-                          setStudyExamDate("");
-                          setStudyPlan([]);
-                          setStudyPlanCompletedTasks({});
-                          setStudyPlanStep("setup");
-                          if (user?.uid) {
-                            deleteDoc(doc(db, "users", user.uid, "studyPlan", "current")).catch((e) =>
-                              console.error("Failed to clear study plan from Firestore:", e)
-                            );
-                          }
-                        }}
-                        style={{ fontSize: 12, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}
-                      >
-                        Change exam date
-                      </div>
-                    </div>
-
-                    {/* Overall progress ring + subject breakdown */}
-                    <div style={{ display: "flex", gap: 24, alignItems: "center", marginBottom: 24, flexWrap: "wrap" }}>
-                      <div style={{ position: "relative", width: 110, height: 110, flexShrink: 0 }}>
-                        <svg width={110} height={110} style={{ transform: "rotate(-90deg)" }}>
-                          <circle cx={55} cy={55} r={RING_R} fill="none" stroke="#E4E2DA" strokeWidth={10} />
-                          <circle
-                            cx={55} cy={55} r={RING_R} fill="none" stroke={ACCENT} strokeWidth={10} strokeLinecap="round"
-                            strokeDasharray={RING_C} strokeDashoffset={RING_C - (overallPercent / 100) * RING_C}
-                            style={{ transition: "stroke-dashoffset 0.3s ease" }}
-                          />
-                        </svg>
-                        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>{overallPercent}%</div>
-                          <div style={{ fontSize: 9, color: "#8C7D6B" }}>{completedCount}/{totalTasks} tasks</div>
-                        </div>
-                      </div>
-                      <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 10 }}>
-                        {subjectStats.map((s) => (
-                          <div key={s.subject}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: "#2B2018" }}>{s.subject}</span>
-                              <span style={{ fontSize: 11, color: "#8C7D6B" }}>{s.done}/{s.total}</span>
-                            </div>
-                            <div style={{ height: 5, borderRadius: 999, background: "#E4E2DA", overflow: "hidden" }}>
-                              <div style={{ height: "100%", width: `${s.percent}%`, background: ACCENT, borderRadius: 999 }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Week strip */}
-                    <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8, marginBottom: 18 }}>
-                      {studyPlan.map((d) => {
-                        const dayTotal = d.tasks?.length || 0;
-                        const dayDone = (d.tasks || []).filter((_, ti) => studyPlanCompletedTasks[`${d.day}-${ti}`]).length;
-                        const isFullyDone = dayTotal > 0 && dayDone === dayTotal;
-                        const isSelected = selectedStudyDay === d.day;
-                        const isToday = daysSinceGenerated === d.day;
-                        return (
-                          <div
-                            key={d.day}
-                            onClick={() => setSelectedStudyDay(d.day)}
-                            style={{
-                              flexShrink: 0, width: 52, padding: "8px 0", borderRadius: 10, textAlign: "center", cursor: "pointer",
-                              background: isSelected ? ACCENT : "#F9F9F7",
-                              border: isToday && !isSelected ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
-                            }}
-                          >
-                            <div style={{ fontSize: 9, fontWeight: 700, color: isSelected ? "#fff" : "#8C7D6B" }}>DAY</div>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: isSelected ? "#fff" : "#2B2018", marginBottom: 3 }}>{d.day}</div>
-                            {isFullyDone ? (
-                              <CheckCircle2 size={12} color={isSelected ? "#fff" : "#2F6B4A"} style={{ margin: "0 auto" }} />
-                            ) : (
-                              <div style={{ width: 5, height: 5, borderRadius: "50%", margin: "0 auto", background: isSelected ? "#fff" : "#E4E2DA" }} />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Selected day detail */}
-                    {currentDay && (
-                      <div style={{ border: "1px solid #E4E2DA", borderRadius: 14, padding: 18, marginBottom: 18 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                          <div style={{ fontSize: 10, fontWeight: 700, color: "#8F6A08", textTransform: "uppercase" }}>{currentDay.subject}</div>
-                          {currentDay.difficulty && <span style={{ fontSize: 9, fontWeight: 700, color: "#8C7D6B", background: "#F9F9F7", border: "1px solid #E4E2DA", padding: "1px 7px", borderRadius: 999 }}>{currentDay.difficulty}</span>}
-                        </div>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018", marginBottom: 2 }}>{currentDay.topic || currentDay.focus}</div>
-                        {currentDay.timeEstimate && <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 14 }}>~{currentDay.timeEstimate}</div>}
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: currentDay.note ? 12 : 0 }}>
-                          {(currentDay.tasks || []).map((task, ti) => {
-                            const done = !!studyPlanCompletedTasks[`${currentDay.day}-${ti}`];
-                            return (
-                              <div
-                                key={ti}
-                                onClick={() => toggleStudyTaskComplete(currentDay.day, ti)}
-                                style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 12px", borderRadius: 9, cursor: "pointer", background: done ? "#F2F2F0" : "#F9F9F7", border: "1px solid #E4E2DA" }}
-                              >
-                                {done ? <CheckCircle2 size={17} color="#2F6B4A" style={{ flexShrink: 0 }} /> : <div style={{ width: 17, height: 17, borderRadius: "50%", border: "1.5px solid #E4E2DA", flexShrink: 0 }} />}
-                                <span style={{ fontSize: 12.5, color: "#2B2018", textDecoration: done ? "line-through" : "none", opacity: done ? 0.6 : 1 }}>{task}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {currentDay.note && <div style={{ fontSize: 11.5, color: "#8C7D6B", fontStyle: "italic" }}>{currentDay.note}</div>}
-                      </div>
-                    )}
-
-                    {/* Focus topic */}
-                    {focusEntry && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 18 }}>
-                        <Target size={22} color="#B8860B" style={{ flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{focusEntry[1][0]?.topic}</div>
-                          <div style={{ fontSize: 11.5, color: "#8C7D6B" }}>You're weakest here — based on your doubts and mock test results</div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            const subj = SUBJECTS.find((s) => s.label === focusEntry[0]);
-                            if (subj) setSubject(subj.id);
-                            setInput(`Can you help me understand ${focusEntry[1][0]?.topic}?`);
-                            setView("doubt");
-                          }}
-                          style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 12.5, cursor: "pointer", flexShrink: 0 }}
-                        >
-                          Start Now
-                        </button>
-                      </div>
-                    )}
-
-                    <button
-                      onClick={generateStudyPlan}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                    >
-                      <RotateCcw size={15} /> Regenerate Plan
-                    </button>
-                  </div>
-                );
-              })() : (() => {
-                const weakTopics = analyzeWeakTopics();
-                const hasData = Object.keys(weakTopics).length > 0;
-                const examHasPassed = new Date(studyExamDate) <= new Date();
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 420 }}>
-                    <Target size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>
-                      {examHasPassed
-                        ? "Exam date has passed"
-                        : `${Math.max(1, Math.ceil((new Date(studyExamDate) - new Date()) / 86400000))} days until ${exam}`}
-                    </div>
-                    {examHasPassed && (
-                      <div
-                        onClick={() => {
-                          localStorage.removeItem("ibuddie_exam_date");
-                          setStudyExamDate("");
-                          setStudyPlanStep("setup");
-                        }}
-                        style={{ fontSize: 12.5, color: "#8F6A08", fontWeight: 700, cursor: "pointer", textDecoration: "underline", marginBottom: 18 }}
-                      >
-                        Update your exam date →
-                      </div>
-                    )}
-                    {!hasData ? (
-                      <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 6 }}>
-                        Ask a few doubts in Doubt Desk first — your study plan is built from the topics you've actually struggled with, and there's no history yet.
-                      </div>
-                    ) : (
-                      <>
-                        <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 20 }}>Based on your real doubt history, here's what you've asked about most:</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24, textAlign: "left" }}>
-                          {Object.entries(weakTopics).map(([subj, topics]) => (
-                            <div key={subj}>
-                              <div style={{ fontSize: 11, fontWeight: 800, color: "#8F6A08", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>{subj}</div>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {topics.map((t) => (
-                                  <div key={t.topic} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderRadius: 8, background: "#F9F9F7", border: "1px solid #E4E2DA" }}>
-                                    <span style={{ fontSize: 12.5, color: "#2B2018" }}>{t.topic}</span>
-                                    <span style={{ fontSize: 10.5, fontWeight: 700, color: "#8C7D6B" }}>weakness score: {t.count}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        {!examHasPassed && (
-                          <button
-                            onClick={generateStudyPlan}
-                            style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                          >
-                            Generate My Study Plan
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
+          {view === "rankpredictor" && (
+            <div
+              style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}
+            >
+              <RankPredictor
+                exam={exam}
+                exams={EXAMS}
+                onExam={setExam}
+                marks={rankMarksInput}
+                onMarks={setRankMarksInput}
+                puc={rankPucInput}
+                onPuc={setRankPucInput}
+              />
             </div>
           )}
+
+          {view === "revision" && (
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <Revision due={analyzeTopicRecency()} onRevise={startRecallCheck} />
+            </div>
+          )}
+
+          {view === "studyplan" && (() => {
+            const weak = analyzeWeakTopics();
+            const top = Object.entries(weak).sort((x, y) => (y[1][0]?.count || 0) - (x[1][0]?.count || 0))[0];
+            const focus = top && top[1][0] ? { subject: top[0], topic: top[1][0].topic } : null;
+            return (
+              <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}
+              >
+                <StudyPlan
+                  bp={bp}
+                  exam={exam}
+                  step={studyPlanStep}
+                  examDate={studyExamDate}
+                  onExamDate={setStudyExamDate}
+                  onContinue={() => {
+                    localStorage.setItem("ibuddie_exam_date", studyExamDate);
+                    if (user?.uid) {
+                      setDoc(doc(db, "users", user.uid, "studyPlan", "current"), { examDate: studyExamDate }, { merge: true }).catch((e) =>
+                        console.error("Failed to save exam date to Firestore:", e)
+                      );
+                    }
+                    setStudyPlanStep("analysis");
+                  }}
+                  onChangeDate={() => {
+                    if (studyPlanStep === "plan") {
+                      if (!window.confirm("Change your exam date? This clears your current plan and its ticks.")) return;
+                      localStorage.removeItem("ibuddie_exam_date");
+                      setStudyExamDate("");
+                      setStudyPlan([]);
+                      setStudyPlanCompletedTasks({});
+                      setStudyPlanStep("setup");
+                      if (user?.uid) {
+                        deleteDoc(doc(db, "users", user.uid, "studyPlan", "current")).catch((e) =>
+                          console.error("Failed to clear study plan from Firestore:", e)
+                        );
+                      }
+                    } else {
+                      localStorage.removeItem("ibuddie_exam_date");
+                      setStudyExamDate("");
+                      setStudyPlanStep("setup");
+                    }
+                  }}
+                  plan={studyPlan}
+                  generatedAt={studyPlanGeneratedAt}
+                  completed={studyPlanCompletedTasks}
+                  onToggle={toggleStudyTaskComplete}
+                  selectedDay={selectedStudyDay}
+                  onSelectDay={setSelectedStudyDay}
+                  weakTopics={weak}
+                  onGenerate={generateStudyPlan}
+                  focus={focus}
+                  onFocus={() => {
+                    const subj = SUBJECTS.find((x) => x.label === focus.subject);
+                    if (subj) setSubject(subj.id);
+                    startNewChat();
+                    setInput(`Can you help me understand ${focus.topic}?`);
+                    setView("doubt");
+                  }}
+                  onOpen={(target, task) => {
+                    if (target) { setView(target); return; }
+                    startNewChat();
+                    setInput(`Help me with today's study task: ${task}`);
+                    setView("doubt");
+                  }}
+                  session={studySession}
+                  revisionDue={bp === "laptop" ? analyzeTopicRecency().length : 0}
+                  onGo={setView}
+                />
+              </div>
+            );
+          })()}
 
           {/* Achievements modal */}
           {achievementsOpen && (
@@ -3719,40 +2564,40 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               onClick={() => setAchievementsOpen(false)}
               style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}
             >
-              <div onClick={(e) => e.stopPropagation()} style={{ background: "#FFFFFF", borderRadius: 18, padding: 24, width: 380, maxHeight: "85vh", overflowY: "auto" }}>
+              <div onClick={(e) => e.stopPropagation()} style={{ background: T.card, borderRadius: 18, padding: 24, width: 380, maxHeight: "85vh", overflowY: "auto" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018" }}>Your Progress</div>
-                  <XCircle size={18} color="#8C7D6B" style={{ cursor: "pointer" }} onClick={() => setAchievementsOpen(false)} />
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>Your Progress</div>
+                  <XCircle size={18} color={T.ink3} style={{ cursor: "pointer" }} onClick={() => setAchievementsOpen(false)} />
                 </div>
 
                 <div style={{ display: "flex", gap: 10, marginBottom: 22 }}>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#FFF4E9" }}>
                     <Flame size={20} color="#D9720D" fill="#D9720D" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{streakData.current}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Day Streak</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{streakData.current}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Day Streak</div>
                   </div>
-                  <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#F2F2F0" }}>
-                    <Award size={20} color="#8F6A08" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{streakData.longest}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Best Streak</div>
+                  <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: T.sunk }}>
+                    <Award size={20} color={T.goldDark} style={{ marginBottom: 4 }} />
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{streakData.longest}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Best Streak</div>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#EBF3EE" }}>
-                    <Sparkles size={20} color="#2F6B4A" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{xp}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Total XP</div>
+                    <Sparkles size={20} color={T.green} style={{ marginBottom: 4 }} />
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{xp}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Total XP</div>
                   </div>
                 </div>
 
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>
                   Badges ({badges.length}/{BADGE_DEFS.length})
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   {BADGE_DEFS.map((b) => {
                     const earned = badges.includes(b.id);
                     return (
-                      <div key={b.id} style={{ padding: "12px 10px", borderRadius: 10, border: "1px solid #E4E2DA", background: earned ? "#B8860B0D" : "#F9F9F7", textAlign: "center", opacity: earned ? 1 : 0.5 }}>
+                      <div key={b.id} style={{ padding: "12px 10px", borderRadius: 10, border: `1px solid ${T.rule}`, background: earned ? `${T.gold}0D` : T.paper, textAlign: "center", opacity: earned ? 1 : 0.5 }}>
                         <div style={{ fontSize: 22, marginBottom: 4, filter: earned ? "none" : "grayscale(1)" }}>{b.emoji}</div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: "#2B2018" }}>{b.label}</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: T.ink }}>{b.label}</div>
                       </div>
                     );
                   })}
@@ -3764,17 +2609,17 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           {/* Recall Check modal */}
           {recallCheck && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
-              <div style={{ background: "#FFFFFF", borderRadius: 18, padding: 24, width: 420, maxHeight: "85vh", overflowY: "auto" }}>
+              <div style={{ background: T.card, borderRadius: 18, padding: 24, width: 420, maxHeight: "85vh", overflowY: "auto" }}>
                 {recallCheck.status === "loading" ? (
-                  <div style={{ textAlign: "center", padding: "30px 0", color: "#8C7D6B", fontSize: 13.5 }}>Building your recall check on {recallCheck.topic}…</div>
+                  <div style={{ textAlign: "center", padding: "30px 0", color: T.ink3, fontSize: 13.5 }}>Building your recall check on {recallCheck.topic}…</div>
                 ) : recallCheck.status === "active" ? (
                   <div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", textTransform: "uppercase" }}>{recallCheck.topic}</div>
-                      <XCircle size={17} color="#8C7D6B" style={{ cursor: "pointer" }} onClick={() => setRecallCheck(null)} />
+                      <div style={{ fontSize: 11, fontWeight: 700, color: T.goldDark, textTransform: "uppercase" }}>{recallCheck.topic}</div>
+                      <XCircle size={17} color={T.ink3} style={{ cursor: "pointer" }} onClick={() => setRecallCheck(null)} />
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 16 }}>Question {recallCheck.currentIndex + 1} of {recallCheck.questions.length}</div>
-                    <div style={{ fontSize: 14.5, fontWeight: 600, color: "#2B2018", marginBottom: 16 }}>{recallCheck.questions[recallCheck.currentIndex].question}</div>
+                    <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 16 }}>Question {recallCheck.currentIndex + 1} of {recallCheck.questions.length}</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginBottom: 16 }}>{recallCheck.questions[recallCheck.currentIndex].question}</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20 }}>
                       {recallCheck.questions[recallCheck.currentIndex].options.map((opt, oi) => (
                         <div
@@ -3782,8 +2627,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           onClick={() => answerRecallQuestion(oi)}
                           style={{
                             padding: "11px 14px", borderRadius: 10, cursor: "pointer", fontSize: 13,
-                            border: recallCheck.answers[recallCheck.currentIndex] === oi ? "1.5px solid #B8860B" : "1px solid #E4E2DA",
-                            background: recallCheck.answers[recallCheck.currentIndex] === oi ? "#B8860B14" : "#F9F9F7",
+                            border: recallCheck.answers[recallCheck.currentIndex] === oi ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`,
+                            background: recallCheck.answers[recallCheck.currentIndex] === oi ? `${T.gold}14` : T.paper,
                           }}
                         >
                           {opt}
@@ -3794,7 +2639,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <button
                         disabled={recallCheck.answers[recallCheck.currentIndex] === undefined}
                         onClick={() => setRecallCheck((prev) => ({ ...prev, currentIndex: prev.currentIndex + 1 }))}
-                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
+                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? T.rule : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
                       >
                         Next
                       </button>
@@ -3802,7 +2647,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <button
                         disabled={recallCheck.answers[recallCheck.currentIndex] === undefined}
                         onClick={finishRecallCheck}
-                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
+                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? T.rule : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
                       >
                         Finish
                       </button>
@@ -3810,12 +2655,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                 ) : (
                   <div style={{ textAlign: "center" }}>
-                    <CheckCircle2 size={28} color="#2F6B4A" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{recallCheck.score}/{recallCheck.questions.length} correct</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 18 }}>{recallCheck.topic} is refreshed — it'll come back around again in a few days.</div>
+                    <CheckCircle2 size={28} color={T.green} style={{ marginBottom: 10 }} />
+                    <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{recallCheck.score}/{recallCheck.questions.length} correct</div>
+                    <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 18 }}>{recallCheck.topic} is refreshed — it'll come back around again in a few days.</div>
                     <button
                       onClick={() => setRecallCheck(null)}
-                      style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
+                      style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
                     >
                       Done
                     </button>
@@ -3827,7 +2672,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* New badge toast */}
           {newBadgeToast && (
-            <div style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: "#2B2018", color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
+            <div style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: T.ink, color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
               <span style={{ fontSize: 20 }}>{newBadgeToast.emoji}</span>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700 }}>Badge Earned!</div>
@@ -3902,17 +2747,17 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               Not dismissable by clicking away: signing in is the only way on from here. */}
           {guestLimitOpen && isGuest && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
-              <div style={{ background: "#FFFFFF", borderRadius: 18, padding: 26, width: 360 }}>
-                <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{GUEST_LIMIT_TITLE}</div>
-                <div style={{ fontSize: 13.5, color: "#8C7D6B", marginBottom: 20 }}>{GUEST_LIMIT_SUBTITLE}</div>
+              <div style={{ background: T.card, borderRadius: 18, padding: 26, width: 360 }}>
+                <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{GUEST_LIMIT_TITLE}</div>
+                <div style={{ fontSize: 13.5, color: T.ink3, marginBottom: 20 }}>{GUEST_LIMIT_SUBTITLE}</div>
 
                 <button
                   onClick={handleGuestGoogleSignIn}
                   disabled={guestGoogleBusy}
                   style={{
                     width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
-                    padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF",
-                    fontWeight: 600, fontSize: 14, color: "#2B2018", cursor: guestGoogleBusy ? "default" : "pointer", marginBottom: 10,
+                    padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card,
+                    fontWeight: 600, fontSize: 14, color: T.ink, cursor: guestGoogleBusy ? "default" : "pointer", marginBottom: 10,
                   }}
                 >
                   <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 01-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.84.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 009 18z"/><path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 013.68 9c0-.59.1-1.17.27-1.7V4.97H.98A9 9 0 000 9c0 1.45.35 2.83.98 4.03l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 00.98 4.97l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
@@ -3932,7 +2777,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 </button>
 
                 {guestLimitError && (
-                  <div style={{ color: "#B23B3B", fontSize: 12.5, marginTop: 12, textAlign: "center" }}>{guestLimitError}</div>
+                  <div style={{ color: T.red, fontSize: 12.5, marginTop: 12, textAlign: "center" }}>{guestLimitError}</div>
                 )}
               </div>
             </div>
@@ -3947,6 +2792,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               busyPlan={upgradeBusy}
               onChoose={handleUpgrade}
               onClose={() => setUpgradeOpen(false)}
+              sheet={bp === "mobile"}
             />
           )}
         </div>
@@ -3955,14 +2801,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         <div
           onClick={() => setView("studywithme")}
           style={{
-            position: "fixed", bottom: 24, left: 24, zIndex: 50,
+            position: "fixed", zIndex: 50,
+            // Top-right under the header, so it never covers the composer, tab bar or sidebar.
+            top: bp === "mobile" ? "calc(env(safe-area-inset-top) + 62px)" : 64, right: bp === "mobile" ? 12 : 24,
             display: "flex", alignItems: "center", gap: 8,
             padding: "9px 16px", borderRadius: 999,
             background: ACCENT, color: "#fff", fontSize: 12.5, fontWeight: 700,
             boxShadow: "0 4px 14px rgba(0,0,0,0.18)", cursor: "pointer",
           }}
         >
-          <Timer size={14} /> {formatStudyTimer(studySession.secondsLeft)} · Back to session
+          <Timer size={14} /> {formatStudyTimer(studySession.secondsLeft)}{studySession.paused ? " · paused" : ""} · Back to session
         </div>
       )}
       <AvatarWidget

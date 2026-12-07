@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
+import { T } from "./theme.js";
 
 // Matches the app's existing ink/paper palette (see ACCENT/GREEN in App.jsx) so this
 // looks like part of the product, not a bolted-on mascot.
-export const INK = "#17140F";
-export const PAPER = "#F2EFE7";
-export const ACTIVE_GREEN = "#2F6B4A";
+export const INK = T.ink;
+export const PAPER = T.paper;
+export const ACTIVE_GREEN = T.green;
 
 // A reusable animated face: blinking eyes + a mouth that reacts to real audio volume
 // (via analyserRef) when available, or falls back to a generic talking loop when not
@@ -134,7 +135,7 @@ export default function AvatarWidget({ isSpeaking, isLoading, analyserRef }) {
           />
         )}
       </div>
-      <div style={{ fontSize: 11, fontWeight: 700, color: INK, background: PAPER, padding: "3px 10px", borderRadius: 999, border: "1px solid #E4E2DA" }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: INK, background: PAPER, padding: "3px 10px", borderRadius: 999, border: `1px solid ${T.rule}` }}>
         {isLoading ? "Thinking…" : "iBuddie"}
       </div>
       <AvatarKeyframes />

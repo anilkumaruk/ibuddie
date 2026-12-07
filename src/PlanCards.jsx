@@ -1,26 +1,29 @@
-import { Crown, Check, X } from "lucide-react";
+import { useState } from "react";
+import { Crown, Check, X, Lock } from "lucide-react";
 import { planRank } from "../lib/plans.js";
+import { T } from "./theme.js";
+import { BottomSheet, Button } from "./ui/kit.jsx";
 
 // Pricing cards for the student plans (lib/plans.js). Used by the app's upgrade screen and by
 // the admin panel's Plans page as a live preview.
 
-const TEXT = "#2B2018";
-const MUTED = "#8C7D6B";
-const BORDER = "#E4E2DA";
+const TEXT = T.ink;
+const MUTED = T.ink3;
+const BORDER = T.rule;
 
 const TONES = {
-  green: { main: "#2F6B4A", soft: "#2F6B4A14" },
+  green: { main: T.green, soft: `${T.green}14` },
   blue: { main: "#2563A8", soft: "#2563A814" },
   purple: { main: "#6B46C1", soft: "#6B46C114" },
   violet: { main: "#8E44AD", soft: "#8E44AD14" },
-  gold: { main: "#8F6A08", soft: "#B8860B18" },
+  gold: { main: T.goldDark, soft: `${T.gold}18` },
 };
 
 // action: null (no button) or { label, onClick, disabled, kind: "primary" | "current" }
 export function PlanCard({ plan, action, compact }) {
   const tone = TONES[plan.tone] || TONES.gold;
   return (
-    <div style={{ border: plan.highlight ? `2px solid ${tone.main}` : `1px solid ${BORDER}`, borderRadius: 16, padding: compact ? 16 : 20, background: "#FFFFFF", display: "flex", flexDirection: "column", minWidth: 0 }}>
+    <div style={{ border: plan.highlight ? `2px solid ${tone.main}` : `1px solid ${BORDER}`, borderRadius: 16, padding: compact ? 16 : 20, background: T.card, display: "flex", flexDirection: "column", minWidth: 0 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <span style={{ fontSize: 13, fontWeight: 800, color: TEXT, letterSpacing: "0.04em", textTransform: "uppercase" }}>{plan.name}</span>
         {plan.badge && <span style={{ fontSize: 10.5, fontWeight: 700, color: tone.main, background: tone.soft, borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>{plan.badge}</span>}
@@ -50,8 +53,8 @@ export function PlanCard({ plan, action, compact }) {
           style={{
             marginTop: 14, width: "100%", padding: "11px 0", borderRadius: 10, fontWeight: 700, fontSize: 13.5, fontFamily: "inherit",
             border: action.kind === "current" ? `1px solid ${BORDER}` : "none",
-            background: action.kind === "current" ? "#F9F9F7" : action.disabled ? BORDER : tone.main,
-            color: action.kind === "current" ? MUTED : "#FFFFFF",
+            background: action.kind === "current" ? T.paper : action.disabled ? BORDER : tone.main,
+            color: action.kind === "current" ? MUTED : T.card,
             cursor: action.disabled || action.kind === "current" ? "default" : "pointer",
           }}
         >
@@ -62,16 +65,84 @@ export function PlanCard({ plan, action, compact }) {
   );
 }
 
+// Phones: the upgrade screen as a bottom sheet (REDESIGN_SPEC.md §5, page 6 #4) — the chat
+// stays visible behind it, plans are picked from compact cards, and one button starts the
+// same checkout as the full screen.
+function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClose }) {
+  const currentRank = planRank(currentPlanId);
+  const options = plans.filter((p) => p.price > 0 && planRank(p.id) > currentRank);
+  const [picked, setPicked] = useState(() => (options.find((p) => p.highlight) || options[0])?.id);
+  const choice = options.find((p) => p.id === picked);
+  const close = () => !busyPlan && onClose();
+  return (
+    <BottomSheet onClose={close}>
+      <div style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: T.gold, marginBottom: 6 }}>
+        {reason ? "More doubts" : "Upgrade"}
+      </div>
+      <div style={{ fontSize: 24, lineHeight: "28px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, marginBottom: 6 }}>Keep going — unlock more doubts</div>
+      {reason && <div style={{ fontSize: 13.5, lineHeight: "20px", color: T.ink2, marginBottom: 14 }}>{reason}</div>}
+      {options.length === 0 ? (
+        <div style={{ fontSize: 14, color: T.ink2, margin: "12px 0 18px" }}>You're already on the top plan.</div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, margin: "12px 0 14px" }}>
+          {options.map((p) => {
+            const tone = TONES[p.tone] || TONES.gold;
+            const on = p.id === picked;
+            return (
+              <button
+                key={p.id}
+                onClick={() => setPicked(p.id)}
+                aria-pressed={on}
+                style={{ position: "relative", textAlign: "left", padding: 16, borderRadius: 16, background: T.card, border: on ? `2px solid ${T.ink}` : `1px solid ${T.rule}`, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                {p.badge && <span style={{ position: "absolute", top: -9, right: 14, fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: T.goldDark, background: T.goldSoft, borderRadius: 6, padding: "2px 7px" }}>{p.badge}</span>}
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                  <span style={{ flex: 1, fontSize: 15, fontWeight: 700, color: T.ink }}>{p.name}</span>
+                  <span style={{ fontSize: 22, fontWeight: 800, color: tone.main }}>₹{p.price}</span>
+                  <span style={{ fontSize: 11.5, color: T.ink3 }}>/month</span>
+                </div>
+                {on && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 10 }}>
+                    {p.features.filter((f) => !f.soon).slice(0, 4).map((f) => (
+                      <div key={f.text} style={{ display: "flex", gap: 7, fontSize: 12.5, color: T.ink2 }}>
+                        <Check size={13} color={tone.main} style={{ flexShrink: 0, marginTop: 2 }} /> {f.text}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!on && p.tagline && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{p.tagline}</div>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {choice && (
+        <Button full onClick={() => onChoose(choice.id)} disabled={Boolean(busyPlan)} style={{ height: 50, fontSize: 15 }}>
+          {busyPlan === choice.id ? "Opening checkout…" : `Continue with ${choice.name}`}
+        </Button>
+      )}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11.5, color: T.ink3, margin: "10px 0 4px" }}>
+        <Lock size={12} /> Secure UPI / card via Razorpay · Renews monthly · Cancel anytime
+      </div>
+      <button onClick={close} style={{ display: "block", width: "100%", minHeight: 44, border: "none", background: "transparent", fontSize: 13.5, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit" }}>
+        Maybe later — free doubts reset at midnight
+      </button>
+    </BottomSheet>
+  );
+}
+
 // The upgrade screen. currentPlanId: the student's plan; reason: why it opened (optional);
-// onChoose(planId): start checkout; busyPlan: plan id whose checkout is starting.
-export function PlansModal({ plans, currentPlanId, reason, onChoose, busyPlan, onClose }) {
+// onChoose(planId): start checkout; busyPlan: plan id whose checkout is starting;
+// sheet: show it as a bottom sheet (phones).
+export function PlansModal({ plans, currentPlanId, reason, onChoose, busyPlan, onClose, sheet }) {
+  if (sheet) return <UpgradeSheet plans={plans} currentPlanId={currentPlanId} reason={reason} onChoose={onChoose} busyPlan={busyPlan} onClose={onClose} />;
   const currentRank = planRank(currentPlanId);
   return (
     <div onClick={() => !busyPlan && onClose()} style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 12 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#F6F5F1", borderRadius: 18, padding: 22, width: "min(1180px, 100%)", maxHeight: "92vh", overflowY: "auto", position: "relative", boxSizing: "border-box" }}>
         <button onClick={() => !busyPlan && onClose()} aria-label="Close" style={{ position: "absolute", top: 14, right: 14, border: "none", background: "transparent", cursor: "pointer", padding: 4 }}><X size={18} color={MUTED} /></button>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <Crown size={20} color="#B8860B" />
+          <Crown size={20} color={T.gold} />
           <div style={{ fontSize: 18, fontWeight: 800, color: TEXT }}>Choose your plan</div>
         </div>
         <div style={{ fontSize: 13, color: MUTED, marginBottom: 16 }}>
