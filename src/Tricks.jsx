@@ -6,21 +6,22 @@ import { renderFormula } from "./renderFormula.jsx";
 import { TRICKS, TRICK_SUBJECTS } from "./data/tricksBank.js";
 import { mergeTricks } from "../lib/adminOps.js";
 import { fetchPublic } from "./supportApi.js";
+import { T } from "./theme.js";
 
 // "Tricks & Shortcuts": a hand-checked Trick Bank (src/data/tricksBank.js) plus an AI
 // "find the fastest way" helper that goes through App's askAi (same /api/ask endpoint,
 // guest limit and usage counts as Doubt Desk — no extra serverless function).
 
-const INK = "#17140F";
-const TEXT = "#2B2018";
-const MUTED = "#8C7D6B";
-const BORDER = "#E4E2DA";
-const PAPER = "#F7F5EF";
-const GOLD = "#B8860B";
-const GREEN = "#2F6B4A";
-const RED = "#B23B3B";
+const INK = T.ink;
+const TEXT = T.ink;
+const MUTED = T.ink3;
+const BORDER = T.rule;
+const PAPER = T.paper;
+const GOLD = T.gold;
+const GREEN = T.green;
+const RED = T.red;
 
-const card = { background: "#FFFFFF", borderRadius: 14, border: `1px solid ${BORDER}`, padding: 16 };
+const card = { background: T.card, borderRadius: 14, border: `1px solid ${BORDER}`, padding: 16 };
 
 // The section headers the AI is told to use — parsed back out for display.
 const AI_SECTIONS = ["TRICK", "WHY IT WORKS", "FAST SOLUTION", "ANSWER", "TIME SAVED", "WATCH OUT"];
@@ -105,12 +106,12 @@ function AiTrickFinder({ subjectLabel, exam, askAi, seed }) {
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(e); }}
           rows={3}
           placeholder="e.g. A ball is thrown at 30° and lands 40 m away. Where does it land if thrown at 60° with the same speed?"
-          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13.5, color: TEXT, fontFamily: "inherit", resize: "vertical", background: "#FFFFFF" }}
+          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13.5, color: TEXT, fontFamily: "inherit", resize: "vertical", background: T.card }}
         />
         <button
           type="submit"
           disabled={!question.trim() || status === "loading"}
-          style={{ marginTop: 8, display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 10, border: "none", background: INK, color: "#FFFFFF", fontSize: 13.5, fontWeight: 600, cursor: question.trim() && status !== "loading" ? "pointer" : "default", opacity: question.trim() && status !== "loading" ? 1 : 0.5, fontFamily: "inherit" }}
+          style={{ marginTop: 8, display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 10, border: "none", background: INK, color: T.card, fontSize: 13.5, fontWeight: 600, cursor: question.trim() && status !== "loading" ? "pointer" : "default", opacity: question.trim() && status !== "loading" ? 1 : 0.5, fontFamily: "inherit" }}
         >
           {status === "loading" ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />} Show me the trick
         </button>
@@ -152,7 +153,7 @@ function PracticeQuestion({ practice, onCorrect }) {
               }}
               style={{
                 textAlign: "left", padding: "8px 10px", borderRadius: 9, fontSize: 13, fontFamily: "inherit", cursor: done ? "default" : "pointer",
-                border: `1.5px solid ${done && (isAnswer || isPicked) ? color : BORDER}`, background: done && isAnswer ? "#EEF5F0" : done && isPicked ? "#FBEFEF" : "#FFFFFF", color,
+                border: `1.5px solid ${done && (isAnswer || isPicked) ? color : BORDER}`, background: done && isAnswer ? "#EEF5F0" : done && isPicked ? "#FBEFEF" : T.card, color,
                 display: "flex", alignItems: "center", gap: 6,
               }}
             >
@@ -201,11 +202,11 @@ function TrickCard({ trick, open, onToggle, learned, onLearned, showSubject }) {
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", color: MUTED, marginBottom: 4 }}>EXAMPLE</div>
             <RichText text={trick.example.question} style={{ fontSize: 13.5, color: TEXT, marginBottom: 10 }} />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 }}>
-              <div style={{ background: "#FFFFFF", borderRadius: 10, padding: 10, border: `1px solid ${BORDER}` }}>
+              <div style={{ background: T.card, borderRadius: 10, padding: 10, border: `1px solid ${BORDER}` }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: MUTED, marginBottom: 3 }}>USUAL WAY</div>
                 <RichText text={trick.example.slow} style={{ fontSize: 12.5, color: MUTED }} />
               </div>
-              <div style={{ background: "#FFFFFF", borderRadius: 10, padding: 10, border: `1.5px solid ${GOLD}66` }}>
+              <div style={{ background: T.card, borderRadius: 10, padding: 10, border: `1.5px solid ${GOLD}66` }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: GOLD, marginBottom: 3, display: "flex", alignItems: "center", gap: 4 }}><Zap size={11} /> TRICK WAY</div>
                 <RichText text={trick.example.fast} style={{ fontSize: 13, color: TEXT }} />
               </div>
@@ -226,7 +227,7 @@ function TrickCard({ trick, open, onToggle, learned, onLearned, showSubject }) {
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <button
               onClick={() => onLearned(!learned)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${learned ? GREEN : BORDER}`, background: learned ? "#EEF5F0" : "#FFFFFF", color: learned ? GREEN : TEXT }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 600, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${learned ? GREEN : BORDER}`, background: learned ? "#EEF5F0" : T.card, color: learned ? GREEN : TEXT }}
             >
               <Check size={13} /> {learned ? "Learned" : "Mark as learned"}
             </button>
@@ -296,11 +297,11 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
 
   const chip = (active) => ({
     padding: "6px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
-    border: `1px solid ${active ? INK : BORDER}`, background: active ? INK : "#FFFFFF", color: active ? "#FFFFFF" : TEXT,
+    border: `1px solid ${active ? INK : BORDER}`, background: active ? INK : T.card, color: active ? T.card : TEXT,
   });
 
   return (
-    <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: `1px solid ${BORDER}`, padding: isMobile ? 14 : 24, display: "flex", flexDirection: "column", gap: 16, minHeight: 0, overflowY: "auto" }}>
+    <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${BORDER}`, padding: isMobile ? 14 : 24, display: "flex", flexDirection: "column", gap: 16, minHeight: 0, overflowY: "auto" }}>
       <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ width: 40, height: 40, borderRadius: 12, background: INK, display: "flex", alignItems: "center", justifyContent: "center" }}><Zap size={20} color="#F2C94C" /></div>
@@ -336,9 +337,9 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: "2 1 200px" }}>
             <Search size={14} color={MUTED} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tricks (e.g. projectile, pH, hybridisation)" style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px 9px 30px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, fontFamily: "inherit" }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tricks (e.g. projectile, pH, hybridisation)" style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px 9px 30px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, background: T.card, fontFamily: "inherit" }} />
           </div>
-          <select value={chapter} onChange={(e) => setChapter(e.target.value)} style={{ flex: "1 1 160px", padding: "9px 10px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, background: "#FFFFFF", fontFamily: "inherit" }}>
+          <select value={chapter} onChange={(e) => setChapter(e.target.value)} style={{ flex: "1 1 160px", padding: "9px 10px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, background: T.card, fontFamily: "inherit" }}>
             <option value="">All chapters</option>
             {chapters.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>

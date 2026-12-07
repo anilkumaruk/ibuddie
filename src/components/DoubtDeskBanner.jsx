@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { Target, Flame, Quote } from "lucide-react";
+import { T } from "../theme.js";
 
-const INK = "#17140F";
-const TEXT = "#2B2018";
-const MUTED = "#6B5D4D";
-const GOLD = "#B8860B";
+const INK = T.ink;
+const TEXT = T.ink;
+const MUTED = T.ink2;
+const GOLD = T.gold;
 
 // A few short, on-brand lines — this is the one genuinely new piece of content in this
 // component (there is no existing quote source anywhere in the app to reuse), picked once
@@ -68,7 +69,7 @@ export default function DoubtDeskBanner({ userName, streak, xp, exam }) {
       style={{
         position: "relative", overflow: "hidden", borderRadius: 18, marginBottom: 18,
         display: "flex", alignItems: "stretch", gap: 16, minHeight: 190,
-        border: "1px solid #E4E2DA", boxShadow: "0 6px 20px rgba(23,20,15,0.08)",
+        border: `1px solid ${T.rule}`, boxShadow: "0 6px 20px rgba(23,20,15,0.08)",
         background: "linear-gradient(135deg, #F3D9E8 0%, #E7CFEF 45%, #F6E4CF 100%)",
       }}
     >
@@ -117,7 +118,7 @@ export default function DoubtDeskBanner({ userName, streak, xp, exam }) {
       <div
         className="ibuddie-banner-quote"
         style={{
-          position: "relative", background: "#FFFFFF", borderRadius: 14, margin: "20px 20px 20px 0",
+          position: "relative", background: T.card, borderRadius: 14, margin: "20px 20px 20px 0",
           padding: "16px 18px", display: "flex", flexDirection: "column", gap: 8, justifyContent: "center",
           width: 200, flexShrink: 0, boxShadow: "0 4px 14px rgba(23,20,15,0.12)",
         }}

@@ -33,6 +33,7 @@ import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
+import { T } from "./theme.js";
 
 // AI models a student can pick. How many doubts a day each allows depends on the student's
 // plan (Free / Starter / Pro / Elite — see lib/plans.js); the local iBuddie model is unlimited.
@@ -45,11 +46,11 @@ const MODELS = {
 const SELECTABLE_MODELS = ["haiku", "sonnet", "ibuddie"];
 
 const SUBJECTS = [
-  { id: "general", label: "General", color: "#B8860B", icon: LayoutGrid },
-  { id: "physics", label: "Physics", color: "#B8860B", icon: Atom },
-  { id: "chemistry", label: "Chemistry", color: "#B8860B", icon: FlaskConical },
-  { id: "biology", label: "Biology", color: "#B8860B", icon: Dna },
-  { id: "math", label: "Mathematics", color: "#B8860B", icon: Calculator },
+  { id: "general", label: "General", color: T.gold, icon: LayoutGrid },
+  { id: "physics", label: "Physics", color: T.gold, icon: Atom },
+  { id: "chemistry", label: "Chemistry", color: T.gold, icon: FlaskConical },
+  { id: "biology", label: "Biology", color: T.gold, icon: Dna },
+  { id: "math", label: "Mathematics", color: T.gold, icon: Calculator },
 ];
 
 const EXAMS = ["NEET", "JEE", "KCET", "Boards"];
@@ -89,8 +90,8 @@ const BADGE_DEFS = [
   { id: "focus_5hr", label: "5 Hours Focused", emoji: "📚", check: (s) => s.totalStudyMinutes >= 300 },
   { id: "focus_20hr", label: "20 Hours Focused", emoji: "🏆", check: (s) => s.totalStudyMinutes >= 1200 },
 ];
-const ACCENT = "#17140F"; // landing page's "ink"
-const GREEN = "#2F6B4A"; // landing page's checkmark green
+const ACCENT = T.ink; // landing page's "ink"
+const GREEN = T.green; // landing page's checkmark green
 
 // Direct links to the actual original PDF papers (unprocessed, exactly as printed),
 // hosted in the ibuddie-pyq GitHub repo. Keyed as `${exam}_${year}_${setNumber}`.
@@ -1810,22 +1811,22 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     <div data-ibuddie-theme={theme} style={{ height: "100vh", width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-        ::placeholder { color: #8C7D6B; }
+        ::placeholder { color: ${T.ink3}; }
         textarea:focus { outline: none; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         [data-ibuddie-theme] {
-          --ibuddie-sidebar-bg: #F2EFE7;
-          --ibuddie-sidebar-border: #DAD4C5;
-          --ibuddie-sidebar-text: #17140F;
-          --ibuddie-sidebar-muted: #8C7D6B;
-          --ibuddie-sidebar-gold-text: #8F6A08;
+          --ibuddie-sidebar-bg: ${T.paper};
+          --ibuddie-sidebar-border: ${T.rule};
+          --ibuddie-sidebar-text: ${T.ink};
+          --ibuddie-sidebar-muted: ${T.ink3};
+          --ibuddie-sidebar-gold-text: ${T.goldDark};
           --ibuddie-sidebar-chip-bg: rgba(23,20,15,0.06);
         }
         [data-ibuddie-theme="dark"] {
           --ibuddie-sidebar-bg: #201C15;
           --ibuddie-sidebar-border: #3A342A;
-          --ibuddie-sidebar-text: #F2EFE7;
+          --ibuddie-sidebar-text: ${T.paper};
           --ibuddie-sidebar-muted: #B0A28C;
           --ibuddie-sidebar-gold-text: #E0B24D;
           --ibuddie-sidebar-chip-bg: rgba(255,255,255,0.08);
@@ -1876,14 +1877,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 6px", marginBottom: 18, justifyContent: sidebarOpen ? "flex-start" : "center", flexWrap: "wrap" }}>
           {sidebarOpen ? (
             <>
-              <span style={{ fontSize: 22, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i<span style={{ color: "#B8860B" }}>Buddie</span></span>
+              <span style={{ fontSize: 22, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i<span style={{ color: T.gold }}>Buddie</span></span>
               {isPaidPlan && [currentPlan.id].map((k) => (
                 <div
                   key={k}
                   onClick={() => setSettingsOpen(true)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 3, background: "#B8860B14", border: "1px solid #B8860B33", borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 3, background: `${T.gold}14`, border: `1px solid ${T.gold}33`, borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
                 >
-                  <Crown size={10} color="#B8860B" />
+                  <Crown size={10} color={T.gold} />
                   <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ibuddie-sidebar-gold-text)" }}>{currentPlan.name}</span>
                 </div>
               ))}
@@ -1910,7 +1911,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 justifyContent: sidebarOpen ? "flex-start" : "center",
                 borderRadius: 10,
                 background: view === item.key ? ACCENT : "transparent",
-                color: view === item.key ? "#FFFFFF" : "var(--ibuddie-sidebar-muted)",
+                color: view === item.key ? T.card : "var(--ibuddie-sidebar-muted)",
                 fontSize: 13.5, fontWeight: 500, cursor: "pointer",
               }}
             >
@@ -1922,7 +1923,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     <span title="You have a class invite" style={{ width: 8, height: 8, borderRadius: "50%", background: "#D9720D", flexShrink: 0 }} />
                   )}
                   {item.key === "doubt" && (
-                    <Plus size={15} color={view === item.key ? "#FFFFFF" : "var(--ibuddie-sidebar-muted)"} style={{ flexShrink: 0 }} />
+                    <Plus size={15} color={view === item.key ? T.card : "var(--ibuddie-sidebar-muted)"} style={{ flexShrink: 0 }} />
                   )}
                 </>
               )}
@@ -2010,9 +2011,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 3 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               {isMobile && (
-                <Menu size={12} color="#2B2018" style={{ cursor: "pointer" }} onClick={() => setSidebarOpen(true)} />
+                <Menu size={12} color={T.ink} style={{ cursor: "pointer" }} onClick={() => setSidebarOpen(true)} />
               )}
-              <span style={{ fontSize: isMobile ? 7 : 12, fontWeight: 600, color: "#8C7D6B", letterSpacing: "0.04em" }}>
+              <span style={{ fontSize: isMobile ? 7 : 12, fontWeight: 600, color: T.ink3, letterSpacing: "0.04em" }}>
                 AI MENTOR · {view === "doubt" ? "DOUBT DESK" : view === "studywithme" ? "STUDY WITH ME" : view === "voiceviva" ? "VOICE VIVA" : view === "ailecture" ? "AI LECTURE" : view === "mocktest" ? "DAILY MOCK TEST" : view === "pyq" ? "PYQ BANK" : view === "studyplan" ? "STUDY PLAN" : view === "formulas" ? "FORMULA BANK" : view === "tricks" ? "TRICKS & SHORTCUTS" : view === "rankpredictor" ? "RANK PREDICTOR" : view === "revision" ? "REVISION REMINDERS" : view === "college" ? "MY COLLEGE" : "IMPORTANT TOPICS"}
               </span>
             </div>
@@ -2020,50 +2021,50 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               {user?.uid && (
                 <div
                   onClick={() => setAchievementsOpen(true)}
-                  style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6, background: "#FFFFFF", padding: isMobile ? "3px 7px" : "5px 12px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                  style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6, background: T.card, padding: isMobile ? "3px 7px" : "5px 12px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
                 >
-                  <Flame size={isMobile ? 11 : 15} color={streakData.current > 0 ? "#D9720D" : "#8C7D6B"} fill={streakData.current > 0 ? "#D9720D" : "none"} />
-                  <span style={{ fontSize: isMobile ? 8 : 12.5, fontWeight: 700, color: "#2B2018" }}>{streakData.current}</span>
-                  <span style={{ fontSize: isMobile ? 7 : 11, color: "#8C7D6B", borderLeft: "1px solid #E4E2DA", paddingLeft: isMobile ? 4 : 8, marginLeft: 1 }}>{xp} XP</span>
+                  <Flame size={isMobile ? 11 : 15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
+                  <span style={{ fontSize: isMobile ? 8 : 12.5, fontWeight: 700, color: T.ink }}>{streakData.current}</span>
+                  <span style={{ fontSize: isMobile ? 7 : 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: isMobile ? 4 : 8, marginLeft: 1 }}>{xp} XP</span>
                 </div>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
               <div
                 onClick={() => setProfileOpen((v) => !v)}
-                style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 8, background: "#FFFFFF", padding: isMobile ? "3px 6px 3px 3px" : "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
+                style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 8, background: T.card, padding: isMobile ? "3px 6px 3px 3px" : "5px 10px 5px 5px", borderRadius: 999, boxShadow: "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer" }}
               >
                 <div style={{ width: isMobile ? 16 : 26, height: isMobile ? 16 : 26, borderRadius: "50%", background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: isMobile ? 7 : 12, fontWeight: 700, flexShrink: 0 }}>
                   {(user?.name || "A")[0].toUpperCase()}
                 </div>
-                <span style={{ fontSize: isMobile ? 8 : 13, fontWeight: 600, color: "#2B2018", whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
-                <ChevronDown size={isMobile ? 8 : 14} color="#8C7D6B" />
+                <span style={{ fontSize: isMobile ? 8 : 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap" }}>Hi, {user?.name || "there"}</span>
+                <ChevronDown size={isMobile ? 8 : 14} color={T.ink3} />
               </div>
               {profileOpen && (
-                <div style={{ position: "absolute", top: 44, right: 0, background: "#FFFFFF", borderRadius: 12, boxShadow: "0 8px 24px rgba(20,15,5,0.18)", padding: 6, minWidth: 160, zIndex: 10 }}>
-                  <div style={{ padding: "8px 12px", fontSize: 12, color: "#8C7D6B", borderBottom: "1px solid #E4E2DA", marginBottom: 4 }}>
+                <div style={{ position: "absolute", top: 44, right: 0, background: T.card, borderRadius: 12, boxShadow: "0 8px 24px rgba(20,15,5,0.18)", padding: 6, minWidth: 160, zIndex: 10 }}>
+                  <div style={{ padding: "8px 12px", fontSize: 12, color: T.ink3, borderBottom: `1px solid ${T.rule}`, marginBottom: 4 }}>
                     {user?.name || "Account"}
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setSettingsOpen(true); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer" }}
                   >
                     Settings
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setReportOpen("new"); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer" }}
                   >
                     Report a problem
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); setReportOpen("mine"); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#2B2018", borderRadius: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.ink, borderRadius: 8, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
                   >
                     My reports{supportUnread && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#D9420D" }} />}
                   </div>
                   <div
                     onClick={() => { setProfileOpen(false); onLogout && onLogout(); }}
-                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: "#B23B3B", borderRadius: 8, cursor: "pointer" }}
+                    style={{ padding: "8px 12px", fontSize: 13, fontWeight: 500, color: T.red, borderRadius: 8, cursor: "pointer" }}
                   >
                     Logout
                   </div>
@@ -2095,25 +2096,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   onClick={() => { setSubject(s.id); setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); setMockTestChapter(""); }}
                   style={{
                     width: isMobile ? 50 : 56, padding: isMobile ? "6px 5px" : "6px 5px", borderRadius: isMobile ? 9 : 10, textAlign: "center", cursor: "pointer",
-                    background: subject === s.id ? `${s.color}14` : "#FFFFFF",
-                    border: subject === s.id ? `1.5px solid ${s.color}` : "1.5px solid #E4E2DA",
+                    background: subject === s.id ? `${s.color}14` : T.card,
+                    border: subject === s.id ? `1.5px solid ${s.color}` : `1.5px solid ${T.rule}`,
                   }}
                 >
                   <s.icon size={isMobile ? 12 : 14} color={s.color} style={{ marginBottom: isMobile ? 3 : 4 }} />
-                  <div style={{ fontSize: isMobile ? 7 : 8.5, fontWeight: 600, color: subject === s.id ? s.color : "#8C7D6B" }}>{s.label}</div>
+                  <div style={{ fontSize: isMobile ? 7 : 8.5, fontWeight: 600, color: subject === s.id ? s.color : T.ink3 }}>{s.label}</div>
                 </div>
               ))}
             </div>
             {subject !== "general" && (
-              <div style={{ display: "flex", gap: 4, background: "#FFFFFF", border: "1px solid #E4E2DA", borderRadius: 10, padding: 3 }}>
+              <div style={{ display: "flex", gap: 4, background: T.card, border: `1px solid ${T.rule}`, borderRadius: 10, padding: 3 }}>
                 {EXAMS.map((ex) => (
                   <div
                     key={ex}
                     onClick={() => setExam(ex)}
                     style={{
                       padding: "7px 16px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, cursor: "pointer",
-                      background: exam === ex ? "#FFFFFF" : "transparent",
-                      color: exam === ex ? ACCENT : "#8C7D6B",
+                      background: exam === ex ? T.card : "transparent",
+                      color: exam === ex ? ACCENT : T.ink3,
                       border: exam === ex ? `1px solid ${ACCENT}` : "1px solid transparent",
                     }}
                   >
@@ -2128,7 +2129,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Chat card */}
           {view === "doubt" && (
-          <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
+          <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, display: "flex", flexDirection: "column", minHeight: 0 }}>
             {messages.length === 0 && (
               <DoubtDeskBanner userName={user?.name} streak={streakData.current} xp={xp} exam={exam} />
             )}
@@ -2152,7 +2153,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             {m.topic}
                           </span>
                           {m.difficulty && (
-                            <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: "#F2F2F0", color: "#1A1A1A" }}>
+                            <span className="ibuddie-tag" style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: T.sunk, color: T.ink }}>
                               {m.difficulty}
                             </span>
                           )}
@@ -2186,7 +2187,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           </div>
                         ) : (
                           seg.content.trim() && (
-                            <div key={si} className="ibuddie-ai-bubble" style={{ background: "#F2F2F0", padding: "16px 18px", borderRadius: "4px 16px 16px 16px", fontSize: 15, lineHeight: 1.75, color: "#2B2018", whiteSpace: "pre-wrap", marginBottom: 4, textAlign: "left" }}>
+                            <div key={si} className="ibuddie-ai-bubble" style={{ background: T.sunk, padding: "16px 18px", borderRadius: "4px 16px 16px 16px", fontSize: 15, lineHeight: 1.75, color: T.ink, whiteSpace: "pre-wrap", marginBottom: 4, textAlign: "left" }}>
                               {seg.content.trim()}
                             </div>
                           )
@@ -2195,7 +2196,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                         <div
                           onClick={() => copyToClipboard(m.body, i)}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: "#8C7D6B", fontSize: 11.5 }}
+                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: T.ink3, fontSize: 11.5 }}
                         >
                           {copiedIndex === i ? (
                             <>
@@ -2212,7 +2213,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         <div
                           onClick={() => speakMessage(m.body, i)}
                           title={loadingIndex === i ? "Generating voice…" : speakingIndex === i ? "Stop" : "Listen to this reply"}
-                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: speakingIndex === i ? "#2F6B4A" : "#8C7D6B", fontSize: 11.5 }}
+                          style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: speakingIndex === i ? T.green : T.ink3, fontSize: 11.5 }}
                         >
                           {loadingIndex === i ? (
                             <>
@@ -2235,7 +2236,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           <div
                             onClick={() => explainDifferently(i)}
                             title="Get a different explanation"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: loading ? "default" : "pointer", color: loading ? "#C9C3B8" : "#8C7D6B", fontSize: 11.5 }}
+                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: loading ? "default" : "pointer", color: loading ? "#C9C3B8" : T.ink3, fontSize: 11.5 }}
                           >
                             <HelpCircle size={13} />
                             <span>Still confused?</span>
@@ -2245,7 +2246,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           <div
                             onClick={() => showShortcut(i)}
                             title="Find a faster trick for this question"
-                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: "#8C7D6B", fontSize: 11.5 }}
+                            style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, padding: "4px 6px", borderRadius: 6, cursor: "pointer", color: T.ink3, fontSize: 11.5 }}
                           >
                             <Zap size={13} />
                             <span>Shortcut</span>
@@ -2255,12 +2256,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     </div>
                   )
                 )}
-                {loading && <div style={{ alignSelf: "flex-start", fontSize: 12.5, color: "#8C7D6B" }}>thinking…</div>}
+                {loading && <div style={{ alignSelf: "flex-start", fontSize: 12.5, color: T.ink3 }}>thinking…</div>}
               </div>
             )}
 
             {messages.length === 0 && (
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", color: "#8C7D6B", marginBottom: 22, minHeight: 0 }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", textAlign: "center", color: T.ink3, marginBottom: 22, minHeight: 0 }}>
                 <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
                   <div
                     style={{
@@ -2286,12 +2287,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             )}
 
             {/* Input row */}
-            <div style={{ marginTop: messages.length === 0 ? 0 : 16, border: "1px solid #E4E2DA", borderRadius: 16, padding: "10px 12px", background: "#FFFFFF" }}>
+            <div style={{ marginTop: messages.length === 0 ? 0 : 16, border: `1px solid ${T.rule}`, borderRadius: 16, padding: "10px 12px", background: T.card }}>
               {attachedImage && (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#F2F2F0", borderRadius: 10, padding: "6px 8px", marginBottom: 8 }}>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: T.sunk, borderRadius: 10, padding: "6px 8px", marginBottom: 8 }}>
                   <img src={attachedImage.previewUrl} alt="attached" style={{ width: 40, height: 40, borderRadius: 6, objectFit: "cover" }} />
-                  <span style={{ fontSize: 12, color: "#8C7D6B" }}>Image attached</span>
-                  <span onClick={() => setAttachedImage(null)} style={{ cursor: "pointer", fontSize: 13, color: "#B23B3B", padding: "0 6px" }}>✕</span>
+                  <span style={{ fontSize: 12, color: T.ink3 }}>Image attached</span>
+                  <span onClick={() => setAttachedImage(null)} style={{ cursor: "pointer", fontSize: 13, color: T.red, padding: "0 6px" }}>✕</span>
                 </div>
               )}
               <textarea
@@ -2302,11 +2303,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 rows={3}
                 spellCheck={false}
                 className="ibuddie-input-textarea"
-                style={{ width: "100%", border: "none", outline: "none", resize: "none", fontFamily: "'Inter', sans-serif", fontSize: 14, color: "#2B2018", background: "#FFFFFF" }}
+                style={{ width: "100%", border: "none", outline: "none", resize: "none", fontFamily: "'Inter', sans-serif", fontSize: 14, color: T.ink, background: T.card }}
               />
               <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} style={{ display: "none" }} />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-                <div className="ibuddie-input-icons" style={{ display: "flex", alignItems: "center", gap: 14, color: "#8C7D6B" }}>
+                <div className="ibuddie-input-icons" style={{ display: "flex", alignItems: "center", gap: 14, color: T.ink3 }}>
                   <Paperclip size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
                   <Camera size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
 
@@ -2316,12 +2317,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       onClick={() => setModelMenuOpen((v) => !v)}
                       style={{
                         display: "flex", alignItems: "center", gap: 4, cursor: "pointer",
-                        padding: "5px 10px", borderRadius: 999, border: "1px solid #E4E2DA",
-                        background: "#F9F9F7",
+                        padding: "5px 10px", borderRadius: 999, border: `1px solid ${T.rule}`,
+                        background: T.paper,
                       }}
                     >
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018" }}>{MODELS[selectedModel].label}</span>
-                      <ChevronDown size={13} color="#8C7D6B" style={{ transform: modelMenuOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s" }} />
+                      <span style={{ fontSize: 12.5, fontWeight: 600, color: T.ink }}>{MODELS[selectedModel].label}</span>
+                      <ChevronDown size={13} color={T.ink3} style={{ transform: modelMenuOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s" }} />
                     </div>
 
                     {modelMenuOpen && (
@@ -2330,7 +2331,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         <div
                           style={{
                             position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
-                            background: "#FFFFFF", border: "1px solid #E4E2DA", borderRadius: 12,
+                            background: T.card, border: `1px solid ${T.rule}`, borderRadius: 12,
                             boxShadow: "0 8px 24px rgba(20,15,10,0.12)", padding: 6, width: 200,
                           }}
                         >
@@ -2347,11 +2348,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                                 style={{
                                   display: "flex", flexDirection: "column", gap: 1,
                                   padding: "8px 10px", borderRadius: 8, cursor: "pointer",
-                                  background: isActive ? "#F2F2F0" : "transparent",
+                                  background: isActive ? T.sunk : "transparent",
                                 }}
                               >
-                                <span style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{m.label}</span>
-                                <span style={{ fontSize: 10.5, color: "#8C7D6B" }}>
+                                <span style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{m.label}</span>
+                                <span style={{ fontSize: 10.5, color: T.ink3 }}>
                                   {limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`}
                                 </span>
                               </div>
@@ -2367,22 +2368,22 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     onClick={() => setVoiceLang((prev) => (prev === "en-IN" ? "kn-IN" : "en-IN"))}
                     title="Voice input language"
                     style={{
-                      fontSize: 10.5, fontWeight: 700, color: "#8C7D6B", cursor: "pointer",
-                      border: "1px solid #E4E2DA", borderRadius: 999, padding: "3px 8px", userSelect: "none",
+                      fontSize: 10.5, fontWeight: 700, color: T.ink3, cursor: "pointer",
+                      border: `1px solid ${T.rule}`, borderRadius: 999, padding: "3px 8px", userSelect: "none",
                     }}
                   >
                     {voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
                   </div>
                   <Mic
                     size={18}
-                    color={recording ? "#B23B3B" : "#8C7D6B"}
+                    color={recording ? T.red : T.ink3}
                     style={{ cursor: "pointer", animation: recording ? "pulse 1s infinite" : "none" }}
                     onClick={toggleVoiceInput}
                     title={`Voice input (${voiceLang === "en-IN" ? "English" : "Kannada"})`}
                   />
                   <Phone
                     size={18}
-                    color="#8C7D6B"
+                    color={T.ink3}
                     style={{ cursor: "pointer" }}
                     onClick={() => {
                       if (isPaidPlan) setVoiceCallOpen(true);
@@ -2396,8 +2397,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     style={{
                       display: "flex", alignItems: "center", gap: 6,
                       padding: "9px 20px", borderRadius: 12, border: "none",
-                      background: loading || (!input.trim() && !attachedImage) ? "#E4E2DA" : ACCENT,
-                      color: loading || (!input.trim() && !attachedImage) ? "#8C7D6B" : "#fff",
+                      background: loading || (!input.trim() && !attachedImage) ? T.rule : ACCENT,
+                      color: loading || (!input.trim() && !attachedImage) ? T.ink3 : "#fff",
                       fontWeight: 600, fontSize: 13.5, cursor: loading || (!input.trim() && !attachedImage) ? "default" : "pointer",
                     }}
                   >
@@ -2411,7 +2412,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Study With Me card */}
           {view === "studywithme" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {studySession.status === "setup" ? (() => {
                 const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
                 const todaysPlanDay = studyPlan.find((d) => d.day === daysSinceGenerated) || studyPlan[0];
@@ -2419,9 +2420,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                 return (
                   <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <Timer size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Study With Me</div>
-                    <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>Pick a focus session length — iBuddie stays with you the whole time.</div>
+                    <Timer size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                    <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Study With Me</div>
+                    <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>Pick a focus session length — iBuddie stays with you the whole time.</div>
 
                     {todaysPlanDay && suggestedTopic && (
                       <button
@@ -2429,12 +2430,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           const subj = SUBJECTS.find((s) => s.label === todaysPlanDay.subject);
                           setStudySession((prev) => ({ ...prev, subjectId: subj ? subj.id : prev.subjectId, topic: suggestedTopic }));
                         }}
-                        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 20, cursor: "pointer" }}
+                        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 20, cursor: "pointer" }}
                       >
-                        <Target size={20} color="#B8860B" style={{ flexShrink: 0 }} />
+                        <Target size={20} color={T.gold} style={{ flexShrink: 0 }} />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 11, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{todaysPlanDay.subject} — {suggestedTopic}</div>
+                          <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{todaysPlanDay.subject} — {suggestedTopic}</div>
                         </div>
                         <span style={{ fontSize: 11.5, color: ACCENT, fontWeight: 700, flexShrink: 0 }}>Use this</span>
                       </button>
@@ -2447,9 +2448,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           onClick={() => setStudySession((prev) => ({ ...prev, subjectId: s.id }))}
                           style={{
                             display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10,
-                            border: studySession.subjectId === s.id ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
-                            background: studySession.subjectId === s.id ? "#17140F0D" : "#FFFFFF",
-                            color: "#2B2018", fontWeight: 600, fontSize: 12.5, cursor: "pointer",
+                            border: studySession.subjectId === s.id ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`,
+                            background: studySession.subjectId === s.id ? `${T.ink}0D` : T.card,
+                            color: T.ink, fontWeight: 600, fontSize: 12.5, cursor: "pointer",
                           }}
                         >
                           <s.icon size={14} /> {s.label}
@@ -2462,10 +2463,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       value={studySession.topic}
                       onChange={(e) => setStudySession((prev) => ({ ...prev, topic: e.target.value }))}
                       placeholder="What are you studying? (e.g. Current Electricity)"
-                      style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 13.5, color: "#2B2018", marginBottom: 20, boxSizing: "border-box" }}
+                      style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 13.5, color: T.ink, marginBottom: 20, boxSizing: "border-box" }}
                     />
 
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>Duration</div>
+                    <div style={{ fontSize: 11.5, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>Duration</div>
                     <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24, flexWrap: "wrap" }}>
                       {[15, 30, 45, 60].map((mins) => (
                         <button
@@ -2473,9 +2474,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           onClick={() => setStudySession((prev) => ({ ...prev, durationMinutes: mins }))}
                           style={{
                             padding: "10px 18px", borderRadius: 10,
-                            border: studySession.durationMinutes === mins ? "none" : "1px solid #E4E2DA",
-                            background: studySession.durationMinutes === mins ? ACCENT : "#FFFFFF",
-                            color: studySession.durationMinutes === mins ? "#fff" : "#2B2018",
+                            border: studySession.durationMinutes === mins ? "none" : `1px solid ${T.rule}`,
+                            background: studySession.durationMinutes === mins ? ACCENT : T.card,
+                            color: studySession.durationMinutes === mins ? "#fff" : T.ink,
                             fontWeight: 700, fontSize: 13.5, cursor: "pointer",
                           }}
                         >
@@ -2500,25 +2501,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                 return (
                   <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <div style={{ fontSize: 13.5, color: "#8C7D6B", marginBottom: 4 }}>📚 Let's study together.</div>
-                    <div style={{ fontSize: 40, fontWeight: 800, color: "#2B2018", letterSpacing: 1, fontVariantNumeric: "tabular-nums", marginBottom: 22 }}>
+                    <div style={{ fontSize: 13.5, color: T.ink3, marginBottom: 4 }}>📚 Let's study together.</div>
+                    <div style={{ fontSize: 40, fontWeight: 800, color: T.ink, letterSpacing: 1, fontVariantNumeric: "tabular-nums", marginBottom: 22 }}>
                       {formatStudyTimer(studySession.secondsLeft)}
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 20, textAlign: "left" }}>
-                      <subjectMeta.icon size={22} color="#B8860B" style={{ flexShrink: 0 }} />
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 20, textAlign: "left" }}>
+                      <subjectMeta.icon size={22} color={T.gold} style={{ flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 11, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{subjectMeta.label}{studySession.topic ? ` — ${studySession.topic}` : ""}</div>
+                        <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{subjectMeta.label}{studySession.topic ? ` — ${studySession.topic}` : ""}</div>
                       </div>
                     </div>
 
                     <div style={{ display: "flex", gap: 3, marginBottom: 8 }}>
                       {Array.from({ length: 10 }).map((_, i) => (
-                        <div key={i} style={{ flex: 1, height: 8, borderRadius: 4, background: i < filledBars ? GREEN : "#E4E2DA" }} />
+                        <div key={i} style={{ flex: 1, height: 8, borderRadius: 4, background: i < filledBars ? GREEN : T.rule }} />
                       ))}
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 26 }}>{elapsedPercent}% through this session</div>
+                    <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 26 }}>{elapsedPercent}% through this session</div>
 
                     <button
                       onClick={() => {
@@ -2526,13 +2527,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         if (subjectMeta.id !== "general") setSubject(subjectMeta.id);
                         setView("doubt");
                       }}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${ACCENT}`, background: "#FFFFFF", color: ACCENT, fontWeight: 700, fontSize: 13.5, cursor: "pointer", marginBottom: 10 }}
+                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${ACCENT}`, background: T.card, color: ACCENT, fontWeight: 700, fontSize: 13.5, cursor: "pointer", marginBottom: 10 }}
                     >
                       Need help? Ask Mentor
                     </button>
                     <button
                       onClick={resetStudySession}
-                      style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none", background: "transparent", color: "#8C7D6B", fontWeight: 600, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}
+                      style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none", background: "transparent", color: T.ink3, fontWeight: 600, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}
                     >
                       End session early
                     </button>
@@ -2541,16 +2542,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               })() : (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
                   <div style={{ fontSize: 34, marginBottom: 10 }}>🎉</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 18 }}>Session complete</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 18 }}>Session complete</div>
                   <div style={{ display: "flex", justifyContent: "center", gap: 24, marginBottom: 26 }}>
                     <div>
                       <div style={{ fontSize: 22, fontWeight: 800, color: GREEN }}>+{Math.round(studySession.durationMinutes * (5 / 3))} XP</div>
-                      <div style={{ fontSize: 11, color: "#8C7D6B" }}>earned</div>
+                      <div style={{ fontSize: 11, color: T.ink3 }}>earned</div>
                     </div>
-                    <div style={{ width: 1, background: "#E4E2DA" }} />
+                    <div style={{ width: 1, background: T.rule }} />
                     <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: "#2B2018" }}>{studySession.durationMinutes} min</div>
-                      <div style={{ fontSize: 11, color: "#8C7D6B" }}>focused</div>
+                      <div style={{ fontSize: 22, fontWeight: 800, color: T.ink }}>{studySession.durationMinutes} min</div>
+                      <div style={{ fontSize: 11, color: T.ink3 }}>focused</div>
                     </div>
                   </div>
                   <button
@@ -2566,11 +2567,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Voice Viva card */}
           {view === "voiceviva" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                <Mic size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Voice Viva Mode</div>
-                <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>
+                <Mic size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Voice Viva Mode</div>
+                <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>
                   iBuddie asks questions out loud, listens to your spoken answer, and immediately follows up — a real oral exam, hands-free.
                 </div>
 
@@ -2581,9 +2582,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       onClick={() => setVivaSetup((prev) => ({ ...prev, subjectId: s.id }))}
                       style={{
                         display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10,
-                        border: vivaSetup.subjectId === s.id ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
-                        background: vivaSetup.subjectId === s.id ? "#17140F0D" : "#FFFFFF",
-                        color: "#2B2018", fontWeight: 600, fontSize: 12.5, cursor: "pointer",
+                        border: vivaSetup.subjectId === s.id ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`,
+                        background: vivaSetup.subjectId === s.id ? `${T.ink}0D` : T.card,
+                        color: T.ink, fontWeight: 600, fontSize: 12.5, cursor: "pointer",
                       }}
                     >
                       <s.icon size={14} /> {s.label}
@@ -2596,10 +2597,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   value={vivaSetup.topic}
                   onChange={(e) => setVivaSetup((prev) => ({ ...prev, topic: e.target.value }))}
                   placeholder="Narrow it down? (e.g. Current Electricity) — optional"
-                  style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 13.5, color: "#2B2018", marginBottom: 20, boxSizing: "border-box" }}
+                  style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 13.5, color: T.ink, marginBottom: 20, boxSizing: "border-box" }}
                 />
 
-                <div style={{ fontSize: 11.5, color: "#8C7D6B", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>What's this for?</div>
+                <div style={{ fontSize: 11.5, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>What's this for?</div>
                 <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24, flexWrap: "wrap" }}>
                   {VIVA_PURPOSES.map((p) => (
                     <button
@@ -2607,9 +2608,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       onClick={() => setVivaSetup((prev) => ({ ...prev, purpose: p.id }))}
                       style={{
                         padding: "8px 14px", borderRadius: 10,
-                        border: vivaSetup.purpose === p.id ? "none" : "1px solid #E4E2DA",
-                        background: vivaSetup.purpose === p.id ? ACCENT : "#FFFFFF",
-                        color: vivaSetup.purpose === p.id ? "#fff" : "#2B2018",
+                        border: vivaSetup.purpose === p.id ? "none" : `1px solid ${T.rule}`,
+                        background: vivaSetup.purpose === p.id ? ACCENT : T.card,
+                        color: vivaSetup.purpose === p.id ? "#fff" : T.ink,
                         fontWeight: 700, fontSize: 12.5, cursor: "pointer",
                       }}
                     >
@@ -2627,7 +2628,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 >
                   <Mic size={16} /> 🎙️ Viva Me
                 </button>
-                <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 12 }}>Requires an active iBuddie subscription — this uses live voice, same as Voice Call.</div>
+                <div style={{ fontSize: 11, color: T.ink3, marginTop: 12 }}>Requires an active iBuddie subscription — this uses live voice, same as Voice Call.</div>
               </div>
             </div>
           )}
@@ -2638,10 +2639,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "mocktest" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Calendar size={28} color="#B8860B" style={{ marginBottom: 12 }} />
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
+                  <Calendar size={28} color={T.gold} style={{ marginBottom: 12 }} />
                   <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to start a mock test.</div>
                 </div>
               ) : mockTest.status === "setup" ? (() => {
@@ -2657,7 +2658,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 return (
                   <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
                     {totalTests > 0 && (
-                      <div style={{ background: "linear-gradient(135deg, #B8860B, #8F6A08)", borderRadius: 16, padding: 20, marginBottom: 22, display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+                      <div style={{ background: `linear-gradient(135deg, ${T.gold}, ${T.goldDark})`, borderRadius: 16, padding: 20, marginBottom: 22, display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
                         <div style={{ position: "relative", width: 76, height: 76, flexShrink: 0 }}>
                           <svg width={76} height={76} style={{ transform: "rotate(-90deg)" }}>
                             <circle cx={38} cy={38} r={RING_R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={7} />
@@ -2674,28 +2675,28 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     )}
 
                     <div style={{ textAlign: "center", marginBottom: 26 }}>
-                      <Calendar size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                      <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} Mock Test</div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>{exam} level · timed · auto-scored</div>
+                      <Calendar size={26} color={T.gold} style={{ marginBottom: 10 }} />
+                      <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} Mock Test</div>
+                      <div style={{ fontSize: 12.5, color: T.ink3 }}>{exam} level · timed · auto-scored</div>
                     </div>
 
                     {/* Mode selector */}
                     <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
                       <div
                         onClick={() => { setMockTestMode("full"); setMockTestChapter(""); }}
-                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "full" ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA", background: mockTestMode === "full" ? "#B8860B0D" : "#FFFFFF" }}
+                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "full" ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`, background: mockTestMode === "full" ? `${T.gold}0D` : T.card }}
                       >
-                        <PlayCircle size={18} color="#8F6A08" style={{ marginBottom: 4 }} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#2B2018" }}>Full Syllabus</div>
-                        <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>Mixed topics</div>
+                        <PlayCircle size={18} color={T.goldDark} style={{ marginBottom: 4 }} />
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>Full Syllabus</div>
+                        <div style={{ fontSize: 10.5, color: T.ink3 }}>Mixed topics</div>
                       </div>
                       <div
                         onClick={() => setMockTestMode("chapter")}
-                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "chapter" ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA", background: mockTestMode === "chapter" ? "#B8860B0D" : "#FFFFFF" }}
+                        style={{ flex: 1, padding: "14px 12px", borderRadius: 12, cursor: "pointer", textAlign: "center", border: mockTestMode === "chapter" ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`, background: mockTestMode === "chapter" ? `${T.gold}0D` : T.card }}
                       >
-                        <BookMarked size={18} color="#8F6A08" style={{ marginBottom: 4 }} />
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: "#2B2018" }}>Chapter Test</div>
-                        <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>One chapter only</div>
+                        <BookMarked size={18} color={T.goldDark} style={{ marginBottom: 4 }} />
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>Chapter Test</div>
+                        <div style={{ fontSize: 10.5, color: T.ink3 }}>One chapter only</div>
                       </div>
                     </div>
 
@@ -2706,7 +2707,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             <div
                               key={p.id}
                               onClick={() => { setMockTestPucYear(p.id); setMockTestChapter(""); }}
-                              style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: mockTestPucYear === p.id ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: mockTestPucYear === p.id ? "#B8860B14" : "#FFFFFF", color: mockTestPucYear === p.id ? "#8F6A08" : "#2B2018" }}
+                              style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: mockTestPucYear === p.id ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: mockTestPucYear === p.id ? `${T.gold}14` : T.card, color: mockTestPucYear === p.id ? T.goldDark : T.ink }}
                             >
                               {p.label}
                             </div>
@@ -2717,7 +2718,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             <div
                               key={chapter}
                               onClick={() => setMockTestChapter(chapter)}
-                              style={{ padding: "10px 14px", borderRadius: 9, cursor: "pointer", fontSize: 12.5, border: mockTestChapter === chapter ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: mockTestChapter === chapter ? "#B8860B14" : "#F9F9F7", color: "#2B2018" }}
+                              style={{ padding: "10px 14px", borderRadius: 9, cursor: "pointer", fontSize: 12.5, border: mockTestChapter === chapter ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: mockTestChapter === chapter ? `${T.gold}14` : T.paper, color: T.ink }}
                             >
                               {chapter}
                             </div>
@@ -2727,7 +2728,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     )}
 
                     <div style={{ textAlign: "center", marginBottom: mockTestHistory.length > 0 ? 32 : 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8C7D6B", marginBottom: 10 }}>Number of questions</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink3, marginBottom: 10 }}>Number of questions</div>
                       <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 26 }}>
                         {[5, 10, 15].map((n) => (
                           <div
@@ -2735,9 +2736,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             onClick={() => setMockTest((prev) => ({ ...prev, count: n }))}
                             style={{
                               padding: "9px 18px", borderRadius: 10, cursor: "pointer", fontSize: 14, fontWeight: 700,
-                              border: mockTest.count === n ? "1.5px solid #B8860B" : "1.5px solid #E4E2DA",
-                              background: mockTest.count === n ? "#B8860B14" : "#FFFFFF",
-                              color: mockTest.count === n ? "#8F6A08" : "#2B2018",
+                              border: mockTest.count === n ? `1.5px solid ${T.gold}` : `1.5px solid ${T.rule}`,
+                              background: mockTest.count === n ? `${T.gold}14` : T.card,
+                              color: mockTest.count === n ? T.goldDark : T.ink,
                             }}
                           >
                             {n}
@@ -2747,7 +2748,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <button
                         onClick={startMockTest}
                         disabled={mockTestMode === "chapter" && !mockTestChapter}
-                        style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: (mockTestMode === "chapter" && !mockTestChapter) ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: (mockTestMode === "chapter" && !mockTestChapter) ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                        style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: (mockTestMode === "chapter" && !mockTestChapter) ? T.rule : ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: (mockTestMode === "chapter" && !mockTestChapter) ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                       >
                         <PlayCircle size={17} /> Start Test
                       </button>
@@ -2755,13 +2756,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                     {Object.keys(subjectCounts).length > 0 && (
                       <div style={{ marginBottom: 32 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>Your Tests by Subject</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>Your Tests by Subject</div>
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                           {SUBJECTS.filter((s) => s.id !== "general").map((s) => (
-                            <div key={s.id} style={{ flex: "1 1 100px", padding: "12px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7", textAlign: "center" }}>
+                            <div key={s.id} style={{ flex: "1 1 100px", padding: "12px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.paper, textAlign: "center" }}>
                               <s.icon size={16} color={s.color} style={{ marginBottom: 4 }} />
-                              <div style={{ fontSize: 12, fontWeight: 700, color: "#2B2018" }}>{s.label}</div>
-                              <div style={{ fontSize: 10.5, color: "#8C7D6B" }}>{subjectCounts[s.label] || 0} taken</div>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>{s.label}</div>
+                              <div style={{ fontSize: 10.5, color: T.ink3 }}>{subjectCounts[s.label] || 0} taken</div>
                             </div>
                           ))}
                         </div>
@@ -2770,26 +2771,26 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                     {mockTestHistory.length > 0 && (
                       <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 4 }}>Your Recent Attempts</div>
-                        <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 12 }}>{last7DaysTests.length} test{last7DaysTests.length === 1 ? "" : "s"} in the last 7 days · synced to your account, visible on any device</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 4 }}>Your Recent Attempts</div>
+                        <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 12 }}>{last7DaysTests.length} test{last7DaysTests.length === 1 ? "" : "s"} in the last 7 days · synced to your account, visible on any device</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {mockTestHistory.slice(0, 8).map((r, i) => {
                             const pct = Math.round((r.score / r.total) * 100);
                             return (
-                              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
+                              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.paper }}>
                                 <div style={{
                                   width: 40, height: 40, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
                                   fontSize: 11, fontWeight: 800, color: "#fff",
-                                  background: pct >= 70 ? "#2F6B4A" : pct >= 40 ? "#B8860B" : "#B23B3B",
+                                  background: pct >= 70 ? T.green : pct >= 40 ? T.gold : T.red,
                                 }}>
                                   {pct}%
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                  <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{r.subject}{r.chapter ? ` · ${r.chapter}` : ""} · {r.score}/{r.total}</div>
-                                  <div style={{ fontSize: 11, color: "#8C7D6B" }}>{new Date(r.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
+                                  <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{r.subject}{r.chapter ? ` · ${r.chapter}` : ""} · {r.score}/{r.total}</div>
+                                  <div style={{ fontSize: 11, color: T.ink3 }}>{new Date(r.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
                                 </div>
                                 {r.wrongTopics && r.wrongTopics.length > 0 && (
-                                  <div style={{ fontSize: 10.5, color: "#8C7D6B", textAlign: "right", maxWidth: 140 }}>
+                                  <div style={{ fontSize: 10.5, color: T.ink3, textAlign: "right", maxWidth: 140 }}>
                                     Missed: {r.wrongTopics.slice(0, 2).join(", ")}{r.wrongTopics.length > 2 ? "…" : ""}
                                   </div>
                                 )}
@@ -2802,19 +2803,19 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                 );
               })() : mockTest.status === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building your {currentSubject.label} test…</div>
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Building your {currentSubject.label} test…</div>
               ) : mockTest.status === "active" ? (
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: "#8C7D6B" }}>Question {mockTest.currentIndex + 1} of {mockTest.questions.length}</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: mockTest.timeLeft < 30 ? "#B23B3B" : "#2B2018" }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink3 }}>Question {mockTest.currentIndex + 1} of {mockTest.questions.length}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: mockTest.timeLeft < 30 ? T.red : T.ink }}>
                       <Timer size={15} /> {formatTimer(mockTest.timeLeft)}
                     </div>
                   </div>
-                  <div style={{ height: 4, background: "#F2F2F0", borderRadius: 999, marginBottom: 26, overflow: "hidden" }}>
-                    <div style={{ height: "100%", width: `${((mockTest.currentIndex + 1) / mockTest.questions.length) * 100}%`, background: "#B8860B", transition: "width 0.2s ease" }} />
+                  <div style={{ height: 4, background: T.sunk, borderRadius: 999, marginBottom: 26, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${((mockTest.currentIndex + 1) / mockTest.questions.length) * 100}%`, background: T.gold, transition: "width 0.2s ease" }} />
                   </div>
-                  <div style={{ fontSize: 16.5, fontWeight: 600, color: "#2B2018", marginBottom: 22, lineHeight: 1.5 }}>
+                  <div style={{ fontSize: 16.5, fontWeight: 600, color: T.ink, marginBottom: 22, lineHeight: 1.5 }}>
                     {mockTest.questions[mockTest.currentIndex].question}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 28 }}>
@@ -2826,9 +2827,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           onClick={() => selectMockAnswer(mockTest.currentIndex, oi)}
                           style={{
                             padding: "13px 16px", borderRadius: 12, cursor: "pointer", fontSize: 14.5,
-                            border: isSelected ? "1.5px solid #17140F" : "1.5px solid #E4E2DA",
-                            background: isSelected ? "#F2F2F0" : "#FFFFFF",
-                            color: "#2B2018",
+                            border: isSelected ? `1.5px solid ${T.ink}` : `1.5px solid ${T.rule}`,
+                            background: isSelected ? T.sunk : T.card,
+                            color: T.ink,
                           }}
                         >
                           {opt}
@@ -2840,7 +2841,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     <button
                       onClick={() => setMockTest((prev) => ({ ...prev, currentIndex: Math.max(0, prev.currentIndex - 1) }))}
                       disabled={mockTest.currentIndex === 0}
-                      style={{ padding: "10px 18px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: mockTest.currentIndex === 0 ? "#C7C2B6" : "#2B2018", fontWeight: 600, fontSize: 13.5, cursor: mockTest.currentIndex === 0 ? "default" : "pointer" }}
+                      style={{ padding: "10px 18px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.card, color: mockTest.currentIndex === 0 ? "#C7C2B6" : T.ink, fontWeight: 600, fontSize: 13.5, cursor: mockTest.currentIndex === 0 ? "default" : "pointer" }}
                     >
                       Previous
                     </button>
@@ -2864,31 +2865,31 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               ) : (
                 <div>
                   <div style={{ textAlign: "center", marginBottom: 26 }}>
-                    <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 4 }}>Your score</div>
-                    <div style={{ fontSize: 36, fontWeight: 800, color: "#2B2018" }}>{mockTest.score} / {mockTest.questions.length}</div>
+                    <div style={{ fontSize: 13, color: T.ink3, marginBottom: 4 }}>Your score</div>
+                    <div style={{ fontSize: 36, fontWeight: 800, color: T.ink }}>{mockTest.score} / {mockTest.questions.length}</div>
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24 }}>
                     {mockTest.questions.map((q, qi) => {
                       const userAnswer = mockTest.answers[qi];
                       const isCorrect = userAnswer === q.correctIndex;
                       return (
-                        <div key={qi} style={{ background: "#F2F2F0", borderRadius: 12, padding: 16 }}>
+                        <div key={qi} style={{ background: T.sunk, borderRadius: 12, padding: 16 }}>
                           <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                            {isCorrect ? <CheckCircle2 size={16} color={GREEN} style={{ flexShrink: 0, marginTop: 2 }} /> : <XCircle size={16} color="#B23B3B" style={{ flexShrink: 0, marginTop: 2 }} />}
-                            <div style={{ fontSize: 14, fontWeight: 600, color: "#2B2018" }}>{q.question}</div>
+                            {isCorrect ? <CheckCircle2 size={16} color={GREEN} style={{ flexShrink: 0, marginTop: 2 }} /> : <XCircle size={16} color={T.red} style={{ flexShrink: 0, marginTop: 2 }} />}
+                            <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{q.question}</div>
                           </div>
-                          <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 4 }}>
+                          <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 4 }}>
                             Correct answer: <span style={{ color: GREEN, fontWeight: 600 }}>{q.options[q.correctIndex]}</span>
-                            {!isCorrect && userAnswer !== undefined && <> · Your answer: <span style={{ color: "#B23B3B", fontWeight: 600 }}>{q.options[userAnswer]}</span></>}
+                            {!isCorrect && userAnswer !== undefined && <> · Your answer: <span style={{ color: T.red, fontWeight: 600 }}>{q.options[userAnswer]}</span></>}
                           </div>
-                          <div style={{ fontSize: 12.5, color: "#8C7D6B", lineHeight: 1.5 }}>{q.explanation}</div>
+                          <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{q.explanation}</div>
                         </div>
                       );
                     })}
                   </div>
                   <button
                     onClick={resetMockTest}
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                   >
                     <RotateCcw size={15} /> Try Another Test
                   </button>
@@ -2899,18 +2900,18 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Important Topics card */}
           {view === "topics" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <BookMarked size={28} color="#B8860B" style={{ marginBottom: 12 }} />
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
+                  <BookMarked size={28} color={T.gold} style={{ marginBottom: 12 }} />
                   <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to see its important topics.</div>
                 </div>
               ) : topicsState.status === "setup" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
-                  <BookMarked size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 18 }}>High-yield topics for {exam}, by chapter, with what to focus on and practice questions.</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "#8C7D6B", marginBottom: 8 }}>PUC Year</div>
+                  <BookMarked size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{currentSubject.label} — Important Topics</div>
+                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 18 }}>High-yield topics for {exam}, by chapter, with what to focus on and practice questions.</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 8 }}>PUC Year</div>
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 24 }}>
                     {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
                       <div
@@ -2918,9 +2919,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         onClick={() => setPucYear(p.id)}
                         style={{
                           padding: "9px 18px", borderRadius: 10, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-                          border: pucYear === p.id ? "1.5px solid #B8860B" : "1.5px solid #E4E2DA",
-                          background: pucYear === p.id ? "#B8860B14" : "#FFFFFF",
-                          color: pucYear === p.id ? "#8F6A08" : "#2B2018",
+                          border: pucYear === p.id ? `1.5px solid ${T.gold}` : `1.5px solid ${T.rule}`,
+                          background: pucYear === p.id ? `${T.gold}14` : T.card,
+                          color: pucYear === p.id ? T.goldDark : T.ink,
                         }}
                       >
                         {p.label}
@@ -2935,34 +2936,34 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </button>
                 </div>
               ) : topicsState.status === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Finding the highest-yield {currentSubject.label} topics…</div>
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Finding the highest-yield {currentSubject.label} topics…</div>
               ) : (
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 20 }}>{pucYear} PUC · {exam} level · by chapter, highest weightage first</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} — Important Topics</div>
+                  <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 20 }}>{pucYear} PUC · {exam} level · by chapter, highest weightage first</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 20 }}>
                     {topicsState.list.map((ch, ci) => (
-                      <div key={ci} style={{ border: "1px solid #E4E2DA", borderRadius: 14, overflow: "hidden" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: "#F2F2F0" }}>
+                      <div key={ci} style={{ border: `1px solid ${T.rule}`, borderRadius: 14, overflow: "hidden" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: T.sunk }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: 6, background: "#B8860B22", color: "#8F6A08", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>{ch.chapter}</div>
+                            <div style={{ width: 22, height: 22, borderRadius: 6, background: `${T.gold}22`, color: T.goldDark, fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
+                            <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{ch.chapter}</div>
                           </div>
                           {ch.weightage && (
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: "#8F6A08", background: "#B8860B14", padding: "3px 9px", borderRadius: 999, whiteSpace: "nowrap" }}>{ch.weightage}</div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.goldDark, background: `${T.gold}14`, padding: "3px 9px", borderRadius: 999, whiteSpace: "nowrap" }}>{ch.weightage}</div>
                           )}
                         </div>
                         <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
                           {(ch.topics || []).map((t, ti) => (
-                            <div key={ti} style={{ paddingLeft: 12, borderLeft: "2px solid #E4E2DA" }}>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018", marginBottom: 3 }}>{t.topic}</div>
-                              <div style={{ fontSize: 12, color: "#8C7D6B", lineHeight: 1.5, marginBottom: 2 }}><strong style={{ color: "#2B2018" }}>Why it matters: </strong>{t.why}</div>
-                              <div style={{ fontSize: 12, color: "#8C7D6B", lineHeight: 1.5, marginBottom: t.sampleQuestions?.length ? 8 : 0 }}><strong style={{ color: "#2B2018" }}>Focus on: </strong>{t.focus}</div>
+                            <div key={ti} style={{ paddingLeft: 12, borderLeft: `2px solid ${T.rule}` }}>
+                              <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, marginBottom: 3 }}>{t.topic}</div>
+                              <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: 2 }}><strong style={{ color: T.ink }}>Why it matters: </strong>{t.why}</div>
+                              <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: t.sampleQuestions?.length ? 8 : 0 }}><strong style={{ color: T.ink }}>Focus on: </strong>{t.focus}</div>
                               {t.sampleQuestions?.length > 0 && (
-                                <div style={{ background: "#F9F9F7", border: "1px solid #E4E2DA", borderRadius: 8, padding: 10 }}>
-                                  <div style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Practice questions in this style</div>
+                                <div style={{ background: T.paper, border: `1px solid ${T.rule}`, borderRadius: 8, padding: 10 }}>
+                                  <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Practice questions in this style</div>
                                   {t.sampleQuestions.map((sq, si) => (
-                                    <div key={si} style={{ fontSize: 12, color: "#2B2018", lineHeight: 1.5, marginBottom: si < t.sampleQuestions.length - 1 ? 5 : 0 }}>{si + 1}. {sq}</div>
+                                    <div key={si} style={{ fontSize: 12, color: T.ink, lineHeight: 1.5, marginBottom: si < t.sampleQuestions.length - 1 ? 5 : 0 }}>{si + 1}. {sq}</div>
                                   ))}
                                 </div>
                               )}
@@ -2974,7 +2975,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                   <button
                     onClick={() => setTopicsState({ status: "setup", list: [] })}
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                   >
                     <RotateCcw size={15} /> Regenerate
                   </button>
@@ -2984,55 +2985,55 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "pyq" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 12 }} />
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
+                  <FileQuestion size={28} color={T.gold} style={{ marginBottom: 12 }} />
                   <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to see practice questions.</div>
                 </div>
               ) : pyqStep === "browse" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — PYQ Bank</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>How do you want to browse?</div>
+                  <FileQuestion size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{currentSubject.label} — PYQ Bank</div>
+                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>How do you want to browse?</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                     <div
                       onClick={() => setPyqStep("puc")}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
+                      style={{ padding: "18px 20px", borderRadius: 14, border: `1.5px solid ${T.rule}`, cursor: "pointer", textAlign: "left" }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>By Chapter</div>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#8F6A08", background: "#B8860B1A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>AI GENERATED</span>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>By Chapter</div>
+                        <span style={{ fontSize: 9.5, fontWeight: 800, color: T.goldDark, background: `${T.gold}1A`, padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>AI GENERATED</span>
                       </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Pick your class and a specific chapter to practice</div>
+                      <div style={{ fontSize: 12.5, color: T.ink3 }}>Pick your class and a specific chapter to practice</div>
                     </div>
                     <div
                       onClick={() => { setPyqBrowseMode("questions"); setPyqStep("years"); }}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
+                      style={{ padding: "18px 20px", borderRadius: 14, border: `1.5px solid ${T.rule}`, cursor: "pointer", textAlign: "left" }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>By Year</div>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#215038", background: "#2F6B4A1A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>REAL PAPERS</span>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>By Year</div>
+                        <span style={{ fontSize: 9.5, fontWeight: 800, color: "#215038", background: `${T.green}1A`, padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>REAL PAPERS</span>
                       </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Real questions from a specific exam year and set (covers the full syllabus, not split by class)</div>
+                      <div style={{ fontSize: 12.5, color: T.ink3 }}>Real questions from a specific exam year and set (covers the full syllabus, not split by class)</div>
                     </div>
                     <div
                       onClick={() => { setPyqBrowseMode("pdf"); setPyqStep("years"); }}
-                      style={{ padding: "18px 20px", borderRadius: 14, border: "1.5px solid #E4E2DA", cursor: "pointer", textAlign: "left" }}
+                      style={{ padding: "18px 20px", borderRadius: 14, border: `1.5px solid ${T.rule}`, cursor: "pointer", textAlign: "left" }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018" }}>View Original PDF</div>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>View Original PDF</div>
                         <span style={{ fontSize: 9.5, fontWeight: 800, color: "#1A4D6E", background: "#2B7FB01A", padding: "2px 8px", borderRadius: 999, letterSpacing: "0.02em" }}>EXACT PAPER</span>
                       </div>
-                      <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>See the unprocessed paper exactly as printed, for a specific year and set</div>
+                      <div style={{ fontSize: 12.5, color: T.ink3 }}>See the unprocessed paper exactly as printed, for a specific year and set</div>
                     </div>
                   </div>
                 </div>
               ) : pyqStep === "puc" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{currentSubject.label} — By Chapter</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>Which class are you in?</div>
+                  <FileQuestion size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{currentSubject.label} — By Chapter</div>
+                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>Which class are you in?</div>
                   <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
                     {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
                       <div
@@ -3040,92 +3041,92 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         onClick={() => { setPucYear(p.id); setPyqStep("chapters"); }}
                         style={{
                           padding: "14px 28px", borderRadius: 12, cursor: "pointer", fontSize: 14.5, fontWeight: 700,
-                          border: "1.5px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018",
+                          border: `1.5px solid ${T.rule}`, background: T.card, color: T.ink,
                         }}
                       >
                         {p.label}
                       </div>
                     ))}
                   </div>
-                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
+                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: T.ink3, cursor: "pointer", textDecoration: "underline" }}>
                     ← Back
                   </div>
                 </div>
               ) : pyqStep === "chapters" ? (
                 <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8, textAlign: "center" }}>{pucYear} PUC · {currentSubject.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 20, textAlign: "center" }}>Choose a chapter</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8, textAlign: "center" }}>{pucYear} PUC · {currentSubject.label}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 20, textAlign: "center" }}>Choose a chapter</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {(PUC_SYLLABUS[currentSubject.label]?.[pucYear] || []).map((chapter) => (
                       <div
                         key={chapter}
                         onClick={() => generatePyq("chapter", chapter)}
-                        style={{ padding: "13px 16px", borderRadius: 10, border: "1px solid #E4E2DA", cursor: "pointer", fontSize: 13.5, color: "#2B2018", display: "flex", alignItems: "center", justifyContent: "space-between" }}
+                        style={{ padding: "13px 16px", borderRadius: 10, border: `1px solid ${T.rule}`, cursor: "pointer", fontSize: 13.5, color: T.ink, display: "flex", alignItems: "center", justifyContent: "space-between" }}
                       >
                         {chapter}
-                        <ChevronDown size={14} color="#8C7D6B" style={{ transform: "rotate(-90deg)" }} />
+                        <ChevronDown size={14} color={T.ink3} style={{ transform: "rotate(-90deg)" }} />
                       </div>
                     ))}
                   </div>
-                  <div onClick={() => setPyqStep("puc")} style={{ marginTop: 18, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline", textAlign: "center" }}>
+                  <div onClick={() => setPyqStep("puc")} style={{ marginTop: 18, fontSize: 12.5, color: T.ink3, cursor: "pointer", textDecoration: "underline", textAlign: "center" }}>
                     ← Back
                   </div>
                 </div>
               ) : pyqStep === "years" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8 }}>{currentSubject.label} · {exam}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Choose a year</div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens the real, unprocessed paper in a new tab." : "Real questions from that year's actual paper, where available."}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{currentSubject.label} · {exam}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Choose a year</div>
+                  <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens the real, unprocessed paper in a new tab." : "Real questions from that year's actual paper, where available."}</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
                     {[2026, 2025, 2024, 2023, 2022].map((yr) => (
                       <div
                         key={yr}
                         onClick={() => generatePyq("year", String(yr))}
-                        style={{ padding: "13px 22px", borderRadius: 12, border: "1.5px solid #E4E2DA", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "#2B2018" }}
+                        style={{ padding: "13px 22px", borderRadius: 12, border: `1.5px solid ${T.rule}`, cursor: "pointer", fontSize: 14, fontWeight: 700, color: T.ink }}
                       >
                         {yr}
                       </div>
                     ))}
                   </div>
-                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
+                  <div onClick={() => setPyqStep("browse")} style={{ marginTop: 20, fontSize: 12.5, color: T.ink3, cursor: "pointer", textDecoration: "underline" }}>
                     ← Back
                   </div>
                 </div>
               ) : pyqStep === "sets" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 380 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", marginBottom: 8 }}>{currentSubject.label} · {exam} {pyqSelection}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Choose a set</div>
-                  <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens that booklet's PDF in a new tab." : "Each year is released as multiple question booklets — pick the set code."}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{currentSubject.label} · {exam} {pyqSelection}{pyqBrowseMode === "pdf" ? " · Original PDF" : ""}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Choose a set</div>
+                  <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 20, fontStyle: "italic" }}>{pyqBrowseMode === "pdf" ? "Opens that booklet's PDF in a new tab." : "Each year is released as multiple question booklets — pick the set code."}</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
                     {["50", "60", "70", "80"].map((setNum) => (
                       <div
                         key={setNum}
                         onClick={() => selectPyqSet(setNum)}
-                        style={{ padding: "13px 22px", borderRadius: 12, border: "1.5px solid #E4E2DA", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "#2B2018" }}
+                        style={{ padding: "13px 22px", borderRadius: 12, border: `1.5px solid ${T.rule}`, cursor: "pointer", fontSize: 14, fontWeight: 700, color: T.ink }}
                       >
                         Set {setNum}
                       </div>
                     ))}
                   </div>
-                  <div onClick={() => setPyqStep("years")} style={{ marginTop: 20, fontSize: 12.5, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}>
+                  <div onClick={() => setPyqStep("years")} style={{ marginTop: 20, fontSize: 12.5, color: T.ink3, cursor: "pointer", textDecoration: "underline" }}>
                     ← Back
                   </div>
                 </div>
               ) : pyqStep === "unavailable" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <FileQuestion size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{exam} {pyqSelection}{pyqSetNumber ? ` Set ${pyqSetNumber}` : ""} not added yet</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>{pyqBrowseMode === "pdf" ? "We haven't uploaded the original PDF for this one yet." : `We haven't stored a real ${currentSubject.label} paper for this one yet.`} Try another set or year, or browse by chapter instead.</div>
+                  <FileQuestion size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{exam} {pyqSelection}{pyqSetNumber ? ` Set ${pyqSetNumber}` : ""} not added yet</div>
+                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>{pyqBrowseMode === "pdf" ? "We haven't uploaded the original PDF for this one yet." : `We haven't stored a real ${currentSubject.label} paper for this one yet.`} Try another set or year, or browse by chapter instead.</div>
                   <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
                     <button
                       onClick={() => setPyqStep("sets")}
-                      style={{ padding: "11px 20px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
+                      style={{ padding: "11px 20px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
                     >
                       ← Try Another Set
                     </button>
                     <button
                       onClick={() => setPyqStep("years")}
-                      style={{ padding: "11px 20px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
+                      style={{ padding: "11px 20px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
                     >
                       ← Try Another Year
                     </button>
@@ -3138,31 +3139,31 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                 </div>
               ) : pyqStep === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building {currentSubject.label} practice questions…</div>
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Building {currentSubject.label} practice questions…</div>
               ) : (
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — {pyqSelectionType === "chapter" ? pyqSelection : `${exam} ${pyqSelection}${pyqSetNumber ? ` (Set ${pyqSetNumber})` : ""}`}</div>
-                  <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 20 }}>{pyqSelectionType === "chapter" ? `${pucYear} PUC · ` : ""}{exam} level · tap a question to reveal the answer and full solution</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} — {pyqSelectionType === "chapter" ? pyqSelection : `${exam} ${pyqSelection}${pyqSetNumber ? ` (Set ${pyqSetNumber})` : ""}`}</div>
+                  <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 20 }}>{pyqSelectionType === "chapter" ? `${pucYear} PUC · ` : ""}{exam} level · tap a question to reveal the answer and full solution</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 20 }}>
                     {pyqList.map((q, qi) => {
                       const isOpen = expandedPyqIndex === qi;
                       return (
-                        <div key={qi} style={{ border: "1px solid #E4E2DA", borderRadius: 14, overflow: "hidden" }}>
+                        <div key={qi} style={{ border: `1px solid ${T.rule}`, borderRadius: 14, overflow: "hidden" }}>
                           <div
                             onClick={() => setExpandedPyqIndex(isOpen ? null : qi)}
-                            style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "14px 16px", background: "#F2F2F0", cursor: "pointer" }}
+                            style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "14px 16px", background: T.sunk, cursor: "pointer" }}
                           >
                             <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                              <div style={{ width: 22, height: 22, borderRadius: 6, background: "#B8860B22", color: "#8F6A08", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>{qi + 1}</div>
+                              <div style={{ width: 22, height: 22, borderRadius: 6, background: `${T.gold}22`, color: T.goldDark, fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>{qi + 1}</div>
                               <div>
-                                <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018", lineHeight: 1.5 }}>{q.question}</div>
+                                <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, lineHeight: 1.5 }}>{q.question}</div>
                                 <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                                  <span style={{ fontSize: 10, fontWeight: 700, color: "#8F6A08", background: "#B8860B14", padding: "2px 8px", borderRadius: 999 }}>{q.topic}</span>
-                                  <span style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", background: "#F9F9F7", border: "1px solid #E4E2DA", padding: "2px 8px", borderRadius: 999 }}>{q.difficulty}</span>
+                                  <span style={{ fontSize: 10, fontWeight: 700, color: T.goldDark, background: `${T.gold}14`, padding: "2px 8px", borderRadius: 999 }}>{q.topic}</span>
+                                  <span style={{ fontSize: 10, fontWeight: 700, color: T.ink3, background: T.paper, border: `1px solid ${T.rule}`, padding: "2px 8px", borderRadius: 999 }}>{q.difficulty}</span>
                                 </div>
                               </div>
                             </div>
-                            <ChevronDown size={16} color="#8C7D6B" style={{ flexShrink: 0, marginTop: 3, transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s ease" }} />
+                            <ChevronDown size={16} color={T.ink3} style={{ flexShrink: 0, marginTop: 3, transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s ease" }} />
                           </div>
                           {isOpen && (
                             <div style={{ padding: 16 }}>
@@ -3172,25 +3173,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                                     key={oi}
                                     style={{
                                       display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, fontSize: 13,
-                                      border: oi === q.correctIndex ? "1.5px solid #2F6B4A" : "1px solid #E4E2DA",
-                                      background: oi === q.correctIndex ? "#2F6B4A14" : "#FFFFFF",
-                                      color: oi === q.correctIndex ? "#215038" : "#2B2018",
+                                      border: oi === q.correctIndex ? `1.5px solid ${T.green}` : `1px solid ${T.rule}`,
+                                      background: oi === q.correctIndex ? `${T.green}14` : T.card,
+                                      color: oi === q.correctIndex ? "#215038" : T.ink,
                                       fontWeight: oi === q.correctIndex ? 700 : 400,
                                     }}
                                   >
-                                    {oi === q.correctIndex ? <CheckCircle2 size={15} color="#2F6B4A" style={{ flexShrink: 0 }} /> : <div style={{ width: 15, flexShrink: 0 }} />}
+                                    {oi === q.correctIndex ? <CheckCircle2 size={15} color={T.green} style={{ flexShrink: 0 }} /> : <div style={{ width: 15, flexShrink: 0 }} />}
                                     {opt}
                                   </div>
                                 ))}
                               </div>
                               {q.correctIndex === null && (
-                                <div style={{ background: "#FFF4E5", border: "1px solid #E8C468", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 11.5, color: "#8F6A08", fontWeight: 700 }}>
+                                <div style={{ background: "#FFF4E5", border: "1px solid #E8C468", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 11.5, color: T.goldDark, fontWeight: 700 }}>
                                   ⚠ Answer not confidently resolved — see note below
                                 </div>
                               )}
-                              <div style={{ background: "#F9F9F7", border: "1px solid #E4E2DA", borderRadius: 10, padding: 12 }}>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Step-by-step solution</div>
-                                <div style={{ fontSize: 12.5, color: "#2B2018", lineHeight: 1.6 }}>{q.solution}</div>
+                              <div style={{ background: T.paper, border: `1px solid ${T.rule}`, borderRadius: 10, padding: 12 }}>
+                                <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Step-by-step solution</div>
+                                <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6 }}>{q.solution}</div>
                               </div>
                             </div>
                           )}
@@ -3201,13 +3202,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   <div style={{ display: "flex", gap: 10 }}>
                     <button
                       onClick={() => setPyqStep(pyqSelectionType === "chapter" ? "chapters" : "years")}
-                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer" }}
+                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer" }}
                     >
                       ← Pick Another
                     </button>
                     <button
                       onClick={() => generatePyq(pyqSelectionType, pyqSelection)}
-                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                      style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                     >
                       <RotateCcw size={15} /> New Set
                     </button>
@@ -3229,28 +3230,28 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "formulas" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Sigma size={28} color="#B8860B" style={{ marginBottom: 12 }} />
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
+                  <Sigma size={28} color={T.gold} style={{ marginBottom: 12 }} />
                   <div style={{ fontSize: 14.5 }}>Pick Physics, Chemistry, or Mathematics from above to browse formulas.</div>
                 </div>
               ) : !FORMULA_BANK[currentSubject.label] ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 320 }}>
-                  <Sigma size={28} color="#B8860B" style={{ marginBottom: 12 }} />
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
+                  <Sigma size={28} color={T.gold} style={{ marginBottom: 12 }} />
                   <div style={{ fontSize: 14.5 }}>{currentSubject.label} is fact/process-based rather than formula-based, so it isn't covered here. Try Physics, Chemistry, or Mathematics.</div>
                 </div>
               ) : (
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{currentSubject.label} — Formula Bank</div>
-                  <div style={{ fontSize: 12, color: "#8C7D6B", marginBottom: 18 }}>A curated, verified reference — not exhaustive, but the core formulas you need most</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} — Formula Bank</div>
+                  <div style={{ fontSize: 12, color: T.ink3, marginBottom: 18 }}>A curated, verified reference — not exhaustive, but the core formulas you need most</div>
 
                   <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
                     {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
                       <div
                         key={p.id}
                         onClick={() => { setFormulaPucYear(p.id); setFormulaChapter(""); }}
-                        style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: formulaPucYear === p.id ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: formulaPucYear === p.id ? "#B8860B14" : "#FFFFFF", color: formulaPucYear === p.id ? "#8F6A08" : "#2B2018" }}
+                        style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: formulaPucYear === p.id ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: formulaPucYear === p.id ? `${T.gold}14` : T.card, color: formulaPucYear === p.id ? T.goldDark : T.ink }}
                       >
                         {p.label}
                       </div>
@@ -3259,13 +3260,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                   <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
                     <div style={{ flex: "1 1 200px", maxWidth: 260 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 8 }}>Chapters</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 8 }}>Chapters</div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 480, overflowY: "auto" }}>
                         {Object.keys(FORMULA_BANK[currentSubject.label]?.[formulaPucYear] || {}).map((chapter) => (
                           <div
                             key={chapter}
                             onClick={() => setFormulaChapter(chapter)}
-                            style={{ padding: "9px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, border: formulaChapter === chapter ? "1.5px solid #B8860B" : "1px solid #E4E2DA", background: formulaChapter === chapter ? "#B8860B14" : "#F9F9F7", color: "#2B2018" }}
+                            style={{ padding: "9px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, border: formulaChapter === chapter ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: formulaChapter === chapter ? `${T.gold}14` : T.paper, color: T.ink }}
                           >
                             {chapter}
                           </div>
@@ -3275,16 +3276,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                     <div style={{ flex: "2 1 320px", minWidth: 0 }}>
                       {!formulaChapter ? (
-                        <div style={{ color: "#8C7D6B", fontSize: 13, padding: "20px 0" }}>← Pick a chapter to see its formulas</div>
+                        <div style={{ color: T.ink3, fontSize: 13, padding: "20px 0" }}>← Pick a chapter to see its formulas</div>
                       ) : (
                         <div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: "#2B2018", marginBottom: 14 }}>{formulaChapter}</div>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 14 }}>{formulaChapter}</div>
                           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                             {(FORMULA_BANK[currentSubject.label]?.[formulaPucYear]?.[formulaChapter] || []).map((f, i) => (
-                              <div key={i} style={{ padding: "12px 14px", borderRadius: 10, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>{f.name}</div>
-                                <div style={{ fontSize: 14, color: "#2B2018", fontFamily: "'SF Mono', Consolas, monospace" }}>{renderFormula(f.formula)}</div>
-                                {f.note && <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 4 }}>{f.note}</div>}
+                              <div key={i} style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.paper }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: T.goldDark, marginBottom: 4 }}>{f.name}</div>
+                                <div style={{ fontSize: 14, color: T.ink, fontFamily: "'SF Mono', Consolas, monospace" }}>{renderFormula(f.formula)}</div>
+                                {f.note && <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>{f.note}</div>}
                               </div>
                             ))}
                           </div>
@@ -3298,10 +3299,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "rankpredictor" && exam === "Boards" ? (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0 }}>
-              <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", maxWidth: 340 }}>
-                <TrendingUp size={26} color="#B8860B" style={{ marginBottom: 12 }} />
-                <div style={{ fontSize: 14.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Rank Predictor isn't for Boards</div>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0 }}>
+              <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 340 }}>
+                <TrendingUp size={26} color={T.gold} style={{ marginBottom: 12 }} />
+                <div style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginBottom: 6 }}>Rank Predictor isn't for Boards</div>
                 <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>Board exams don't have an all-India competitive rank the way NEET, JEE, and KCET do — switch to one of those exam modes to use this tool.</div>
               </div>
             </div>
@@ -3319,12 +3320,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             }
 
             return (
-              <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+              <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
                 <div style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
                   <div style={{ textAlign: "center", marginBottom: 18 }}>
-                    <TrendingUp size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{exam} Rank Predictor</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Based on real official data — not a guarantee</div>
+                    <TrendingUp size={26} color={T.gold} style={{ marginBottom: 10 }} />
+                    <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{exam} Rank Predictor</div>
+                    <div style={{ fontSize: 12.5, color: T.ink3 }}>Based on real official data — not a guarantee</div>
                   </div>
 
                   <div style={{ background: "#FFF4E9", border: "1px solid #E9C99A", borderRadius: 12, padding: "12px 14px", marginBottom: 20, fontSize: 11.5, color: "#7A5A1E", lineHeight: 1.5 }}>
@@ -3332,81 +3333,81 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
 
                   <div style={{ marginBottom: 16 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Your {exam} score (out of {maxMarks})</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink, marginBottom: 6 }}>Your {exam} score (out of {maxMarks})</div>
                     <input
                       type="number"
                       value={rankMarksInput}
                       onChange={(e) => setRankMarksInput(e.target.value)}
                       placeholder={`e.g. ${exam === "NEET" ? "550" : exam === "JEE" ? "180" : "130"}`}
-                      style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, boxSizing: "border-box" }}
+                      style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 14, boxSizing: "border-box" }}
                     />
                   </div>
 
                   {exam === "KCET" && (
                     <div style={{ marginBottom: 16 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#2B2018", marginBottom: 6 }}>Your 2nd PUC PCM percentage</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink, marginBottom: 6 }}>Your 2nd PUC PCM percentage</div>
                       <input
                         type="number"
                         value={rankPucInput}
                         onChange={(e) => setRankPucInput(e.target.value)}
                         placeholder="e.g. 92"
-                        style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, boxSizing: "border-box" }}
+                        style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 14, boxSizing: "border-box" }}
                       />
-                      <div style={{ fontSize: 11, color: "#8C7D6B", marginTop: 5 }}>KCET rank isn't based on exam marks alone — KEA uses 50% KCET marks + 50% your actual 2nd PUC PCM %. Both are needed for a real estimate.</div>
+                      <div style={{ fontSize: 11, color: T.ink3, marginTop: 5 }}>KCET rank isn't based on exam marks alone — KEA uses 50% KCET marks + 50% your actual 2nd PUC PCM %. Both are needed for a real estimate.</div>
                     </div>
                   )}
 
                   {!result && exam === "KCET" && hasValidMarks && (
-                    <div style={{ fontSize: 12.5, color: "#B23B3B", marginBottom: 16 }}>Enter your 2nd PUC PCM percentage too — KCET rank can't be estimated from exam marks alone.</div>
+                    <div style={{ fontSize: 12.5, color: T.red, marginBottom: 16 }}>Enter your 2nd PUC PCM percentage too — KCET rank can't be estimated from exam marks alone.</div>
                   )}
 
                   {result?.type === "neet" && (
                     <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated AIR Range</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated AIR Range</div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
                         {result.data.y2025 && (
-                          <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>IF PAPER IS HARD (like NEET 2025)</div>
-                            <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>AIR {result.data.y2025[0].toLocaleString("en-IN")} – {result.data.y2025[1].toLocaleString("en-IN")}</div>
+                          <div style={{ padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: T.goldDark, marginBottom: 4 }}>IF PAPER IS HARD (like NEET 2025)</div>
+                            <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>AIR {result.data.y2025[0].toLocaleString("en-IN")} – {result.data.y2025[1].toLocaleString("en-IN")}</div>
                           </div>
                         )}
                         {result.data.y2024 && (
-                          <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", marginBottom: 4 }}>IF PAPER IS EASIER (like NEET 2024)</div>
-                            <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>AIR {result.data.y2024[0].toLocaleString("en-IN")} – {result.data.y2024[1].toLocaleString("en-IN")}</div>
+                          <div style={{ padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: T.goldDark, marginBottom: 4 }}>IF PAPER IS EASIER (like NEET 2024)</div>
+                            <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>AIR {result.data.y2024[0].toLocaleString("en-IN")} – {result.data.y2024[1].toLocaleString("en-IN")}</div>
                           </div>
                         )}
                       </div>
-                      <div style={{ fontSize: 11.5, color: "#8C7D6B", lineHeight: 1.5 }}>The gap between these two is real, not an error — {marks} marks genuinely meant very different ranks in 2024 vs 2025 because the papers were so differently difficult. Your actual rank will likely land somewhere in this general zone, closer to whichever year's difficulty your exam resembles.</div>
+                      <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.5 }}>The gap between these two is real, not an error — {marks} marks genuinely meant very different ranks in 2024 vs 2025 because the papers were so differently difficult. Your actual rank will likely land somewhere in this general zone, closer to whichever year's difficulty your exam resembles.</div>
                     </div>
                   )}
 
                   {result?.type === "jee" && (
                     <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
                       {result.data ? (
-                        <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7", marginBottom: 14 }}>
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>Rank {result.data[0].toLocaleString("en-IN")} – {result.data[1].toLocaleString("en-IN")}</div>
+                        <div style={{ padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper, marginBottom: 14 }}>
+                          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>Rank {result.data[0].toLocaleString("en-IN")} – {result.data[1].toLocaleString("en-IN")}</div>
                         </div>
                       ) : (
-                        <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 14 }}>Score out of range — try a value between 0 and 300.</div>
+                        <div style={{ fontSize: 13, color: T.ink3, marginBottom: 14 }}>Score out of range — try a value between 0 and 300.</div>
                       )}
-                      <div style={{ fontSize: 11.5, color: "#B23B3B", lineHeight: 1.5 }}>Important: JEE Main uses normalized percentiles, not raw marks — NTA doesn't officially publish a marks-to-rank table. This estimate is built from third-party data that disagreed by 40-80 marks at the same percentile in our own research, so treat this range as a rough zone, not a precise figure — wider than the NEET estimate above.</div>
+                      <div style={{ fontSize: 11.5, color: T.red, lineHeight: 1.5 }}>Important: JEE Main uses normalized percentiles, not raw marks — NTA doesn't officially publish a marks-to-rank table. This estimate is built from third-party data that disagreed by 40-80 marks at the same percentile in our own research, so treat this range as a rough zone, not a precise figure — wider than the NEET estimate above.</div>
                     </div>
                   )}
 
                   {result?.type === "kcet" && (
                     <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
-                      <div style={{ padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7", marginBottom: 10 }}>
-                        <div style={{ fontSize: 11, color: "#8C7D6B", marginBottom: 4 }}>Combined merit score: {result.data.combined}%</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10 }}>Estimated Rank Range</div>
+                      <div style={{ padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper, marginBottom: 10 }}>
+                        <div style={{ fontSize: 11, color: T.ink3, marginBottom: 4 }}>Combined merit score: {result.data.combined}%</div>
                         {result.data.range ? (
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>Rank {result.data.range[0].toLocaleString("en-IN")} – {result.data.range[1].toLocaleString("en-IN")}</div>
+                          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>Rank {result.data.range[0].toLocaleString("en-IN")} – {result.data.range[1].toLocaleString("en-IN")}</div>
                         ) : (
-                          <div style={{ fontSize: 13, color: "#8C7D6B" }}>Out of predictable range</div>
+                          <div style={{ fontSize: 13, color: T.ink3 }}>Out of predictable range</div>
                         )}
                       </div>
-                      <div style={{ fontSize: 11.5, color: "#8C7D6B", lineHeight: 1.5 }}>Based on KEA's real 50:50 formula (KCET marks + 2nd PUC PCM%), calibrated against 2025 KCET data (~3 lakh candidates). Board-mark normalization across different boards can shift this somewhat.</div>
+                      <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.5 }}>Based on KEA's real 50:50 formula (KCET marks + 2nd PUC PCM%), calibrated against 2025 KCET data (~3 lakh candidates). Board-mark normalization across different boards can shift this somewhat.</div>
                     </div>
                   )}
                 </div>
@@ -3417,31 +3418,31 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           {view === "revision" && (() => {
             const dueTopics = analyzeTopicRecency();
             return (
-              <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+              <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
                 <div style={{ maxWidth: 520, margin: "0 auto", width: "100%" }}>
                   <div style={{ textAlign: "center", marginBottom: 22 }}>
-                    <Brain size={26} color="#B8860B" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>Revision Reminders</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B" }}>Topics you're about to forget, resurfaced before you do</div>
+                    <Brain size={26} color={T.gold} style={{ marginBottom: 10 }} />
+                    <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 4 }}>Revision Reminders</div>
+                    <div style={{ fontSize: 12.5, color: T.ink3 }}>Topics you're about to forget, resurfaced before you do</div>
                   </div>
 
                   {dueTopics.length === 0 ? (
-                    <div style={{ textAlign: "center", color: "#8C7D6B", fontSize: 13, padding: "30px 0" }}>
+                    <div style={{ textAlign: "center", color: T.ink3, fontSize: 13, padding: "30px 0" }}>
                       Nothing due for review yet. As you ask doubts and take mock tests, topics you haven't touched in 3+ days will show up here.
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                       {dueTopics.map((t, i) => {
-                        const urgency = t.daysSince >= 30 ? { label: "LONG OVERDUE", color: "#B23B3B" } : t.daysSince >= 14 ? { label: "OVERDUE", color: "#B8860B" } : t.daysSince >= 7 ? { label: "DUE SOON", color: "#8F6A08" } : { label: "COMING UP", color: "#8C7D6B" };
+                        const urgency = t.daysSince >= 30 ? { label: "LONG OVERDUE", color: T.red } : t.daysSince >= 14 ? { label: "OVERDUE", color: T.gold } : t.daysSince >= 7 ? { label: "DUE SOON", color: T.goldDark } : { label: "COMING UP", color: T.ink3 };
                         return (
-                          <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 12, border: "1px solid #E4E2DA", background: "#F9F9F7" }}>
+                          <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper }}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3, flexWrap: "wrap" }}>
                                 <span style={{ fontSize: 9.5, fontWeight: 800, color: urgency.color, background: `${urgency.color}14`, padding: "2px 8px", borderRadius: 999 }}>{urgency.label}</span>
-                                <span style={{ fontSize: 10.5, color: "#8C7D6B" }}>{t.subject}</span>
+                                <span style={{ fontSize: 10.5, color: T.ink3 }}>{t.subject}</span>
                               </div>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2B2018" }}>{t.topic}</div>
-                              <div style={{ fontSize: 11, color: "#8C7D6B" }}>Last studied {t.daysSince} day{t.daysSince === 1 ? "" : "s"} ago</div>
+                              <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{t.topic}</div>
+                              <div style={{ fontSize: 11, color: T.ink3 }}>Last studied {t.daysSince} day{t.daysSince === 1 ? "" : "s"} ago</div>
                             </div>
                             <button
                               onClick={() => startRecallCheck(t.subject, t.topic)}
@@ -3460,17 +3461,17 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           })()}
 
           {view === "studyplan" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: "1px solid #E4E2DA", padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
               {!studyExamDate || studyPlanStep === "setup" ? (
                 <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <Target size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>Study Plan</div>
-                  <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 22 }}>When is your {exam} exam?</div>
+                  <Target size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Study Plan</div>
+                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>When is your {exam} exam?</div>
                   <input
                     type="date"
                     value={studyExamDate}
                     onChange={(e) => setStudyExamDate(e.target.value)}
-                    style={{ padding: "12px 16px", borderRadius: 10, border: "1.5px solid #E4E2DA", fontSize: 14, color: "#2B2018", marginBottom: 18 }}
+                    style={{ padding: "12px 16px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 14, color: T.ink, marginBottom: 18 }}
                   />
                   <div>
                     <button
@@ -3484,14 +3485,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         }
                         setStudyPlanStep("analysis");
                       }}
-                      style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: studyExamDate ? ACCENT : "#E4E2DA", color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: studyExamDate ? "pointer" : "not-allowed" }}
+                      style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: studyExamDate ? ACCENT : T.rule, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: studyExamDate ? "pointer" : "not-allowed" }}
                     >
                       Continue
                     </button>
                   </div>
                 </div>
               ) : studyPlanStep === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: "#8C7D6B", fontSize: 13.5 }}>Building your personalized study plan…</div>
+                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Building your personalized study plan…</div>
               ) : studyPlanStep === "plan" ? (() => {
                 const allSubjects = [...new Set(studyPlan.map((d) => d.subject))];
                 const totalTasks = studyPlan.reduce((sum, d) => sum + (d.tasks?.length || 0), 0);
@@ -3512,7 +3513,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 return (
                   <div>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 8 }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018" }}>Your {studyPlan.length}-Day Plan</div>
+                      <div style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>Your {studyPlan.length}-Day Plan</div>
                       <div
                         onClick={() => {
                           localStorage.removeItem("ibuddie_exam_date");
@@ -3526,7 +3527,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             );
                           }
                         }}
-                        style={{ fontSize: 12, color: "#8C7D6B", cursor: "pointer", textDecoration: "underline" }}
+                        style={{ fontSize: 12, color: T.ink3, cursor: "pointer", textDecoration: "underline" }}
                       >
                         Change exam date
                       </div>
@@ -3536,7 +3537,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     <div style={{ display: "flex", gap: 24, alignItems: "center", marginBottom: 24, flexWrap: "wrap" }}>
                       <div style={{ position: "relative", width: 110, height: 110, flexShrink: 0 }}>
                         <svg width={110} height={110} style={{ transform: "rotate(-90deg)" }}>
-                          <circle cx={55} cy={55} r={RING_R} fill="none" stroke="#E4E2DA" strokeWidth={10} />
+                          <circle cx={55} cy={55} r={RING_R} fill="none" stroke={T.rule} strokeWidth={10} />
                           <circle
                             cx={55} cy={55} r={RING_R} fill="none" stroke={ACCENT} strokeWidth={10} strokeLinecap="round"
                             strokeDasharray={RING_C} strokeDashoffset={RING_C - (overallPercent / 100) * RING_C}
@@ -3544,18 +3545,18 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           />
                         </svg>
                         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                          <div style={{ fontSize: 20, fontWeight: 800, color: "#2B2018" }}>{overallPercent}%</div>
-                          <div style={{ fontSize: 9, color: "#8C7D6B" }}>{completedCount}/{totalTasks} tasks</div>
+                          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>{overallPercent}%</div>
+                          <div style={{ fontSize: 9, color: T.ink3 }}>{completedCount}/{totalTasks} tasks</div>
                         </div>
                       </div>
                       <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 10 }}>
                         {subjectStats.map((s) => (
                           <div key={s.subject}>
                             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: "#2B2018" }}>{s.subject}</span>
-                              <span style={{ fontSize: 11, color: "#8C7D6B" }}>{s.done}/{s.total}</span>
+                              <span style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>{s.subject}</span>
+                              <span style={{ fontSize: 11, color: T.ink3 }}>{s.done}/{s.total}</span>
                             </div>
-                            <div style={{ height: 5, borderRadius: 999, background: "#E4E2DA", overflow: "hidden" }}>
+                            <div style={{ height: 5, borderRadius: 999, background: T.rule, overflow: "hidden" }}>
                               <div style={{ height: "100%", width: `${s.percent}%`, background: ACCENT, borderRadius: 999 }} />
                             </div>
                           </div>
@@ -3577,16 +3578,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             onClick={() => setSelectedStudyDay(d.day)}
                             style={{
                               flexShrink: 0, width: 52, padding: "8px 0", borderRadius: 10, textAlign: "center", cursor: "pointer",
-                              background: isSelected ? ACCENT : "#F9F9F7",
-                              border: isToday && !isSelected ? `1.5px solid ${ACCENT}` : "1px solid #E4E2DA",
+                              background: isSelected ? ACCENT : T.paper,
+                              border: isToday && !isSelected ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`,
                             }}
                           >
-                            <div style={{ fontSize: 9, fontWeight: 700, color: isSelected ? "#fff" : "#8C7D6B" }}>DAY</div>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: isSelected ? "#fff" : "#2B2018", marginBottom: 3 }}>{d.day}</div>
+                            <div style={{ fontSize: 9, fontWeight: 700, color: isSelected ? "#fff" : T.ink3 }}>DAY</div>
+                            <div style={{ fontSize: 14, fontWeight: 800, color: isSelected ? "#fff" : T.ink, marginBottom: 3 }}>{d.day}</div>
                             {isFullyDone ? (
-                              <CheckCircle2 size={12} color={isSelected ? "#fff" : "#2F6B4A"} style={{ margin: "0 auto" }} />
+                              <CheckCircle2 size={12} color={isSelected ? "#fff" : T.green} style={{ margin: "0 auto" }} />
                             ) : (
-                              <div style={{ width: 5, height: 5, borderRadius: "50%", margin: "0 auto", background: isSelected ? "#fff" : "#E4E2DA" }} />
+                              <div style={{ width: 5, height: 5, borderRadius: "50%", margin: "0 auto", background: isSelected ? "#fff" : T.rule }} />
                             )}
                           </div>
                         );
@@ -3595,13 +3596,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                     {/* Selected day detail */}
                     {currentDay && (
-                      <div style={{ border: "1px solid #E4E2DA", borderRadius: 14, padding: 18, marginBottom: 18 }}>
+                      <div style={{ border: `1px solid ${T.rule}`, borderRadius: 14, padding: 18, marginBottom: 18 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                          <div style={{ fontSize: 10, fontWeight: 700, color: "#8F6A08", textTransform: "uppercase" }}>{currentDay.subject}</div>
-                          {currentDay.difficulty && <span style={{ fontSize: 9, fontWeight: 700, color: "#8C7D6B", background: "#F9F9F7", border: "1px solid #E4E2DA", padding: "1px 7px", borderRadius: 999 }}>{currentDay.difficulty}</span>}
+                          <div style={{ fontSize: 10, fontWeight: 700, color: T.goldDark, textTransform: "uppercase" }}>{currentDay.subject}</div>
+                          {currentDay.difficulty && <span style={{ fontSize: 9, fontWeight: 700, color: T.ink3, background: T.paper, border: `1px solid ${T.rule}`, padding: "1px 7px", borderRadius: 999 }}>{currentDay.difficulty}</span>}
                         </div>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: "#2B2018", marginBottom: 2 }}>{currentDay.topic || currentDay.focus}</div>
-                        {currentDay.timeEstimate && <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 14 }}>~{currentDay.timeEstimate}</div>}
+                        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, marginBottom: 2 }}>{currentDay.topic || currentDay.focus}</div>
+                        {currentDay.timeEstimate && <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 14 }}>~{currentDay.timeEstimate}</div>}
                         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: currentDay.note ? 12 : 0 }}>
                           {(currentDay.tasks || []).map((task, ti) => {
                             const done = !!studyPlanCompletedTasks[`${currentDay.day}-${ti}`];
@@ -3609,25 +3610,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                               <div
                                 key={ti}
                                 onClick={() => toggleStudyTaskComplete(currentDay.day, ti)}
-                                style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 12px", borderRadius: 9, cursor: "pointer", background: done ? "#F2F2F0" : "#F9F9F7", border: "1px solid #E4E2DA" }}
+                                style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 12px", borderRadius: 9, cursor: "pointer", background: done ? T.sunk : T.paper, border: `1px solid ${T.rule}` }}
                               >
-                                {done ? <CheckCircle2 size={17} color="#2F6B4A" style={{ flexShrink: 0 }} /> : <div style={{ width: 17, height: 17, borderRadius: "50%", border: "1.5px solid #E4E2DA", flexShrink: 0 }} />}
-                                <span style={{ fontSize: 12.5, color: "#2B2018", textDecoration: done ? "line-through" : "none", opacity: done ? 0.6 : 1 }}>{task}</span>
+                                {done ? <CheckCircle2 size={17} color={T.green} style={{ flexShrink: 0 }} /> : <div style={{ width: 17, height: 17, borderRadius: "50%", border: `1.5px solid ${T.rule}`, flexShrink: 0 }} />}
+                                <span style={{ fontSize: 12.5, color: T.ink, textDecoration: done ? "line-through" : "none", opacity: done ? 0.6 : 1 }}>{task}</span>
                               </div>
                             );
                           })}
                         </div>
-                        {currentDay.note && <div style={{ fontSize: 11.5, color: "#8C7D6B", fontStyle: "italic" }}>{currentDay.note}</div>}
+                        {currentDay.note && <div style={{ fontSize: 11.5, color: T.ink3, fontStyle: "italic" }}>{currentDay.note}</div>}
                       </div>
                     )}
 
                     {/* Focus topic */}
                     {focusEntry && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: "#B8860B0D", border: `1px solid ${ACCENT}33`, marginBottom: 18 }}>
-                        <Target size={22} color="#B8860B" style={{ flexShrink: 0 }} />
+                      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 18 }}>
+                        <Target size={22} color={T.gold} style={{ flexShrink: 0 }} />
                         <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{focusEntry[1][0]?.topic}</div>
-                          <div style={{ fontSize: 11.5, color: "#8C7D6B" }}>You're weakest here — based on your doubts and mock test results</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{focusEntry[1][0]?.topic}</div>
+                          <div style={{ fontSize: 11.5, color: T.ink3 }}>You're weakest here — based on your doubts and mock test results</div>
                         </div>
                         <button
                           onClick={() => {
@@ -3645,7 +3646,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                     <button
                       onClick={generateStudyPlan}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                     >
                       <RotateCcw size={15} /> Regenerate Plan
                     </button>
@@ -3657,8 +3658,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 const examHasPassed = new Date(studyExamDate) <= new Date();
                 return (
                   <div style={{ margin: "auto", textAlign: "center", maxWidth: 420 }}>
-                    <Target size={28} color="#B8860B" style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>
+                    <Target size={28} color={T.gold} style={{ marginBottom: 14 }} />
+                    <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>
                       {examHasPassed
                         ? "Exam date has passed"
                         : `${Math.max(1, Math.ceil((new Date(studyExamDate) - new Date()) / 86400000))} days until ${exam}`}
@@ -3670,27 +3671,27 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           setStudyExamDate("");
                           setStudyPlanStep("setup");
                         }}
-                        style={{ fontSize: 12.5, color: "#8F6A08", fontWeight: 700, cursor: "pointer", textDecoration: "underline", marginBottom: 18 }}
+                        style={{ fontSize: 12.5, color: T.goldDark, fontWeight: 700, cursor: "pointer", textDecoration: "underline", marginBottom: 18 }}
                       >
                         Update your exam date →
                       </div>
                     )}
                     {!hasData ? (
-                      <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 6 }}>
+                      <div style={{ fontSize: 13, color: T.ink3, marginBottom: 6 }}>
                         Ask a few doubts in Doubt Desk first — your study plan is built from the topics you've actually struggled with, and there's no history yet.
                       </div>
                     ) : (
                       <>
-                        <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 20 }}>Based on your real doubt history, here's what you've asked about most:</div>
+                        <div style={{ fontSize: 13, color: T.ink3, marginBottom: 20 }}>Based on your real doubt history, here's what you've asked about most:</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24, textAlign: "left" }}>
                           {Object.entries(weakTopics).map(([subj, topics]) => (
                             <div key={subj}>
-                              <div style={{ fontSize: 11, fontWeight: 800, color: "#8F6A08", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>{subj}</div>
+                              <div style={{ fontSize: 11, fontWeight: 800, color: T.goldDark, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>{subj}</div>
                               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                                 {topics.map((t) => (
-                                  <div key={t.topic} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderRadius: 8, background: "#F9F9F7", border: "1px solid #E4E2DA" }}>
-                                    <span style={{ fontSize: 12.5, color: "#2B2018" }}>{t.topic}</span>
-                                    <span style={{ fontSize: 10.5, fontWeight: 700, color: "#8C7D6B" }}>weakness score: {t.count}</span>
+                                  <div key={t.topic} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderRadius: 8, background: T.paper, border: `1px solid ${T.rule}` }}>
+                                    <span style={{ fontSize: 12.5, color: T.ink }}>{t.topic}</span>
+                                    <span style={{ fontSize: 10.5, fontWeight: 700, color: T.ink3 }}>weakness score: {t.count}</span>
                                   </div>
                                 ))}
                               </div>
@@ -3719,40 +3720,40 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               onClick={() => setAchievementsOpen(false)}
               style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}
             >
-              <div onClick={(e) => e.stopPropagation()} style={{ background: "#FFFFFF", borderRadius: 18, padding: 24, width: 380, maxHeight: "85vh", overflowY: "auto" }}>
+              <div onClick={(e) => e.stopPropagation()} style={{ background: T.card, borderRadius: 18, padding: 24, width: 380, maxHeight: "85vh", overflowY: "auto" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018" }}>Your Progress</div>
-                  <XCircle size={18} color="#8C7D6B" style={{ cursor: "pointer" }} onClick={() => setAchievementsOpen(false)} />
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>Your Progress</div>
+                  <XCircle size={18} color={T.ink3} style={{ cursor: "pointer" }} onClick={() => setAchievementsOpen(false)} />
                 </div>
 
                 <div style={{ display: "flex", gap: 10, marginBottom: 22 }}>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#FFF4E9" }}>
                     <Flame size={20} color="#D9720D" fill="#D9720D" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{streakData.current}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Day Streak</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{streakData.current}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Day Streak</div>
                   </div>
-                  <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#F2F2F0" }}>
-                    <Award size={20} color="#8F6A08" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{streakData.longest}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Best Streak</div>
+                  <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: T.sunk }}>
+                    <Award size={20} color={T.goldDark} style={{ marginBottom: 4 }} />
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{streakData.longest}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Best Streak</div>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#EBF3EE" }}>
-                    <Sparkles size={20} color="#2F6B4A" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#2B2018" }}>{xp}</div>
-                    <div style={{ fontSize: 10, color: "#8C7D6B" }}>Total XP</div>
+                    <Sparkles size={20} color={T.green} style={{ marginBottom: 4 }} />
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{xp}</div>
+                    <div style={{ fontSize: 10, color: T.ink3 }}>Total XP</div>
                   </div>
                 </div>
 
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 12 }}>
                   Badges ({badges.length}/{BADGE_DEFS.length})
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   {BADGE_DEFS.map((b) => {
                     const earned = badges.includes(b.id);
                     return (
-                      <div key={b.id} style={{ padding: "12px 10px", borderRadius: 10, border: "1px solid #E4E2DA", background: earned ? "#B8860B0D" : "#F9F9F7", textAlign: "center", opacity: earned ? 1 : 0.5 }}>
+                      <div key={b.id} style={{ padding: "12px 10px", borderRadius: 10, border: `1px solid ${T.rule}`, background: earned ? `${T.gold}0D` : T.paper, textAlign: "center", opacity: earned ? 1 : 0.5 }}>
                         <div style={{ fontSize: 22, marginBottom: 4, filter: earned ? "none" : "grayscale(1)" }}>{b.emoji}</div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: "#2B2018" }}>{b.label}</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: T.ink }}>{b.label}</div>
                       </div>
                     );
                   })}
@@ -3764,17 +3765,17 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           {/* Recall Check modal */}
           {recallCheck && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
-              <div style={{ background: "#FFFFFF", borderRadius: 18, padding: 24, width: 420, maxHeight: "85vh", overflowY: "auto" }}>
+              <div style={{ background: T.card, borderRadius: 18, padding: 24, width: 420, maxHeight: "85vh", overflowY: "auto" }}>
                 {recallCheck.status === "loading" ? (
-                  <div style={{ textAlign: "center", padding: "30px 0", color: "#8C7D6B", fontSize: 13.5 }}>Building your recall check on {recallCheck.topic}…</div>
+                  <div style={{ textAlign: "center", padding: "30px 0", color: T.ink3, fontSize: 13.5 }}>Building your recall check on {recallCheck.topic}…</div>
                 ) : recallCheck.status === "active" ? (
                   <div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "#8F6A08", textTransform: "uppercase" }}>{recallCheck.topic}</div>
-                      <XCircle size={17} color="#8C7D6B" style={{ cursor: "pointer" }} onClick={() => setRecallCheck(null)} />
+                      <div style={{ fontSize: 11, fontWeight: 700, color: T.goldDark, textTransform: "uppercase" }}>{recallCheck.topic}</div>
+                      <XCircle size={17} color={T.ink3} style={{ cursor: "pointer" }} onClick={() => setRecallCheck(null)} />
                     </div>
-                    <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 16 }}>Question {recallCheck.currentIndex + 1} of {recallCheck.questions.length}</div>
-                    <div style={{ fontSize: 14.5, fontWeight: 600, color: "#2B2018", marginBottom: 16 }}>{recallCheck.questions[recallCheck.currentIndex].question}</div>
+                    <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 16 }}>Question {recallCheck.currentIndex + 1} of {recallCheck.questions.length}</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginBottom: 16 }}>{recallCheck.questions[recallCheck.currentIndex].question}</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20 }}>
                       {recallCheck.questions[recallCheck.currentIndex].options.map((opt, oi) => (
                         <div
@@ -3782,8 +3783,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           onClick={() => answerRecallQuestion(oi)}
                           style={{
                             padding: "11px 14px", borderRadius: 10, cursor: "pointer", fontSize: 13,
-                            border: recallCheck.answers[recallCheck.currentIndex] === oi ? "1.5px solid #B8860B" : "1px solid #E4E2DA",
-                            background: recallCheck.answers[recallCheck.currentIndex] === oi ? "#B8860B14" : "#F9F9F7",
+                            border: recallCheck.answers[recallCheck.currentIndex] === oi ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`,
+                            background: recallCheck.answers[recallCheck.currentIndex] === oi ? `${T.gold}14` : T.paper,
                           }}
                         >
                           {opt}
@@ -3794,7 +3795,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <button
                         disabled={recallCheck.answers[recallCheck.currentIndex] === undefined}
                         onClick={() => setRecallCheck((prev) => ({ ...prev, currentIndex: prev.currentIndex + 1 }))}
-                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
+                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? T.rule : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
                       >
                         Next
                       </button>
@@ -3802,7 +3803,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <button
                         disabled={recallCheck.answers[recallCheck.currentIndex] === undefined}
                         onClick={finishRecallCheck}
-                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? "#E4E2DA" : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
+                        style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "none", background: recallCheck.answers[recallCheck.currentIndex] === undefined ? T.rule : ACCENT, color: "#fff", fontWeight: 700, fontSize: 13.5, cursor: recallCheck.answers[recallCheck.currentIndex] === undefined ? "not-allowed" : "pointer" }}
                       >
                         Finish
                       </button>
@@ -3810,12 +3811,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                 ) : (
                   <div style={{ textAlign: "center" }}>
-                    <CheckCircle2 size={28} color="#2F6B4A" style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 16, fontWeight: 700, color: "#2B2018", marginBottom: 4 }}>{recallCheck.score}/{recallCheck.questions.length} correct</div>
-                    <div style={{ fontSize: 12.5, color: "#8C7D6B", marginBottom: 18 }}>{recallCheck.topic} is refreshed — it'll come back around again in a few days.</div>
+                    <CheckCircle2 size={28} color={T.green} style={{ marginBottom: 10 }} />
+                    <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{recallCheck.score}/{recallCheck.questions.length} correct</div>
+                    <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 18 }}>{recallCheck.topic} is refreshed — it'll come back around again in a few days.</div>
                     <button
                       onClick={() => setRecallCheck(null)}
-                      style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: "1px solid #E4E2DA", background: "#FFFFFF", color: "#2B2018", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
+                      style={{ width: "100%", padding: "11px 0", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
                     >
                       Done
                     </button>
@@ -3827,7 +3828,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* New badge toast */}
           {newBadgeToast && (
-            <div style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: "#2B2018", color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
+            <div style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: T.ink, color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
               <span style={{ fontSize: 20 }}>{newBadgeToast.emoji}</span>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700 }}>Badge Earned!</div>
@@ -3902,17 +3903,17 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               Not dismissable by clicking away: signing in is the only way on from here. */}
           {guestLimitOpen && isGuest && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
-              <div style={{ background: "#FFFFFF", borderRadius: 18, padding: 26, width: 360 }}>
-                <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018", marginBottom: 6 }}>{GUEST_LIMIT_TITLE}</div>
-                <div style={{ fontSize: 13.5, color: "#8C7D6B", marginBottom: 20 }}>{GUEST_LIMIT_SUBTITLE}</div>
+              <div style={{ background: T.card, borderRadius: 18, padding: 26, width: 360 }}>
+                <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{GUEST_LIMIT_TITLE}</div>
+                <div style={{ fontSize: 13.5, color: T.ink3, marginBottom: 20 }}>{GUEST_LIMIT_SUBTITLE}</div>
 
                 <button
                   onClick={handleGuestGoogleSignIn}
                   disabled={guestGoogleBusy}
                   style={{
                     width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
-                    padding: "12px 0", borderRadius: 12, border: "1px solid #E4E2DA", background: "#FFFFFF",
-                    fontWeight: 600, fontSize: 14, color: "#2B2018", cursor: guestGoogleBusy ? "default" : "pointer", marginBottom: 10,
+                    padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card,
+                    fontWeight: 600, fontSize: 14, color: T.ink, cursor: guestGoogleBusy ? "default" : "pointer", marginBottom: 10,
                   }}
                 >
                   <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 01-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.84.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 009 18z"/><path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 013.68 9c0-.59.1-1.17.27-1.7V4.97H.98A9 9 0 000 9c0 1.45.35 2.83.98 4.03l2.97-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 00.98 4.97l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58z"/></svg>
@@ -3932,7 +3933,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 </button>
 
                 {guestLimitError && (
-                  <div style={{ color: "#B23B3B", fontSize: 12.5, marginTop: 12, textAlign: "center" }}>{guestLimitError}</div>
+                  <div style={{ color: T.red, fontSize: 12.5, marginTop: 12, textAlign: "center" }}>{guestLimitError}</div>
                 )}
               </div>
             </div>

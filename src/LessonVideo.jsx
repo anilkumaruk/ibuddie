@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Play, CheckCircle2, ArrowLeft, Film, SkipForward, RotateCcw, Smartphone, Monitor } from "lucide-react";
 import { authHeaders } from "./apiAuth.js";
 import { fmt, store, read, posKey, doneKey, progressOf, WATCHED_AT } from "./lessonProgress.js";
+import { T } from "./theme.js";
 
 // Video lessons inside AI Lecture: a lesson list and a player. Catalog + presigned R2 URLs
 // come from /api/lesson-videos (see AiLecture.jsx). Watch progress is kept per device in
@@ -11,13 +12,13 @@ import { fmt, store, read, posKey, doneKey, progressOf, WATCHED_AT } from "./les
 // "half" (50%) and "complete" (90% or the end) — each at most once per lesson per day on
 // this device, so re-watching or scrubbing doesn't inflate the numbers.
 
-const INK = "#17140F";
-const TEXT = "#2B2018";
-const MUTED = "#8C7D6B";
-const BORDER = "#E4E2DA";
-const GOLD = "#B8860B";
-const GOLD_DARK = "#8F6A08";
-const GREEN = "#2F6B4A";
+const INK = T.ink;
+const TEXT = T.ink;
+const MUTED = T.ink3;
+const BORDER = T.rule;
+const GOLD = T.gold;
+const GOLD_DARK = T.goldDark;
+const GREEN = T.green;
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 const STARTED_AFTER_SEC = 3;
@@ -57,16 +58,16 @@ export function VideoLessonList({ lessons, onPlay, title, compact }) {
             <button
               key={l.code}
               onClick={() => onPlay(l.code)}
-              style={{ textAlign: "left", border: `1px solid ${BORDER}`, borderRadius: 12, padding: 0, background: "#FFFFFF", cursor: "pointer", overflow: "hidden", fontFamily: "inherit", display: compact ? "flex" : "block" }}
+              style={{ textAlign: "left", border: `1px solid ${BORDER}`, borderRadius: 12, padding: 0, background: T.card, cursor: "pointer", overflow: "hidden", fontFamily: "inherit", display: compact ? "flex" : "block" }}
             >
               <div style={{ position: "relative", aspectRatio: "16 / 9", width: compact ? 132 : "100%", flexShrink: 0, background: INK }}>
                 {l.poster && <img src={l.poster} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                 <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(23,20,15,0.72)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <Play size={16} color="#FFFFFF" fill="#FFFFFF" style={{ marginLeft: 2 }} />
+                    <Play size={16} color={T.card} fill={T.card} style={{ marginLeft: 2 }} />
                   </div>
                 </div>
-                {l.durationSec && <span style={{ position: "absolute", right: 6, bottom: 6, fontSize: 10.5, fontWeight: 700, color: "#FFFFFF", background: "rgba(23,20,15,0.78)", borderRadius: 4, padding: "1px 5px" }}>{fmt(l.durationSec)}</span>}
+                {l.durationSec && <span style={{ position: "absolute", right: 6, bottom: 6, fontSize: 10.5, fontWeight: 700, color: T.card, background: "rgba(23,20,15,0.78)", borderRadius: 4, padding: "1px 5px" }}>{fmt(l.durationSec)}</span>}
                 {progress > 0 && (
                   <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: "rgba(255,255,255,0.35)" }}>
                     <div style={{ width: `${progress * 100}%`, height: "100%", background: progress === 1 ? "#4CAF7A" : GOLD }} />
@@ -185,7 +186,7 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
   return (
     <div style={{ maxWidth: isPortrait ? 760 : 1000, margin: "0 auto", width: "100%" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        <button onClick={onBack} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 10, border: `1px solid ${BORDER}`, background: "#FFFFFF", color: TEXT, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+        <button onClick={onBack} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 10, border: `1px solid ${BORDER}`, background: T.card, color: TEXT, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
           <ArrowLeft size={14} /> Chapters
         </button>
         <div style={{ flex: 1, minWidth: 180 }}>
@@ -193,9 +194,9 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
           <div style={{ fontSize: 17, fontWeight: 700, color: TEXT }}>{lesson.title}</div>
         </div>
         {both && (
-          <div style={{ display: "flex", gap: 4, background: "#F7F5EF", borderRadius: 10, padding: 3 }}>
+          <div style={{ display: "flex", gap: 4, background: T.paper, borderRadius: 10, padding: 3 }}>
             {[["landscape", Monitor, "Wide"], ["portrait", Smartphone, "Phone"]].map(([v, Icon, label]) => (
-              <button key={v} onClick={() => setVariant(v)} title={`${label} version`} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", background: variant === v ? INK : "transparent", color: variant === v ? "#FFFFFF" : MUTED }}>
+              <button key={v} onClick={() => setVariant(v)} title={`${label} version`} style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", background: variant === v ? INK : "transparent", color: variant === v ? T.card : MUTED }}>
                 <Icon size={13} /> {label}
               </button>
             ))}
@@ -223,16 +224,16 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
             style={{ width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 14, display: "block" }}
           />
           {ended && (
-            <div style={{ position: "absolute", inset: 0, borderRadius: 14, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: "#FFFFFF", padding: 16, textAlign: "center" }}>
+            <div style={{ position: "absolute", inset: 0, borderRadius: 14, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: T.card, padding: 16, textAlign: "center" }}>
               <CheckCircle2 size={30} color="#4CAF7A" />
               <div style={{ fontSize: 15, fontWeight: 700 }}>Lesson complete</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 {next && (
-                  <button onClick={() => onSelect(next.code)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "none", background: GOLD, color: "#FFFFFF", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+                  <button onClick={() => onSelect(next.code)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "none", background: GOLD, color: T.card, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
                     <SkipForward size={15} /> Next: {next.title}
                   </button>
                 )}
-                <button onClick={() => { setEnded(false); videoRef.current.currentTime = 0; videoRef.current.play().catch(() => {}); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: "#FFFFFF", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+                <button onClick={() => { setEnded(false); videoRef.current.currentTime = 0; videoRef.current.play().catch(() => {}); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: T.card, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
                   <RotateCcw size={14} /> Watch again
                 </button>
               </div>
@@ -244,7 +245,7 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect }
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
             <span style={{ fontSize: 12, color: MUTED, fontWeight: 600 }}>Speed</span>
             {SPEEDS.map((s) => (
-              <button key={s} onClick={() => setSpeed(s)} style={{ padding: "4px 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", border: speed === s ? `1.5px solid ${GOLD}` : `1px solid ${BORDER}`, background: speed === s ? "#B8860B14" : "#FFFFFF", color: speed === s ? GOLD_DARK : TEXT }}>{s}×</button>
+              <button key={s} onClick={() => setSpeed(s)} style={{ padding: "4px 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", border: speed === s ? `1.5px solid ${GOLD}` : `1px solid ${BORDER}`, background: speed === s ? `${T.gold}14` : T.card, color: speed === s ? GOLD_DARK : TEXT }}>{s}×</button>
             ))}
             {resumedAt !== null && (
               <span style={{ fontSize: 12, color: MUTED, marginLeft: "auto" }}>

@@ -5,19 +5,20 @@ import { topicCode } from "../lib/lessonVideos.js";
 import { authHeaders } from "./apiAuth.js";
 import { LessonVideoPlayer } from "./LessonVideo.jsx";
 import { progressOf, fmt } from "./lessonProgress.js";
+import { T } from "./theme.js";
 
 // AI Lecture = the video lesson library, laid out chapter-wise and then topic-wise from the
 // Karnataka PUC topic map (src/data/topicMap.js). Every topic is listed; topics with an
 // uploaded video play it, the rest say "Coming soon". Videos come from /api/lesson-videos
 // (one catalog read per subject, with presigned R2 URLs).
 
-const INK = "#17140F";
-const TEXT = "#2B2018";
-const MUTED = "#8C7D6B";
-const BORDER = "#E4E2DA";
-const GOLD = "#B8860B";
-const GOLD_DARK = "#8F6A08";
-const GREEN = "#2F6B4A";
+const INK = T.ink;
+const TEXT = T.ink;
+const MUTED = T.ink3;
+const BORDER = T.rule;
+const GOLD = T.gold;
+const GOLD_DARK = T.goldDark;
+const GREEN = T.green;
 
 const YEARS = [{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }];
 
@@ -96,10 +97,10 @@ export default function AiLecture({ subject, isGeneral }) {
   return (
     <div
       className="ibuddie-chat-card"
-      style={{ flex: 1, background: "#FFFFFF", borderRadius: 18, border: `1px solid ${BORDER}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}
+      style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${BORDER}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}
     >
       <style>{`
-        .ailecture-topic:hover { background: #F9F9F7; }
+        .ailecture-topic:hover { background: ${T.paper}; }
         .ailecture-chapter:hover { background: #FBFAF6; }
       `}</style>
 
@@ -142,7 +143,7 @@ export default function AiLecture({ subject, isGeneral }) {
                 <button
                   key={p.id}
                   onClick={() => { setPucYear(p.id); setOpen(new Set()); }}
-                  style={{ padding: "6px 13px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 700, fontFamily: "inherit", border: pucYear === p.id ? `1.5px solid ${GOLD}` : `1px solid ${BORDER}`, background: pucYear === p.id ? "#B8860B14" : "#FFFFFF", color: pucYear === p.id ? GOLD_DARK : TEXT }}
+                  style={{ padding: "6px 13px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 700, fontFamily: "inherit", border: pucYear === p.id ? `1.5px solid ${GOLD}` : `1px solid ${BORDER}`, background: pucYear === p.id ? `${T.gold}14` : T.card, color: pucYear === p.id ? GOLD_DARK : TEXT }}
                 >
                   {p.label}
                 </button>
@@ -170,9 +171,9 @@ export default function AiLecture({ subject, isGeneral }) {
                     <button
                       className="ailecture-chapter"
                       onClick={() => toggle(ch.no)}
-                      style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "13px 14px", border: "none", background: "#FFFFFF", cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
+                      style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "13px 14px", border: "none", background: T.card, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
                     >
-                      <div style={{ width: 30, height: 30, borderRadius: 8, flexShrink: 0, background: ch.videos.length ? "#B8860B18" : "#F3F1EC", color: ch.videos.length ? GOLD_DARK : MUTED, fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <div style={{ width: 30, height: 30, borderRadius: 8, flexShrink: 0, background: ch.videos.length ? `${T.gold}18` : "#F3F1EC", color: ch.videos.length ? GOLD_DARK : MUTED, fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>
                         {ch.no}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -228,16 +229,16 @@ function TopicRow({ chapterNo, topic, loaded, onPlay }) {
     <button
       className="ailecture-topic"
       onClick={() => onPlay(v.code)}
-      style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", border: "none", borderTop: `1px solid #F1EFE9`, background: "#FFFFFF", cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
+      style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", border: "none", borderTop: `1px solid #F1EFE9`, background: T.card, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
     >
       <div style={{ position: "relative", width: 96, aspectRatio: "16 / 9", borderRadius: 7, overflow: "hidden", flexShrink: 0, background: INK }}>
         {v.poster && <img src={v.poster} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div style={{ width: 26, height: 26, borderRadius: "50%", background: "rgba(23,20,15,0.72)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Play size={12} color="#FFFFFF" fill="#FFFFFF" style={{ marginLeft: 2 }} />
+            <Play size={12} color={T.card} fill={T.card} style={{ marginLeft: 2 }} />
           </div>
         </div>
-        {v.durationSec ? <span style={{ position: "absolute", right: 4, bottom: 4, fontSize: 9.5, fontWeight: 700, color: "#FFFFFF", background: "rgba(23,20,15,0.78)", borderRadius: 3, padding: "0 4px" }}>{fmt(v.durationSec)}</span> : null}
+        {v.durationSec ? <span style={{ position: "absolute", right: 4, bottom: 4, fontSize: 9.5, fontWeight: 700, color: T.card, background: "rgba(23,20,15,0.78)", borderRadius: 3, padding: "0 4px" }}>{fmt(v.durationSec)}</span> : null}
         {progress > 0 && (
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: "rgba(255,255,255,0.35)" }}>
             <div style={{ width: `${progress * 100}%`, height: "100%", background: progress === 1 ? "#4CAF7A" : GOLD }} />
