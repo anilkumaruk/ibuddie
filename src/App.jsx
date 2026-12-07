@@ -4,7 +4,7 @@ import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
   ChevronDown, ChevronLeft, Copy, Check,
   History,
-  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, Target, Flame, Award, Sparkles, Sigma, Brain, Zap,
+  Timer, CheckCircle2, XCircle, RotateCcw, Target, Flame, Award, Sparkles, Zap,
   Volume2, VolumeX, Loader2,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
@@ -19,7 +19,6 @@ import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
 import AvatarWidget from "./AvatarWidget.jsx";
 import VoiceCallModal from "./VoiceCallModal.jsx";
 import AiLecture from "./AiLecture.jsx";
-import { renderFormula } from "./renderFormula.jsx";
 import CollegeHub from "./CollegeHub.jsx";
 import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
@@ -42,6 +41,10 @@ import MockTest from "./practice/MockTest.jsx";
 import PyqBank from "./practice/PyqBank.jsx";
 import VoiceViva from "./practice/VoiceViva.jsx";
 import RankPredictor from "./practice/RankPredictor.jsx";
+import StudyWithMe from "./lectures/StudyWithMe.jsx";
+import ImportantTopics from "./topics/ImportantTopics.jsx";
+import FormulaBank from "./topics/FormulaBank.jsx";
+import Revision from "./topics/Revision.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { T } from "./theme.js";
 
@@ -100,8 +103,7 @@ const BADGE_DEFS = [
   { id: "focus_5hr", label: "5 Hours Focused", emoji: "📚", check: (s) => s.totalStudyMinutes >= 300 },
   { id: "focus_20hr", label: "20 Hours Focused", emoji: "🏆", check: (s) => s.totalStudyMinutes >= 1200 },
 ];
-const ACCENT = T.ink; // landing page's "ink"
-const GREEN = T.green; // landing page's checkmark green
+const ACCENT = T.ink; // landing page's "ink" // landing page's checkmark green
 
 // Direct links to the actual original PDF papers (unprocessed, exactly as printed),
 // hosted in the ibuddie-pyq GitHub repo. Keyed as `${exam}_${year}_${setNumber}`.
@@ -147,6 +149,7 @@ const VIEW_DATA = {
   mocktest: ["mockTests"],
   studyplan: ["mockTests", "studyPlan"],
   revision: ["mockTests", "topicReviews"],
+  topicshub: ["mockTests", "topicReviews"],
   studywithme: ["studyPlan"],
 };
 
@@ -363,6 +366,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     subjectId: "physics",
     topic: "",
     secondsLeft: 0,
+    paused: false,
   });
   const [vivaCallOpen, setVivaCallOpen] = useState(false);
   const [vivaSetup, setVivaSetup] = useState({ subjectId: "physics", topic: "", purpose: "neet" });
@@ -723,7 +727,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // keeps running in the background if the student switches to Doubt Desk to
   // ask the mentor something, so the timer really does "stay with them".
   useEffect(() => {
-    if (studySession.status !== "active") return;
+    if (studySession.status !== "active" || studySession.paused) return;
     if (studySession.secondsLeft <= 0) {
       finishStudySession();
       return;
@@ -733,7 +737,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     }, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studySession.status, studySession.secondsLeft]);
+  }, [studySession.status, studySession.secondsLeft, studySession.paused]);
 
   // Paywall check only — does NOT consume usage. Call this before the fetch;
   // call consumeUsage() separately, only after a request actually succeeds,
@@ -851,7 +855,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function startStudySession() {
-    setStudySession((prev) => ({ ...prev, status: "active", secondsLeft: prev.durationMinutes * 60 }));
+    setStudySession((prev) => ({ ...prev, status: "active", paused: false, secondsLeft: prev.durationMinutes * 60 }));
   }
 
   function finishStudySession() {
@@ -860,7 +864,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function resetStudySession() {
-    setStudySession({ status: "setup", durationMinutes: studyMinutes, subjectId: "physics", topic: "", secondsLeft: 0 });
+    setStudySession({ status: "setup", durationMinutes: studyMinutes, subjectId: "physics", topic: "", secondsLeft: 0, paused: false });
   }
 
   function formatStudyTimer(seconds) {
@@ -2054,7 +2058,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Subject cards + exam pills */}
-          <div style={{ display: ["college", "doubt", "pyq", "voiceviva", "rankpredictor"].includes(view) || HUB_VIEWS.includes(view) || (view === "mocktest" && mockTest.status !== "setup") ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: ["college", "doubt", "pyq", "voiceviva", "rankpredictor", "ailecture", "studywithme", "topics", "formulas", "tricks", "revision"].includes(view) || HUB_VIEWS.includes(view) || (view === "mocktest" && mockTest.status !== "setup") ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
             <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
               {SUBJECTS.map((s) => (
                 <div
@@ -2076,7 +2080,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             )}
           </div>
 
-          {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory} />}
+          {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory}
+            revisionDue={view === "topicshub" ? analyzeTopicRecency().length : 0}
+            formulaCount={view === "topicshub" ? Object.values(FORMULA_BANK).reduce((n, ys) => n + Object.values(ys).reduce((m, chs) => m + Object.values(chs).reduce((k, l) => k + l.length, 0), 0), 0) : 0}
+            onFormulaOpen={(subjLabel, year, chapter) => {
+              const id = SUBJECTS.find((x) => x.label === subjLabel)?.id;
+              if (id) setSubject(id);
+              setFormulaPucYear(year);
+              setFormulaChapter(chapter);
+              setView("formulas");
+            }} />}
 
           {view === "college" && <CollegeHub isMobile={isMobile} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
 
@@ -2250,159 +2263,41 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Study With Me card */}
-          {view === "studywithme" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {studySession.status === "setup" ? (() => {
-                const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
-                const todaysPlanDay = studyPlan.find((d) => d.day === daysSinceGenerated) || studyPlan[0];
-                const suggestedTopic = todaysPlanDay?.tasks?.find((t, ti) => !studyPlanCompletedTasks[`${todaysPlanDay.day}-${ti}`]) || todaysPlanDay?.tasks?.[0] || "";
-
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <Timer size={28} color={T.gold} style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Study With Me</div>
-                    <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>Pick a focus session length — iBuddie stays with you the whole time.</div>
-
-                    {todaysPlanDay && suggestedTopic && (
-                      <button
-                        onClick={() => {
-                          const subj = SUBJECTS.find((s) => s.label === todaysPlanDay.subject);
-                          setStudySession((prev) => ({ ...prev, subjectId: subj ? subj.id : prev.subjectId, topic: suggestedTopic }));
-                        }}
-                        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 20, cursor: "pointer" }}
-                      >
-                        <Target size={20} color={T.gold} style={{ flexShrink: 0 }} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{todaysPlanDay.subject} — {suggestedTopic}</div>
-                        </div>
-                        <span style={{ fontSize: 11.5, color: ACCENT, fontWeight: 700, flexShrink: 0 }}>Use this</span>
-                      </button>
-                    )}
-
-                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-                      {SUBJECTS.filter((s) => s.id !== "general").map((s) => (
-                        <button
-                          key={s.id}
-                          onClick={() => setStudySession((prev) => ({ ...prev, subjectId: s.id }))}
-                          style={{
-                            display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10,
-                            border: studySession.subjectId === s.id ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`,
-                            background: studySession.subjectId === s.id ? `${T.ink}0D` : T.card,
-                            color: T.ink, fontWeight: 600, fontSize: 12.5, cursor: "pointer",
-                          }}
-                        >
-                          <s.icon size={14} /> {s.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <input
-                      type="text"
-                      value={studySession.topic}
-                      onChange={(e) => setStudySession((prev) => ({ ...prev, topic: e.target.value }))}
-                      placeholder="What are you studying? (e.g. Current Electricity)"
-                      style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 13.5, color: T.ink, marginBottom: 20, boxSizing: "border-box" }}
-                    />
-
-                    <div style={{ fontSize: 11.5, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 }}>Duration</div>
-                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 24, flexWrap: "wrap" }}>
-                      {[15, 30, 45, 60].map((mins) => (
-                        <button
-                          key={mins}
-                          onClick={() => setStudySession((prev) => ({ ...prev, durationMinutes: mins }))}
-                          style={{
-                            padding: "10px 18px", borderRadius: 10,
-                            border: studySession.durationMinutes === mins ? "none" : `1px solid ${T.rule}`,
-                            background: studySession.durationMinutes === mins ? ACCENT : T.card,
-                            color: studySession.durationMinutes === mins ? "#fff" : T.ink,
-                            fontWeight: 700, fontSize: 13.5, cursor: "pointer",
-                          }}
-                        >
-                          {mins} min
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      onClick={startStudySession}
-                      style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                    >
-                      <Timer size={16} /> Let's study together
-                    </button>
-                  </div>
-                );
-              })() : studySession.status === "active" ? (() => {
-                const totalSeconds = studySession.durationMinutes * 60;
-                const elapsedPercent = totalSeconds > 0 ? Math.round(((totalSeconds - studySession.secondsLeft) / totalSeconds) * 100) : 0;
-                const subjectMeta = SUBJECTS.find((s) => s.id === studySession.subjectId) || SUBJECTS[1];
-                const filledBars = Math.round(elapsedPercent / 10);
-
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 380, width: "100%" }}>
-                    <div style={{ fontSize: 13.5, color: T.ink3, marginBottom: 4 }}>📚 Let's study together.</div>
-                    <div style={{ fontSize: 40, fontWeight: 800, color: T.ink, letterSpacing: 1, fontVariantNumeric: "tabular-nums", marginBottom: 22 }}>
-                      {formatStudyTimer(studySession.secondsLeft)}
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 20, textAlign: "left" }}>
-                      <subjectMeta.icon size={22} color={T.gold} style={{ flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Today's mission</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{subjectMeta.label}{studySession.topic ? ` — ${studySession.topic}` : ""}</div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: 3, marginBottom: 8 }}>
-                      {Array.from({ length: 10 }).map((_, i) => (
-                        <div key={i} style={{ flex: 1, height: 8, borderRadius: 4, background: i < filledBars ? GREEN : T.rule }} />
-                      ))}
-                    </div>
-                    <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 26 }}>{elapsedPercent}% through this session</div>
-
-                    <button
-                      onClick={() => {
-                        setInput(studySession.topic ? `I need help with ${studySession.topic}` : "I need help with what I'm studying right now.");
-                        if (subjectMeta.id !== "general") setSubject(subjectMeta.id);
-                        setView("doubt");
-                      }}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${ACCENT}`, background: T.card, color: ACCENT, fontWeight: 700, fontSize: 13.5, cursor: "pointer", marginBottom: 10 }}
-                    >
-                      Need help? Ask Mentor
-                    </button>
-                    <button
-                      onClick={resetStudySession}
-                      style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none", background: "transparent", color: T.ink3, fontWeight: 600, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      End session early
-                    </button>
-                  </div>
-                );
-              })() : (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
-                  <div style={{ fontSize: 34, marginBottom: 10 }}>🎉</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 18 }}>Session complete</div>
-                  <div style={{ display: "flex", justifyContent: "center", gap: 24, marginBottom: 26 }}>
-                    <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: GREEN }}>+{Math.round(studySession.durationMinutes * (5 / 3))} XP</div>
-                      <div style={{ fontSize: 11, color: T.ink3 }}>earned</div>
-                    </div>
-                    <div style={{ width: 1, background: T.rule }} />
-                    <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: T.ink }}>{studySession.durationMinutes} min</div>
-                      <div style={{ fontSize: 11, color: T.ink3 }}>focused</div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={resetStudySession}
-                    style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                  >
-                    Start another session
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          {view === "studywithme" && (() => {
+            const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
+            const todaysPlanDay = studyPlan.find((d) => d.day === daysSinceGenerated) || studyPlan[0];
+            const suggestedTopic = todaysPlanDay?.tasks?.find((t, ti) => !studyPlanCompletedTasks[`${todaysPlanDay.day}-${ti}`]) || todaysPlanDay?.tasks?.[0] || "";
+            const mission = todaysPlanDay && suggestedTopic
+              ? { subject: todaysPlanDay.subject, subjectId: SUBJECTS.find((x) => x.label === todaysPlanDay.subject)?.id, topic: suggestedTopic }
+              : null;
+            const focus = studySession.status === "active";
+            return (
+              <div style={focus ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } : bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8, display: "flex", flexDirection: "column" }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}
+              >
+                <StudyWithMe
+                  bp={bp}
+                  session={studySession}
+                  subjects={SUBJECTS}
+                  mission={mission}
+                  streak={streakData.current}
+                  onSession={(patch) => setStudySession((prev) => ({ ...prev, ...patch }))}
+                  onStart={startStudySession}
+                  onPause={() => setStudySession((prev) => ({ ...prev, paused: !prev.paused }))}
+                  onEnd={() => { if (window.confirm("End this focus session early? It won't count towards your XP.")) resetStudySession(); }}
+                  onReset={resetStudySession}
+                  onAsk={() => {
+                    const subjectMeta = SUBJECTS.find((x) => x.id === studySession.subjectId) || SUBJECTS[1];
+                    setInput(studySession.topic ? `I need help with ${studySession.topic}` : "I need help with what I'm studying right now.");
+                    if (subjectMeta.id !== "general") setSubject(subjectMeta.id);
+                    setView("doubt");
+                  }}
+                  onClose={() => setView("lectures")}
+                />
+              </div>
+            );
+          })()}
 
           {/* Voice Viva card */}
           {view === "voiceviva" && (
@@ -2427,7 +2322,15 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Mock Test card */}
           {view === "ailecture" && (
-            <AiLecture subject={currentSubject} isGeneral={subject === "general"} exam={exam} />
+            <AiLecture
+              bp={bp}
+              subject={currentSubject}
+              subjects={SUBJECTS}
+              onSubject={chooseSubject}
+              isGeneral={subject === "general"}
+              exam={exam}
+              onAsk={(text) => { startNewChat(); setInput(text); setView("doubt"); }}
+            />
           )}
 
           {view === "mocktest" && (
@@ -2468,89 +2371,28 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             </div>
           )}
 
-          {/* Important Topics card */}
           {view === "topics" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
-                  <BookMarked size={28} color={T.gold} style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick a subject (Physics, Chemistry, Biology, or Mathematics) from above to see its important topics.</div>
-                </div>
-              ) : topicsState.status === "setup" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 340 }}>
-                  <BookMarked size={28} color={T.gold} style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 18 }}>High-yield topics for {exam}, by chapter, with what to focus on and practice questions.</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 8 }}>PUC Year</div>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 24 }}>
-                    {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => setPucYear(p.id)}
-                        style={{
-                          padding: "9px 18px", borderRadius: 10, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-                          border: pucYear === p.id ? `1.5px solid ${T.gold}` : `1.5px solid ${T.rule}`,
-                          background: pucYear === p.id ? `${T.gold}14` : T.card,
-                          color: pucYear === p.id ? T.goldDark : T.ink,
-                        }}
-                      >
-                        {p.label}
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={generateTopics}
-                    style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                  >
-                    Show Important Topics
-                  </button>
-                </div>
-              ) : topicsState.status === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Finding the highest-yield {currentSubject.label} topics…</div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} — Important Topics</div>
-                  <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 20 }}>{pucYear} PUC · {exam} level · by chapter, highest weightage first</div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 20 }}>
-                    {topicsState.list.map((ch, ci) => (
-                      <div key={ci} style={{ border: `1px solid ${T.rule}`, borderRadius: 14, overflow: "hidden" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: T.sunk }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: 6, background: `${T.gold}22`, color: T.goldDark, fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{ci + 1}</div>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{ch.chapter}</div>
-                          </div>
-                          {ch.weightage && (
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.goldDark, background: `${T.gold}14`, padding: "3px 9px", borderRadius: 999, whiteSpace: "nowrap" }}>{ch.weightage}</div>
-                          )}
-                        </div>
-                        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                          {(ch.topics || []).map((t, ti) => (
-                            <div key={ti} style={{ paddingLeft: 12, borderLeft: `2px solid ${T.rule}` }}>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, marginBottom: 3 }}>{t.topic}</div>
-                              <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: 2 }}><strong style={{ color: T.ink }}>Why it matters: </strong>{t.why}</div>
-                              <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: t.sampleQuestions?.length ? 8 : 0 }}><strong style={{ color: T.ink }}>Focus on: </strong>{t.focus}</div>
-                              {t.sampleQuestions?.length > 0 && (
-                                <div style={{ background: T.paper, border: `1px solid ${T.rule}`, borderRadius: 8, padding: 10 }}>
-                                  <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>Practice questions in this style</div>
-                                  {t.sampleQuestions.map((sq, si) => (
-                                    <div key={si} style={{ fontSize: 12, color: T.ink, lineHeight: 1.5, marginBottom: si < t.sampleQuestions.length - 1 ? 5 : 0 }}>{si + 1}. {sq}</div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => setTopicsState({ status: "setup", list: [] })}
-                    style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                  >
-                    <RotateCcw size={15} /> Regenerate
-                  </button>
-                </div>
-              )}
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <ImportantTopics
+                subjects={SUBJECTS}
+                subjectId={subject}
+                onSubject={chooseSubject}
+                subjectLabel={currentSubject.label}
+                exam={exam}
+                pucYear={pucYear}
+                onPucYear={setPucYear}
+                state={topicsState}
+                onGenerate={generateTopics}
+                onReset={() => setTopicsState({ status: "setup", list: [] })}
+                onPractise={(chapter, questions) => {
+                  startNewChat();
+                  setInput(`Help me practise ${currentSubject.label} — ${chapter}. Here are the questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\nGive me a hint for each first, then the full solution when I ask.`);
+                  setView("doubt");
+                }}
+                onWatch={() => setView("ailecture")}
+              />
             </div>
           )}
 
@@ -2596,7 +2438,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             <Tricks
               subjectLabel={currentSubject.label}
               exam={exam}
-              isMobile={isMobile}
+              bp={bp}
               uid={user?.uid || null}
               askAi={askAi}
               seedQuestion={trickSeed}
@@ -2604,71 +2446,20 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {view === "formulas" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {subject === "general" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
-                  <Sigma size={28} color={T.gold} style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>Pick Physics, Chemistry, or Mathematics from above to browse formulas.</div>
-                </div>
-              ) : !FORMULA_BANK[currentSubject.label] ? (
-                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, maxWidth: 320 }}>
-                  <Sigma size={28} color={T.gold} style={{ marginBottom: 12 }} />
-                  <div style={{ fontSize: 14.5 }}>{currentSubject.label} is fact/process-based rather than formula-based, so it isn't covered here. Try Physics, Chemistry, or Mathematics.</div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{currentSubject.label} — Formula Bank</div>
-                  <div style={{ fontSize: 12, color: T.ink3, marginBottom: 18 }}>A curated, verified reference — not exhaustive, but the core formulas you need most</div>
-
-                  <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                    {[{ id: "1st", label: "1st PUC" }, { id: "2nd", label: "2nd PUC" }].map((p) => (
-                      <div
-                        key={p.id}
-                        onClick={() => { setFormulaPucYear(p.id); setFormulaChapter(""); }}
-                        style={{ padding: "6px 16px", borderRadius: 999, cursor: "pointer", fontSize: 12.5, fontWeight: 700, border: formulaPucYear === p.id ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: formulaPucYear === p.id ? `${T.gold}14` : T.card, color: formulaPucYear === p.id ? T.goldDark : T.ink }}
-                      >
-                        {p.label}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
-                    <div style={{ flex: "1 1 200px", maxWidth: 260 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 8 }}>Chapters</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 480, overflowY: "auto" }}>
-                        {Object.keys(FORMULA_BANK[currentSubject.label]?.[formulaPucYear] || {}).map((chapter) => (
-                          <div
-                            key={chapter}
-                            onClick={() => setFormulaChapter(chapter)}
-                            style={{ padding: "9px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, border: formulaChapter === chapter ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, background: formulaChapter === chapter ? `${T.gold}14` : T.paper, color: T.ink }}
-                          >
-                            {chapter}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div style={{ flex: "2 1 320px", minWidth: 0 }}>
-                      {!formulaChapter ? (
-                        <div style={{ color: T.ink3, fontSize: 13, padding: "20px 0" }}>← Pick a chapter to see its formulas</div>
-                      ) : (
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 14 }}>{formulaChapter}</div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                            {(FORMULA_BANK[currentSubject.label]?.[formulaPucYear]?.[formulaChapter] || []).map((f, i) => (
-                              <div key={i} style={{ padding: "12px 14px", borderRadius: 10, border: `1px solid ${T.rule}`, background: T.paper }}>
-                                <div style={{ fontSize: 11.5, fontWeight: 700, color: T.goldDark, marginBottom: 4 }}>{f.name}</div>
-                                <div style={{ fontSize: 14, color: T.ink, fontFamily: "'SF Mono', Consolas, monospace" }}>{renderFormula(f.formula)}</div>
-                                {f.note && <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>{f.note}</div>}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <FormulaBank
+                bp={bp}
+                subjects={SUBJECTS}
+                subjectId={subject}
+                onSubject={setSubject}
+                subjectLabel={currentSubject.label}
+                pucYear={formulaPucYear}
+                onPucYear={setFormulaPucYear}
+                chapter={formulaChapter}
+                onChapter={setFormulaChapter}
+              />
             </div>
           )}
 
@@ -2690,50 +2481,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             </div>
           )}
 
-          {view === "revision" && (() => {
-            const dueTopics = analyzeTopicRecency();
-            return (
-              <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-                <div style={{ maxWidth: 520, margin: "0 auto", width: "100%" }}>
-                  <div style={{ textAlign: "center", marginBottom: 22 }}>
-                    <Brain size={26} color={T.gold} style={{ marginBottom: 10 }} />
-                    <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 4 }}>Revision Reminders</div>
-                    <div style={{ fontSize: 12.5, color: T.ink3 }}>Topics you're about to forget, resurfaced before you do</div>
-                  </div>
-
-                  {dueTopics.length === 0 ? (
-                    <div style={{ textAlign: "center", color: T.ink3, fontSize: 13, padding: "30px 0" }}>
-                      Nothing due for review yet. As you ask doubts and take mock tests, topics you haven't touched in 3+ days will show up here.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {dueTopics.map((t, i) => {
-                        const urgency = t.daysSince >= 30 ? { label: "LONG OVERDUE", color: T.red } : t.daysSince >= 14 ? { label: "OVERDUE", color: T.gold } : t.daysSince >= 7 ? { label: "DUE SOON", color: T.goldDark } : { label: "COMING UP", color: T.ink3 };
-                        return (
-                          <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.paper }}>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3, flexWrap: "wrap" }}>
-                                <span style={{ fontSize: 9.5, fontWeight: 800, color: urgency.color, background: `${urgency.color}14`, padding: "2px 8px", borderRadius: 999 }}>{urgency.label}</span>
-                                <span style={{ fontSize: 10.5, color: T.ink3 }}>{t.subject}</span>
-                              </div>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{t.topic}</div>
-                              <div style={{ fontSize: 11, color: T.ink3 }}>Last studied {t.daysSince} day{t.daysSince === 1 ? "" : "s"} ago</div>
-                            </div>
-                            <button
-                              onClick={() => startRecallCheck(t.subject, t.topic)}
-                              style={{ padding: "9px 14px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }}
-                            >
-                              Quick Check
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
+          {view === "revision" && (
+            <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}>
+              <Revision due={analyzeTopicRecency()} onRevise={startRecallCheck} />
+            </div>
+          )}
 
           {view === "studyplan" && (
             <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
@@ -3232,14 +2986,16 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         <div
           onClick={() => setView("studywithme")}
           style={{
-            position: "fixed", bottom: 24, left: 24, zIndex: 50,
+            position: "fixed", zIndex: 50,
+            // Top-right under the header, so it never covers the composer, tab bar or sidebar.
+            top: bp === "mobile" ? "calc(env(safe-area-inset-top) + 62px)" : 64, right: bp === "mobile" ? 12 : 24,
             display: "flex", alignItems: "center", gap: 8,
             padding: "9px 16px", borderRadius: 999,
             background: ACCENT, color: "#fff", fontSize: 12.5, fontWeight: 700,
             boxShadow: "0 4px 14px rgba(0,0,0,0.18)", cursor: "pointer",
           }}
         >
-          <Timer size={14} /> {formatStudyTimer(studySession.secondsLeft)} · Back to session
+          <Timer size={14} /> {formatStudyTimer(studySession.secondsLeft)}{studySession.paused ? " · paused" : ""} · Back to session
         </div>
       )}
       <AvatarWidget

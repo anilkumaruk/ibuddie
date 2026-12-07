@@ -239,7 +239,8 @@ function TrickCard({ trick, open, onToggle, learned, onLearned, showSubject }) {
   );
 }
 
-export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQuestion }) {
+export default function Tricks({ subjectLabel, exam, bp, uid, askAi, seedQuestion }) {
+  const isMobile = bp === "mobile";
   const [subjectFilter, setSubjectFilter] = useState(TRICK_SUBJECTS.includes(subjectLabel) ? subjectLabel : "All");
   const [chapter, setChapter] = useState("");
   const [q, setQ] = useState("");
@@ -296,40 +297,45 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
   }, [exam, tricks]);
 
   const chip = (active) => ({
-    padding: "6px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
-    border: `1px solid ${active ? INK : BORDER}`, background: active ? INK : T.card, color: active ? T.card : TEXT,
+    display: "inline-flex", alignItems: "center", height: 34, padding: "0 13px", borderRadius: 999, fontSize: 13, fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0,
+    border: `1px solid ${active ? INK : T.rule2}`, background: active ? INK : T.card, color: active ? T.paper : T.ink2,
   });
 
   return (
-    <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${BORDER}`, padding: isMobile ? 14 : 24, display: "flex", flexDirection: "column", gap: 16, minHeight: 0, overflowY: "auto" }}>
+    <div style={isMobile
+      ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+      : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${BORDER}`, padding: 24, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
+      <div style={{ maxWidth: 760, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{"@keyframes spin { to { transform: rotate(360deg); } }"}</style>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ width: 40, height: 40, borderRadius: 12, background: INK, display: "flex", alignItems: "center", justifyContent: "center" }}><Zap size={20} color="#F2C94C" /></div>
-        <div style={{ flex: 1, minWidth: 180 }}>
-          <div style={{ fontSize: isMobile ? 17 : 20, fontWeight: 800, color: TEXT }}>Tricks &amp; Shortcuts</div>
-          <div style={{ fontSize: 12.5, color: MUTED }}>Solve exam questions in seconds — learn when each trick works and when it doesn't.</div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 style={{ fontFamily: T.font.display, fontSize: 26, lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.02em", color: TEXT, margin: "2px 0 4px" }}>Tricks &amp; Shortcuts</h1>
+          <div style={{ fontSize: 13.5, color: MUTED }}>Solve exam questions in seconds — and know when a trick won't work.</div>
         </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: TEXT }}>{learnedInSubject}/{inSubject.length}</div>
-          <div style={{ fontSize: 11, color: MUTED }}>learned</div>
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <div style={{ fontFamily: T.font.display, fontSize: 20, fontWeight: 700, color: TEXT }}>{learnedInSubject}/{inSubject.length}</div>
+          <div style={{ fontSize: 11.5, color: MUTED }}>learned</div>
         </div>
       </div>
 
       <AiTrickFinder subjectLabel={TRICK_SUBJECTS.includes(subjectLabel) ? subjectLabel : null} exam={exam} askAi={askAi} seed={seedQuestion} />
 
       {trickOfDay && !query && !chapter && (
-        <div onClick={() => { setSubjectFilter(trickOfDay.subject); setChapter(""); setOnlyNew(false); setOpenId(trickOfDay.id); }} style={{ ...card, background: PAPER, cursor: "pointer", display: "flex", alignItems: "center", gap: 10 }}>
-          <Lightbulb size={18} color={GOLD} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", color: GOLD }}>TRICK OF THE DAY</div>
-            <div style={{ fontSize: 13.5, fontWeight: 600, color: TEXT }}>{renderFormula(trickOfDay.title)} <span style={{ fontWeight: 400, color: MUTED }}>· {trickOfDay.subject}</span></div>
-          </div>
-        </div>
+        <button
+          onClick={() => { setSubjectFilter(trickOfDay.subject); setChapter(""); setOnlyNew(false); setOpenId(trickOfDay.id); }}
+          style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", background: T.goldSoft, border: "1px solid #E5CF91", borderRadius: 18, padding: 18 }}
+        >
+          <div style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", color: T.goldDark, marginBottom: 8 }}>TRICK OF THE DAY</div>
+          <span style={{ display: "inline-block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "top", height: 20, lineHeight: "20px", padding: "0 7px", marginBottom: 10, borderRadius: 6, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase", background: T.card, color: T.goldDark, boxSizing: "border-box" }}>{trickOfDay.subject} · {trickOfDay.chapter}</span>
+          <div style={{ fontFamily: T.font.display, fontSize: isMobile ? 22 : 26, lineHeight: 1.15, fontWeight: 700, letterSpacing: "-0.02em", color: T.goldDark, marginBottom: 8 }}>{renderFormula(trickOfDay.title)}</div>
+          <div style={{ fontSize: 13.5, lineHeight: "20px", color: TEXT }}>Use when: {trickOfDay.useWhen}</div>
+          <div style={{ fontSize: 12.5, color: T.goldDark, fontWeight: 600, marginTop: 10 }}>Saves {trickOfDay.saves} · open the full trick →</div>
+        </button>
       )}
 
       <div>
-        <div style={{ fontSize: 14.5, fontWeight: 700, color: TEXT, marginBottom: 10 }}>Trick Bank</div>
-        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginBottom: 10 }}>
+        <div style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: MUTED, marginBottom: 10 }}>Trick bank</div>
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginBottom: 10, scrollbarWidth: "none" }}>
           {["All", ...TRICK_SUBJECTS].map((s) => (
             <div key={s} onClick={() => { setSubjectFilter(s); setChapter(""); }} style={chip(subjectFilter === s)}>{s}</div>
           ))}
@@ -337,9 +343,9 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: "2 1 200px" }}>
             <Search size={14} color={MUTED} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tricks (e.g. projectile, pH, hybridisation)" style={{ width: "100%", boxSizing: "border-box", padding: "9px 12px 9px 30px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, background: T.card, fontFamily: "inherit" }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tricks (e.g. projectile, pH)" aria-label="Search tricks" style={{ width: "100%", boxSizing: "border-box", height: 42, padding: "0 12px 0 32px", borderRadius: 12, border: `1px solid ${T.rule2}`, fontSize: 14, color: TEXT, background: T.card, fontFamily: "inherit" }} />
           </div>
-          <select value={chapter} onChange={(e) => setChapter(e.target.value)} style={{ flex: "1 1 160px", padding: "9px 10px", borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 13, color: TEXT, background: T.card, fontFamily: "inherit" }}>
+          <select value={chapter} onChange={(e) => setChapter(e.target.value)} aria-label="Chapter" style={{ flex: "1 1 160px", height: 42, padding: "0 10px", borderRadius: 12, border: `1px solid ${T.rule2}`, fontSize: 14, color: TEXT, background: T.card, fontFamily: "inherit" }}>
             <option value="">All chapters</option>
             {chapters.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -363,6 +369,7 @@ export default function Tricks({ subjectLabel, exam, isMobile, uid, askAi, seedQ
             showSubject={subjectFilter === "All"}
           />
         ))}
+      </div>
       </div>
     </div>
   );

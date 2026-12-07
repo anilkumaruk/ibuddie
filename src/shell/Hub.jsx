@@ -1,11 +1,14 @@
 import { ChevronRight, ArrowRight } from "lucide-react";
 import { NAV } from "../nav.js";
-import { T } from "../theme.js";
+import { T, SUBJECT } from "../theme.js";
+import { FORMULA_BANK } from "../data/formulaBank.js";
+import { renderFormula } from "../renderFormula.jsx";
 
 // The landing page of the Practice, Lectures, Topics and Me tabs (REDESIGN_SPEC.md §3, pages
 // 8–10): the group's features as tiles. No stats here yet — those come with each feature's
 // own redesign and only when there's real data behind them. Practice shows this week's real
-// mock-test numbers (from the saved attempts) and hides them when there are none.
+// mock-test numbers (from the saved attempts) and hides them when there are none. Topics shows
+// a formula of the day (same for everyone on a given day) and how many revision topics are due.
 
 const TONE = {
   practice: { bg: T.blueSoft, fg: T.blue },
@@ -77,13 +80,47 @@ function WeekStats({ history }) {
   );
 }
 
+// Picks one formula from the curated bank per calendar day.
+function formulaOfDay() {
+  const all = [];
+  for (const [subject, years] of Object.entries(FORMULA_BANK))
+    for (const [year, chapters] of Object.entries(years))
+      for (const [chapter, list] of Object.entries(chapters))
+        for (const f of list) all.push({ subject, year, chapter, f });
+  if (!all.length) return null;
+  const d = new Date();
+  return all[(d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate()) % all.length];
+}
+
+function FormulaOfDay({ onOpen }) {
+  const pick = formulaOfDay();
+  if (!pick) return null;
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div style={{ ...label, marginBottom: 8 }}>Formula of the day</div>
+      <button
+        onClick={() => onOpen?.(pick.subject, pick.year, pick.chapter)}
+        style={{ display: "block", width: "100%", textAlign: "left", padding: 16, borderRadius: T.radius.lg, background: T.card, border: `1px solid ${T.rule}`, cursor: "pointer", fontFamily: "inherit" }}
+      >
+        <span style={{ display: "inline-flex", alignItems: "center", height: 20, padding: "0 7px", borderRadius: 6, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase", background: (SUBJECT[pick.subject] || SUBJECT.General).bg, color: (SUBJECT[pick.subject] || SUBJECT.General).fg }}>{pick.subject} · {pick.chapter}</span>
+        <span style={{ display: "block", fontFamily: T.font.mono, fontSize: 17, lineHeight: "26px", color: T.ink, margin: "10px 0 4px", overflowX: "auto" }}>{renderFormula(pick.f.formula)}</span>
+        <span style={{ display: "block", fontSize: 13, color: T.ink3 }}>{pick.f.name}</span>
+      </button>
+    </div>
+  );
+}
+
 // hubView: "practice" | "lectures" | "topicshub" | "me"
-export default function Hub({ hubView, onGo, invites, planName, mockHistory }) {
+export default function Hub({ hubView, onGo, invites, planName, mockHistory, revisionDue = 0, formulaCount = 0, onFormulaOpen }) {
   const group = NAV.find((g) => g.hub === hubView);
   if (!group) return null;
   const tone = TONE[group.key];
   const items = group.key === "practice" ? group.items.slice(1) : group.items;
-  const notes = { plans: planName ? `You're on ${planName}` : undefined };
+  const notes = {
+    plans: planName ? `You're on ${planName}` : undefined,
+    formulas: formulaCount ? `${formulaCount} formulas` : undefined,
+    revision: revisionDue ? `${revisionDue} topic${revisionDue === 1 ? "" : "s"} due` : undefined,
+  };
 
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "6px 2px 24px" }}>
@@ -96,6 +133,7 @@ export default function Hub({ hubView, onGo, invites, planName, mockHistory }) {
             <Tile key={item.key} item={item} tone={tone} note={notes[item.key]} dot={item.key === "college" && invites > 0} onClick={() => onGo(item.key)} />
           ))}
         </div>
+        {group.key === "topics" && <FormulaOfDay onOpen={onFormulaOpen} />}
         {group.key === "me" && (
           <div style={{ marginTop: 20 }}>
             <div style={{ ...label, marginBottom: 8 }}>Also in Me</div>
