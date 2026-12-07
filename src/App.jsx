@@ -2,12 +2,12 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
-  ClipboardCheck, Calendar, Settings, Mic,
-  Paperclip, Camera, Send, PlayCircle, Crown,
+  Calendar, Mic,
+  Paperclip, Camera, Send, PlayCircle,
   ChevronDown, Copy, Check,
-  ChevronLeft, ChevronRight, Plus, MessageSquare, Menu,
-  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, HelpCircle, Search, Sigma, TrendingUp, Brain, Zap,
-  Volume2, VolumeX, Loader2, Phone, Presentation, School,
+  History,
+  BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, HelpCircle, Sigma, TrendingUp, Brain, Zap,
+  Volume2, VolumeX, Loader2, Phone,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { db, signInWithGooglePopup } from "./Login.jsx";
@@ -32,6 +32,12 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
+import { useBreakpoint } from "./useBreakpoint.js";
+import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
+import Sidebar from "./shell/Sidebar.jsx";
+import { Rail, RailPane } from "./shell/Rail.jsx";
+import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
+import Hub from "./shell/Hub.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { T } from "./theme.js";
 
@@ -102,24 +108,8 @@ const STORED_PDF_PAPERS = {
   "NEET_2026_80": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2080.pdf",
 };
 
-const NAV_ITEMS = [
-  { key: "doubt", label: "Doubt Desk", icon: ClipboardCheck },
-  { key: "studywithme", label: "Study With Me", icon: Timer },
-  { key: "voiceviva", label: "Voice Viva", icon: Mic },
-  { key: "ailecture", label: "AI Lecture", icon: Presentation },
-  { key: "mocktest", label: "Daily Mock Test", icon: Calendar },
-  { key: "topics", label: "Important Topics", icon: BookMarked },
-  { key: "pyq", label: "PYQ Bank", icon: FileQuestion },
-  { key: "studyplan", label: "Study Plan", icon: Target },
-  { key: "formulas", label: "Formula Bank", icon: Sigma },
-  { key: "tricks", label: "Tricks & Shortcuts", icon: Zap },
-  { key: "rankpredictor", label: "Rank Predictor", icon: TrendingUp },
-  { key: "revision", label: "Revision Reminders", icon: Brain },
-  { key: "college", label: "My College", icon: School },
-];
-
 // The URL is the source of truth for which module is open. Every `view` value already used
-// throughout this file (see NAV_ITEMS above and the `view === "..."` render blocks below) maps
+// throughout this file (see NAV in src/nav.js and the `view === "..."` render blocks below) maps
 // to exactly one canonical path here; VIEW_TO_PATH is what `setView()` navigates to, and its
 // inverse is how the current `view` is derived from location.pathname on every render — so a
 // direct link, a refresh, or the browser's Back/Forward buttons all resolve the same way a
@@ -140,6 +130,11 @@ const VIEW_TO_PATH = {
   rankpredictor: "/rank-predictor",
   revision: "/revision-reminders",
   college: "/my-college", // class invite links land here as /my-college?join=CODE
+  // Tab hubs (mobile landing pages for each bottom tab; reachable on every screen size)
+  practice: "/practice",
+  lectures: "/lectures",
+  topicshub: "/topics",
+  me: "/me",
 };
 // Firestore data each page needs beyond what every page loads (profile + chat history).
 // Fetched the first time one of these pages opens instead of on every app start.
@@ -167,14 +162,6 @@ function parseReply(raw) {
     body = lines.filter((l) => l !== topicLine && l !== diffLine).join("\n").trim();
   }
   return { topic, difficulty, body };
-}
-
-function timeAgo(ts) {
-  const mins = Math.max(1, Math.round((Date.now() - ts) / 60000));
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
 }
 
 // Student preferences kept on this device (set from Settings). Falls back when the stored
@@ -211,7 +198,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth > 768 : true));
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 768 : false));
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -272,7 +258,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // sync with which module is open. Only the first path segment is matched, so "/" and any
   // unrecognized path both fall back to "doubt" (the existing default/home module), and a
   // future deep path like "/ai-lecture/physics/laws-of-motion" already resolves to "ailecture".
-  // Every other read of `view` in this file (NAV_ITEMS highlighting, the header label, the
+  // Every other read of `view` in this file (nav highlighting, the header label, the
   // per-module render blocks) is unchanged — this is a drop-in replacement for the old
   // useState pair, not a restructure of how modules are rendered.
   const location = useLocation();
@@ -282,6 +268,53 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const path = VIEW_TO_PATH[key];
     if (path && path !== location.pathname) navigate(path);
   }
+
+  // Navigation shell (REDESIGN_SPEC.md §2–3). bp picks the shell: bottom tabs on mobile, an
+  // icon rail + list pane on tablet, the grouped sidebar on laptop.
+  const bp = useBreakpoint();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readPref("ibuddie_sidebar_collapsed", "0", ["0", "1"]) === "1");
+  useEffect(() => writePref("ibuddie_sidebar_collapsed", sidebarCollapsed ? "1" : "0"), [sidebarCollapsed]);
+  const [paneGroup, setPaneGroup] = useState(null); // tablet list pane: a NAV group key, or null
+  const [historyOpen, setHistoryOpen] = useState(false); // mobile chat-history sheet
+  useEffect(() => {
+    if (bp === "mobile") setPaneGroup(null);
+    else setHistoryOpen(false);
+  }, [bp]);
+
+  // Every nav surface calls this with a NAV item key (a page, or an action like "plans").
+  function goTo(key) {
+    if (key === "history") {
+      if (bp === "mobile") setHistoryOpen(true);
+      else if (bp === "tablet" || sidebarCollapsed) setPaneGroup("ask");
+      return;
+    }
+    if (key === "plans") return openPlans();
+    if (key === "settings") return setSettingsOpen(true);
+    if (key === "report") return setReportOpen("new");
+    if (key === "reports") return setReportOpen("mine");
+    if (key === "pyq") { setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); }
+    setView(key);
+  }
+  function onTab(groupKey) {
+    const group = NAV.find((g) => g.key === groupKey);
+    setView(group.hub || "doubt");
+  }
+  function onRailGroup(groupKey) {
+    setPaneGroup((open) => (open === groupKey ? null : groupKey));
+  }
+  const historyProps = {
+    conversations,
+    subjects: SUBJECTS,
+    query: historySearchQuery,
+    onQuery: setHistorySearchQuery,
+    onOpen: (conv) => {
+      openConversation(conv);
+      setView("doubt");
+      setHistorySearchQuery("");
+      setHistoryOpen(false);
+      if (bp === "tablet") setPaneGroup(null);
+    },
+  };
   const [trickSeed, setTrickSeed] = useState(null); // { text, n } — question handed from Doubt Desk to Tricks
   const [collegeInvites, setCollegeInvites] = useState(0); // pending class invites from a teacher — shows a dot on My College
   const [mockTest, setMockTest] = useState({
@@ -1808,12 +1841,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   }
 
   return (
-    <div data-ibuddie-theme={theme} style={{ height: "100vh", width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
+    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         ::placeholder { color: ${T.ink3}; }
         textarea:focus { outline: none; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .ibuddie-root { height: 100vh; }
+        @supports (height: 100dvh) { .ibuddie-root { height: 100dvh; } .ibuddie-main { height: 100dvh !important; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         [data-ibuddie-theme] {
           --ibuddie-sidebar-bg: ${T.paper};
@@ -1822,6 +1857,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           --ibuddie-sidebar-muted: ${T.ink3};
           --ibuddie-sidebar-gold-text: ${T.goldDark};
           --ibuddie-sidebar-chip-bg: rgba(23,20,15,0.06);
+          --ibuddie-nav-bg: ${T.card};
+          --ibuddie-nav-active-bg: ${T.goldSoft};
+          --ibuddie-nav-active-text: ${T.goldDark};
+          --ibuddie-nav-pill-bg: ${T.ink};
+          --ibuddie-nav-pill-text: ${T.paper};
         }
         [data-ibuddie-theme="dark"] {
           --ibuddie-sidebar-bg: #201C15;
@@ -1830,9 +1870,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           --ibuddie-sidebar-muted: #B0A28C;
           --ibuddie-sidebar-gold-text: #E0B24D;
           --ibuddie-sidebar-chip-bg: rgba(255,255,255,0.08);
+          --ibuddie-nav-bg: #1A1712;
+          --ibuddie-nav-active-bg: rgba(224,178,77,0.16);
+          --ibuddie-nav-active-text: #E0B24D;
+          --ibuddie-nav-pill-bg: ${T.paper};
+          --ibuddie-nav-pill-text: ${T.ink};
         }
         @media (max-width: 768px) {
-          .ibuddie-main { padding: 12px !important; }
+          .ibuddie-main { padding-top: 12px !important; padding-left: 12px !important; padding-right: 12px !important; }
           .ibuddie-subjects { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
           .ibuddie-subjects > div { flex-shrink: 0; }
           .ibuddie-chat-card { padding: 14px !important; }
@@ -1845,177 +1890,62 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         }
       `}</style>
 
-      {/* Mobile sidebar backdrop */}
-      {isMobile && sidebarOpen && (
-        <div
-          onClick={() => setSidebarOpen(false)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 30 }}
+      {/* Navigation: sidebar (laptop), rail + list pane (tablet), bottom tabs (mobile) — all from src/nav.js */}
+      {bp === "laptop" && !sidebarCollapsed && (
+        <Sidebar
+          view={view}
+          onGo={goTo}
+          onNewChat={() => { startNewChat(); setView("doubt"); }}
+          onCollapse={() => setSidebarCollapsed(true)}
+          plan={{ paid: isPaidPlan, name: currentPlan.name }}
+          onPlan={() => setSettingsOpen(true)}
+          invites={collegeInvites}
+          user={{ name: user?.name, detail: [pucYear === "1st" ? "1st PUC" : "2nd PUC", exam, currentPlan.name].join(" · ") }}
+          onSettings={() => setSettingsOpen(true)}
+          history={historyProps}
         />
       )}
-
-      {/* Sidebar */}
-      <div
-        style={{
-          width: sidebarOpen ? 236 : 72, background: "var(--ibuddie-sidebar-bg)", display: "flex", flexDirection: "column",
-          padding: sidebarOpen ? "22px 16px" : "22px 10px", flexShrink: 0, transition: "width 0.18s ease",
-          position: isMobile ? "fixed" : "relative", top: 0, left: 0, height: isMobile ? "100vh" : "auto",
-          zIndex: isMobile ? 35 : 1, transform: isMobile && !sidebarOpen ? "translateX(-100%)" : "translateX(0)",
-          overflowY: "auto",
-        }}
-      >
-        <div
-          onClick={() => setSidebarOpen((v) => !v)}
-          style={{
-            position: "absolute", top: 24, right: -12, width: 24, height: 24, borderRadius: "50%",
-            background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", boxShadow: "0 2px 8px rgba(0,0,0,0.25)", zIndex: 2,
-          }}
-        >
-          {sidebarOpen ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 6px", marginBottom: 18, justifyContent: sidebarOpen ? "flex-start" : "center", flexWrap: "wrap" }}>
-          {sidebarOpen ? (
-            <>
-              <span style={{ fontSize: 22, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i<span style={{ color: T.gold }}>Buddie</span></span>
-              {isPaidPlan && [currentPlan.id].map((k) => (
-                <div
-                  key={k}
-                  onClick={() => setSettingsOpen(true)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 3, background: `${T.gold}14`, border: `1px solid ${T.gold}33`, borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
-                >
-                  <Crown size={10} color={T.gold} />
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ibuddie-sidebar-gold-text)" }}>{currentPlan.name}</span>
-                </div>
-              ))}
-            </>
-          ) : (
-            <span style={{ fontSize: 20, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i</span>
+      {(bp === "tablet" || (bp === "laptop" && sidebarCollapsed)) && (
+        <>
+          <Rail
+            view={view}
+            paneGroup={paneGroup}
+            onGroup={onRailGroup}
+            invites={collegeInvites}
+            userName={user?.name}
+            onSettings={() => setSettingsOpen(true)}
+            onExpand={bp === "laptop" ? () => { setSidebarCollapsed(false); setPaneGroup(null); } : null}
+          />
+          {paneGroup && (
+            <RailPane
+              groupKey={paneGroup}
+              view={view}
+              onGo={(key) => { goTo(key); setPaneGroup(null); }}
+              onNewChat={() => { startNewChat(); setView("doubt"); }}
+              onClose={() => setPaneGroup(null)}
+              history={historyProps}
+              invites={collegeInvites}
+            />
           )}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          {NAV_ITEMS.map((item) => (
-            <div
-              key={item.key}
-              title={item.label}
-              onClick={() => {
-                if (item.key === "doubt") startNewChat();
-                if (item.key === "pyq") { setPyqStep("browse"); setPyqSetNumber(""); setPyqBrowseMode("questions"); }
-                setView(item.key);
-                if (isMobile) setSidebarOpen(false);
-              }}
-              style={{
-                display: "flex", alignItems: "center", gap: 11,
-                padding: sidebarOpen ? "7px 12px" : "7px 0",
-                justifyContent: sidebarOpen ? "flex-start" : "center",
-                borderRadius: 10,
-                background: view === item.key ? ACCENT : "transparent",
-                color: view === item.key ? T.card : "var(--ibuddie-sidebar-muted)",
-                fontSize: 13.5, fontWeight: 500, cursor: "pointer",
-              }}
-            >
-              <item.icon size={17} />
-              {sidebarOpen && (
-                <>
-                  <span style={{ flex: 1 }}>{item.label}</span>
-                  {item.key === "college" && collegeInvites > 0 && (
-                    <span title="You have a class invite" style={{ width: 8, height: 8, borderRadius: "50%", background: "#D9720D", flexShrink: 0 }} />
-                  )}
-                  {item.key === "doubt" && (
-                    <Plus size={15} color={view === item.key ? T.card : "var(--ibuddie-sidebar-muted)"} style={{ flexShrink: 0 }} />
-                  )}
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Chat History */}
-        {sidebarOpen && (
-          <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--ibuddie-sidebar-border)", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-            <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ibuddie-sidebar-muted)", marginBottom: 8, letterSpacing: "0.03em", textTransform: "uppercase" }}>Chat History</div>
-            {conversations.length > 0 && (
-              <div style={{ position: "relative", marginBottom: 8 }}>
-                <Search size={13} color="var(--ibuddie-sidebar-muted)" style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)" }} />
-                <input
-                  type="text"
-                  value={historySearchQuery}
-                  onChange={(e) => setHistorySearchQuery(e.target.value)}
-                  placeholder="Search your past doubts…"
-                  style={{ width: "100%", padding: "7px 10px 7px 28px", borderRadius: 8, border: "1px solid var(--ibuddie-sidebar-border)", fontSize: 11.5, color: "var(--ibuddie-sidebar-text)", boxSizing: "border-box", background: "var(--ibuddie-sidebar-bg)" }}
-                />
-              </div>
-            )}
-            {conversations.length === 0 && <div style={{ fontSize: 11.5, color: "var(--ibuddie-sidebar-muted)" }}>Past chats will show up here once you start a new one.</div>}
-            {(() => {
-              const q = historySearchQuery.trim().toLowerCase();
-              const results = q === "" ? conversations.map((conv) => ({ conv, snippet: null })) : conversations
-                .map((conv) => {
-                  if (conv.title.toLowerCase().includes(q)) return { conv, snippet: null };
-                  const hit = (conv.messages || []).find((m) =>
-                    (m.content && m.content.toLowerCase().includes(q)) ||
-                    (m.body && m.body.toLowerCase().includes(q)) ||
-                    (m.topic && m.topic.toLowerCase().includes(q))
-                  );
-                  if (!hit) return null;
-                  const text = hit.body || hit.content || hit.topic || "";
-                  const idx = text.toLowerCase().indexOf(q);
-                  const start = Math.max(0, idx - 25);
-                  const snippet = (start > 0 ? "…" : "") + text.slice(start, idx + q.length + 40) + "…";
-                  return { conv, snippet };
-                })
-                .filter(Boolean);
-
-              if (q !== "" && results.length === 0) {
-                return <div style={{ fontSize: 11.5, color: "var(--ibuddie-sidebar-muted)", padding: "6px 4px" }}>No past doubts match "{historySearchQuery}"</div>;
-              }
-
-              return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minHeight: 200, overflowY: "auto" }}>
-                  {results.map(({ conv, snippet }) => {
-                    const s = SUBJECTS.find((sub) => sub.id === conv.subject);
-                    return (
-                      <div
-                        key={conv.id}
-                        onClick={() => { openConversation(conv); setView("doubt"); setHistorySearchQuery(""); if (isMobile) setSidebarOpen(false); }}
-                        style={{ display: "flex", gap: 9, padding: "6px 4px", borderRadius: 8, cursor: "pointer" }}
-                      >
-                        <div style={{ width: 26, height: 26, borderRadius: 7, background: "var(--ibuddie-sidebar-chip-bg)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                          {s ? <s.icon size={12} color="var(--ibuddie-sidebar-text)" /> : <MessageSquare size={12} color="var(--ibuddie-sidebar-text)" />}
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--ibuddie-sidebar-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{conv.title}</div>
-                          {snippet ? (
-                            <div style={{ fontSize: 10, color: "var(--ibuddie-sidebar-gold-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{snippet}</div>
-                          ) : (
-                            <div style={{ fontSize: 10, color: "var(--ibuddie-sidebar-muted)" }}>{s?.label || "General"} · {timeAgo(conv.ts)}</div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
-        {!sidebarOpen && <div style={{ flex: 1 }} />}
-      </div>
+        </>
+      )}
+      {bp === "mobile" && <TabBar view={view} onTab={onTab} invites={collegeInvites} />}
+      {bp === "mobile" && historyOpen && <HistorySheet onClose={() => setHistoryOpen(false)} history={historyProps} />}
 
       {/* Main */}
-      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: isMobile ? "14px 10px 22px" : "8px 10px 22px", gap: 20, minWidth: 0, height: "100vh", overflow: "hidden" }}>
+      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: "100vh", overflow: "hidden" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Top bar */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 3 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              {isMobile && (
-                <Menu size={12} color={T.ink} style={{ cursor: "pointer" }} onClick={() => setSidebarOpen(true)} />
-              )}
-              <span style={{ fontSize: isMobile ? 7 : 12, fontWeight: 600, color: T.ink3, letterSpacing: "0.04em" }}>
-                AI MENTOR · {view === "doubt" ? "DOUBT DESK" : view === "studywithme" ? "STUDY WITH ME" : view === "voiceviva" ? "VOICE VIVA" : view === "ailecture" ? "AI LECTURE" : view === "mocktest" ? "DAILY MOCK TEST" : view === "pyq" ? "PYQ BANK" : view === "studyplan" ? "STUDY PLAN" : view === "formulas" ? "FORMULA BANK" : view === "tricks" ? "TRICKS & SHORTCUTS" : view === "rankpredictor" ? "RANK PREDICTOR" : view === "revision" ? "REVISION REMINDERS" : view === "college" ? "MY COLLEGE" : "IMPORTANT TOPICS"}
+              <span style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, color: T.ink3, letterSpacing: "0.1em", textTransform: "uppercase" }}>
+                {bp === "mobile" ? itemLabel(view) : `AI Mentor · ${itemLabel(view)}`}
               </span>
+              {bp === "mobile" && view === "doubt" && (
+                <button onClick={() => goTo("history")} aria-label="Chat history" style={{ display: "flex", alignItems: "center", gap: 5, height: 32, padding: "0 10px", borderRadius: 999, border: `1px solid ${T.rule2}`, background: T.card, color: T.ink2, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                  <History size={14} /> History
+                </button>
+              )}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 14, position: "relative" }}>
               {user?.uid && (
@@ -2088,7 +2018,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Subject cards + exam pills */}
-          <div style={{ display: view === "college" ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: view === "college" || HUB_VIEWS.includes(view) ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
             <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
               {SUBJECTS.map((s) => (
                 <div
@@ -2124,6 +2054,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               </div>
             )}
           </div>
+
+          {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} />}
 
           {view === "college" && <CollegeHub isMobile={isMobile} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
 
