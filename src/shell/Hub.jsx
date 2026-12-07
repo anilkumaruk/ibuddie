@@ -4,7 +4,8 @@ import { T } from "../theme.js";
 
 // The landing page of the Practice, Lectures, Topics and Me tabs (REDESIGN_SPEC.md §3, pages
 // 8–10): the group's features as tiles. No stats here yet — those come with each feature's
-// own redesign and only when there's real data behind them.
+// own redesign and only when there's real data behind them. Practice shows this week's real
+// mock-test numbers (from the saved attempts) and hides them when there are none.
 
 const TONE = {
   practice: { bg: T.blueSoft, fg: T.blue },
@@ -54,8 +55,30 @@ function Hero({ item, onClick }) {
   );
 }
 
+function WeekStats({ history }) {
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const week = (history || []).filter((r) => r.ts >= weekAgo && r.total > 0);
+  if (week.length === 0) return null;
+  const avg = Math.round((week.reduce((a, r) => a + r.score / r.total, 0) / week.length) * 100);
+  const qs = week.reduce((a, r) => a + r.total, 0);
+  const stats = [[week.length, week.length === 1 ? "test" : "tests"], [`${avg}%`, "avg score"], [qs, "questions"]];
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ ...label, marginBottom: 8 }}>This week</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+        {stats.map(([v, l]) => (
+          <div key={l} style={{ background: T.card, border: `1px solid ${T.rule}`, borderRadius: T.radius.lg, padding: "12px 14px" }}>
+            <div style={{ fontSize: 22, lineHeight: "26px", fontWeight: 700, color: T.ink, fontFamily: T.font.display }}>{v}</div>
+            <div style={{ fontSize: 12, color: T.ink3 }}>{l}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // hubView: "practice" | "lectures" | "topicshub" | "me"
-export default function Hub({ hubView, onGo, invites, planName }) {
+export default function Hub({ hubView, onGo, invites, planName, mockHistory }) {
   const group = NAV.find((g) => g.hub === hubView);
   if (!group) return null;
   const tone = TONE[group.key];
@@ -67,6 +90,7 @@ export default function Hub({ hubView, onGo, invites, planName }) {
       <div style={{ maxWidth: 760, margin: "0 auto" }}>
         <h1 style={{ fontSize: 28, lineHeight: "32px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "6px 0 16px" }}>{group.label}</h1>
         {group.key === "practice" && <Hero item={group.items[0]} onClick={() => onGo(group.items[0].key)} />}
+        {group.key === "practice" && <WeekStats history={mockHistory} />}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
           {items.map((item) => (
             <Tile key={item.key} item={item} tone={tone} note={notes[item.key]} dot={item.key === "college" && invites > 0} onClick={() => onGo(item.key)} />
