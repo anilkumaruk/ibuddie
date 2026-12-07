@@ -168,7 +168,7 @@ function PreviewModal({ code, lesson, onClose }) {
       <div style={{ background: "#000", borderRadius: 12, overflow: "hidden", aspectRatio: variant === "portrait" ? "9 / 16" : "16 / 9", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {url ? <video key={url} src={url} controls autoPlay playsInline style={{ width: "100%", height: "100%" }} /> : !error && <Loader2 size={22} color="#FFF" className="spin" />}
       </div>
-      <div style={{ fontSize: 12, color: MUTED, marginTop: 8 }}>{info?.chapter} · shown in AI Lecture under "{info?.appChapter}"</div>
+      <div style={{ fontSize: 12, color: MUTED, marginTop: 8 }}>Shown in AI Lecture under chapter {info?.chapterNo}, {info?.chapter}</div>
     </Modal>
   );
 }

@@ -1,7 +1,8 @@
 import { adminDb } from "../../lib/firebaseadmin.js";
 import { liveNotices } from "../../lib/adminOps.js";
+import { mergePlans } from "../../lib/plans.js";
 
-// Public, read-only content every student loads: GET /api/public?what=notices|tricks.
+// Public, read-only content every student loads: GET /api/public?what=notices|tricks|plans.
 // No sign-in needed, and the response is cached on Vercel's CDN for 5 minutes, so thousands
 // of students opening the app cost a handful of Firestore reads, not thousands. That's
 // also why an edit in the admin panel can take up to ~5 minutes to show.
@@ -16,6 +17,11 @@ const LOADERS = {
   async tricks() {
     const snap = await adminDb.collection("content").doc("tricks").get();
     return { overrides: snap.exists ? snap.data().overrides || {} : {} };
+  },
+  // Prices, features and AI limits only — never the Razorpay plan ids.
+  async plans() {
+    const snap = await adminDb.collection("adminConfig").doc("plans").get();
+    return { plans: mergePlans(snap.exists ? snap.data().plans || {} : {}) };
   },
 };
 

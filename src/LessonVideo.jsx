@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, CheckCircle2, ArrowLeft, Film, SkipForward, RotateCcw, Smartphone, Monitor } from "lucide-react";
 import { authHeaders } from "./apiAuth.js";
+import { fmt, store, read, posKey, doneKey, progressOf, WATCHED_AT } from "./lessonProgress.js";
 
 // Video lessons inside AI Lecture: a lesson list and a player. Catalog + presigned R2 URLs
 // come from /api/lesson-videos (see AiLecture.jsx). Watch progress is kept per device in
@@ -18,31 +19,6 @@ const GOLD = "#B8860B";
 const GOLD_DARK = "#8F6A08";
 const GREEN = "#2F6B4A";
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const WATCHED_AT = 0.9;
-
-function fmt(sec) {
-  if (!Number.isFinite(sec) || sec <= 0) return "";
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function store(key, value) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, String(value));
-  } catch {
-    // private mode / storage blocked — progress just isn't remembered
-  }
-}
-
-function read(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
 
 const STARTED_AFTER_SEC = 3;
 const today = () => new Date().toDateString();
@@ -59,15 +35,6 @@ function trackVideo(code, event) {
       keepalive: true,
     }))
     .catch(() => {}); // stats are best-effort
-}
-
-const posKey = (code, variant) => `ibuddie_video_pos_${code}_${variant}`;
-const doneKey = (code) => `ibuddie_video_done_${code}`;
-
-function progressOf(lesson) {
-  if (read(doneKey(lesson.code))) return 1;
-  const pos = Number(read(posKey(lesson.code, "landscape")) || read(posKey(lesson.code, "portrait")) || 0);
-  return lesson.durationSec ? Math.min(pos / lesson.durationSec, 0.99) : 0;
 }
 
 function prefersPortrait() {

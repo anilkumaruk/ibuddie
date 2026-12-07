@@ -75,6 +75,8 @@ export const STATS_ACTIONS = {
     const planTiers = {};
     if (process.env.RAZORPAY_HAIKU_PLAN_ID) planTiers[process.env.RAZORPAY_HAIKU_PLAN_ID] = "haiku";
     if (process.env.RAZORPAY_SONNET_PLAN_ID) planTiers[process.env.RAZORPAY_SONNET_PLAN_ID] = "sonnet";
+    const planCfg = await adminDb.collection("adminConfig").doc("plans").get();
+    for (const [tier, p] of Object.entries(planCfg.exists ? planCfg.data().razorpay || {} : {})) if (p?.planId) planTiers[p.planId] = tier;
     const summary = summarizeSubscriptions(subs, planTiers);
     const users = Object.fromEntries((await allUserRows()).map((u) => [u.uid, u]));
     summary.rows = summary.rows.map((r) => ({ ...r, student: users[r.uid]?.name || users[r.uid]?.email || users[r.uid]?.phone || null }));

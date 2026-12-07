@@ -1,15 +1,16 @@
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 import { userRow, filterUsers } from "../../lib/admin.js";
-import { PRO_TIERS, grantPro, revokePro, toCsv, USER_CSV_COLUMNS, istDateKey } from "../../lib/adminOps.js";
+import { grantPro, revokePro, toCsv, USER_CSV_COLUMNS, istDateKey } from "../../lib/adminOps.js";
 import { HttpError, allUserRows, forgetUserRows, requireId } from "./shared.js";
 import { logAdmin } from "./log.js";
+import { PAID_PLAN_IDS, SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 
 // Users page actions: turn an account off/on, give or take away free Pro, export a CSV.
 
 async function proUids() {
-  const snaps = await Promise.all(PRO_TIERS.map((t) => adminDb.collection("users").where(`subscriptions.${t}.active`, "==", true).select().get().catch(() => null)));
+  const snaps = await Promise.all(SUBSCRIPTION_KEYS.map((t) => adminDb.collection("users").where(`subscriptions.${t}.active`, "==", true).select().get().catch(() => null)));
   const map = {};
-  snaps.forEach((snap, i) => snap?.docs.forEach((d) => { map[d.id] = [...(map[d.id] || []), PRO_TIERS[i]]; }));
+  snaps.forEach((snap, i) => snap?.docs.forEach((d) => { map[d.id] = [...(map[d.id] || []), SUBSCRIPTION_KEYS[i]]; }));
   return map;
 }
 
@@ -31,7 +32,7 @@ export const USER_ACTIONS = {
 
   async "user-pro"({ uid, tier, days, revoke }, admin) {
     const id = requireId(uid, "uid");
-    if (!PRO_TIERS.includes(tier)) throw new HttpError(400, "tier must be haiku or sonnet");
+    if (!PAID_PLAN_IDS.includes(tier)) throw new HttpError(400, "plan must be starter, pro or elite");
     const ref = adminDb.collection("users").doc(id);
     const value = await adminDb.runTransaction(async (tx) => {
       const snap = await tx.get(ref);

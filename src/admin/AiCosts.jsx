@@ -122,7 +122,7 @@ export default function AiCosts({ isMobile, onBadgeChange }) {
           <div style={sectionTitle}>By model · last {days} days</div>
           {Object.entries(totals).filter(([, m]) => m.q).sort((a, b) => b[1].usd - a[1].usd).map(([k, m]) => (
             <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
-              <span style={{ color: TEXT }}>{data.prices[k]?.label || k}<div style={{ fontSize: 11.5, color: MUTED }}>{num(m.q)} {k === "lecture" ? "scripts" : "questions"} · {num(Math.round((m.in + m.out) / 1000))}k tokens</div></span>
+              <span style={{ color: TEXT }}>{data.prices[k]?.label || k}<div style={{ fontSize: 11.5, color: MUTED }}>{num(m.q)} questions · {num(Math.round((m.in + m.out) / 1000))}k tokens</div></span>
               <span style={{ fontWeight: 700, color: TEXT }}>{usd(m.usd)}</span>
             </div>
           ))}
