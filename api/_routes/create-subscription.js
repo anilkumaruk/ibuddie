@@ -30,13 +30,15 @@ export default async function handler(req, res) {
   });
 
   try {
-    // total_count is required by Razorpay even for "indefinite" billing — 120 months
-    // (10 years) of monthly cycles effectively means "bill until cancelled" for our purposes.
+    // 12 monthly cycles = a 1-year UPI AutoPay mandate. UPI apps (GPay especially) reject
+    // very long mandates, and the earlier 120-cycle (10-year) one failed in GPay with
+    // "something went wrong". After 12 months the subscription completes and the student
+    // subscribes again.
     // notes.uid/tier is how the webhook later knows which Firestore user + plan this is for.
     const subscription = await razorpay.subscriptions.create({
       plan_id: planId,
       customer_notify: 1,
-      total_count: 120,
+      total_count: 12,
       notes: { uid, tier },
     });
     res.status(200).json({ subscriptionId: subscription.id });

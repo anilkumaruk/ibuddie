@@ -51,8 +51,16 @@ export default async function handler(req, res) {
           { subscriptions: { [tier]: { active: true, expiresAt, subscriptionId: sub.id, status: sub.status } } },
           { merge: true }
         );
-      } else if (type === "subscription.cancelled" || type === "subscription.completed" || type === "subscription.halted") {
-        // halted = Razorpay gave up retrying a failed renewal charge. All three mean:
+      } else if (type === "subscription.completed") {
+        // completed = the last of the mandate's cycles was charged. That cycle is paid for,
+        // so access runs until its end; the student can subscribe again after that.
+        const expiresAt = sub.current_end ? sub.current_end * 1000 : Date.now();
+        await ref.set(
+          { subscriptions: { [tier]: { active: expiresAt > Date.now(), expiresAt, subscriptionId: sub.id, status: type } } },
+          { merge: true }
+        );
+      } else if (type === "subscription.cancelled" || type === "subscription.halted") {
+        // halted = Razorpay gave up retrying a failed renewal charge. Both mean:
         // access ends now (cancelled-with-cycle-end already kept access until the
         // paid-through date via subscription.charged, so this is the real cutoff).
         await ref.set(
