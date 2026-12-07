@@ -1,3 +1,5 @@
+import { callModel } from "../lib/ai/callModel.js";
+
 export const config = { runtime: "edge" };
 
 // If strict JSON.parse fails (e.g. a long plan got truncated mid-array), salvage whatever
@@ -24,7 +26,7 @@ export default async function handler(req) {
   }
 
   const { weakTopics, exam, daysRemaining, model } = await req.json();
-  const modelId = model === "sonnet" ? "claude-sonnet-5" : "claude-haiku-4-5-20251001";
+  const deep = model === "sonnet";
 
   const weakTopicsText = Object.entries(weakTopics)
     .map(([subject, topics]) => `${subject}: ${topics.map((t) => `${t.topic} (asked about ${t.count}x)`).join(", ")}`)
@@ -43,28 +45,17 @@ Give exactly 3 tasks per day, each a real, specific, actionable instruction (e.g
 Critical formatting: output must be strictly valid JSON. Never use a double-quote character inside any string value. Do not include a trailing comma after the last item.`;
 
   try {
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        max_tokens: 6000,
-        system: systemPrompt,
-        messages: [{ role: "user", content: "Generate the study plan now." }],
-      }),
+    const result = await callModel("studyPlan", {
+      system: systemPrompt,
+      messages: [{ role: "user", content: "Generate the study plan now." }],
+      deep,
     });
 
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      return new Response(errText, { status: anthropicRes.status });
+    if (!result.ok) {
+      return new Response(result.errorText, { status: result.status });
     }
 
-    const data = await anthropicRes.json();
-    const text = data.content?.[0]?.text || "";
+    const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error("Model did not return a JSON array");
 

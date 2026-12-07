@@ -7,6 +7,7 @@ import {
   USAGE_KEY_HEADER,
   USAGE_KEY_PREFIX,
 } from "../lib/guestQuota.js";
+import { callModel } from "../lib/ai/callModel.js";
 
 export const config = { runtime: "edge" };
 
@@ -57,7 +58,16 @@ function usageReporter(req, authorization, model, context) {
       const res = await fetch(quotaEndpoint(req), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: authorization, [USAGE_KEY_HEADER]: await usageKey() },
-        body: JSON.stringify({ action: "usage", model, in: tokens.in || 0, out: tokens.out || 0 }),
+        // `in` stays the total prompt size (uncached + cache write + cache read), as before;
+        // the cache split rides along for the cost logging that arrives in phase 3.
+        body: JSON.stringify({
+          action: "usage",
+          model,
+          in: (tokens.in || 0) + (tokens.cacheRead || 0) + (tokens.cacheWrite || 0),
+          out: tokens.out || 0,
+          cacheRead: tokens.cacheRead || 0,
+          cacheWrite: tokens.cacheWrite || 0,
+        }),
       });
       if (!res.ok) console.error("Usage log returned", res.status);
     })().catch((e) => console.error("Usage log failed:", e.message));
@@ -107,9 +117,9 @@ export default async function handler(req, context) {
 
   let response;
   if (model === "haiku") {
-    response = await streamFromClaude(question, systemPrompt, image, "claude-haiku-4-5-20251001", history, onUsage);
+    response = await streamFromClaude("fastDoubt", question, systemPrompt, image, history, onUsage);
   } else if (model === "sonnet") {
-    response = await streamFromClaude(question, systemPrompt, image, "claude-sonnet-5", history, onUsage);
+    response = await streamFromClaude("deepDoubt", question, systemPrompt, image, history, onUsage);
   } else if (model === "ibuddie") {
     response = await streamFromOllama(question, systemPrompt, onUsage);
   } else {
@@ -151,11 +161,11 @@ export default async function handler(req, context) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-// ---- Haiku / Sonnet tiers: Claude (Anthropic) ----
+// ---- Haiku / Sonnet tiers: Claude, via the routing layer (lib/ai) ----
 // `history` is optional — an array of prior { role: "user"|"assistant", content } turns from
-// a multi-turn session (e.g. Voice Viva mode's running oral-exam transcript). Every other
-// caller omits it, which preserves the original single-turn behavior exactly.
-async function streamFromClaude(question, systemPrompt, image, modelId, history, onUsage) {
+// a multi-turn session (e.g. Voice Viva mode's running oral-exam transcript). callModel trims
+// it to the route's last 6 turns. Every other caller omits it.
+async function streamFromClaude(routeKey, question, systemPrompt, image, history, onUsage) {
   const content = image
     ? [
         { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } },
@@ -163,69 +173,15 @@ async function streamFromClaude(question, systemPrompt, image, modelId, history,
       ]
     : question;
 
-  const messages = [...(Array.isArray(history) ? history : []), { role: "user", content }];
-
-  const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": process.env.ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: modelId,
-      max_tokens: 1000,
-      system: systemPrompt,
-      stream: true,
-      messages,
-    }),
+  const result = await callModel(routeKey, {
+    system: systemPrompt,
+    messages: [...(Array.isArray(history) ? history : []), { role: "user", content }],
+    stream: true,
+    onUsage,
   });
 
-  if (!anthropicRes.ok || !anthropicRes.body) {
-    const errText = await anthropicRes.text();
-    return new Response(errText, { status: anthropicRes.status });
-  }
-
-  const reader = anthropicRes.body.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
-    async start(controller) {
-      let buffer = "";
-      const tokens = { in: 0, out: 0 };
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop();
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (!jsonStr) continue;
-          try {
-            const evt = JSON.parse(jsonStr);
-            if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
-              controller.enqueue(encoder.encode(evt.delta.text));
-            } else if (evt.type === "message_start") {
-              const u = evt.message?.usage || {};
-              tokens.in = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
-              tokens.out = u.output_tokens || 0;
-            } else if (evt.type === "message_delta" && evt.usage?.output_tokens != null) {
-              tokens.out = evt.usage.output_tokens; // cumulative
-            }
-          } catch {
-            // ignore partial/incomplete JSON lines
-          }
-        }
-      }
-      controller.close();
-      await onUsage?.(tokens);
-    },
-  });
-
-  return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!result.ok) return new Response(result.errorText, { status: result.status });
+  return new Response(result.body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
 // ---- Free tier: Gemini ----
