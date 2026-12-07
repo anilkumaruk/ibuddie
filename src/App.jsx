@@ -29,17 +29,19 @@ import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
 import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
 import ReportProblem from "./ReportProblem.jsx";
+import { PlansModal } from "./PlanCards.jsx";
+import usePlans from "./usePlans.js";
+import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 
+// AI models a student can pick. How many doubts a day each allows depends on the student's
+// plan (Free / Starter / Pro / Elite — see lib/plans.js); the local iBuddie model is unlimited.
 const MODELS = {
-  // gemini: { id: "gemini", label: "Gemini", freeLimit: 20, period: "day", upgradable: false }, // paused — re-add to MODEL_ORDER when ready
-  haiku: { id: "haiku", label: "Haiku", freeLimit: 20, period: "day", priceDisplay: "₹49/month", upgradable: true },
-  sonnet: { id: "sonnet", label: "Sonnet", freeLimit: 2, period: "month", priceDisplay: "₹249/month", upgradable: true },
-  ibuddie: { id: "ibuddie", label: "iBuddie (Local)", freeLimit: Infinity, period: "day", upgradable: false },
+  // gemini: { id: "gemini", label: "Gemini" }, // paused — re-add to SELECTABLE_MODELS when ready
+  haiku: { id: "haiku", label: "Haiku" },
+  sonnet: { id: "sonnet", label: "Sonnet" },
+  ibuddie: { id: "ibuddie", label: "iBuddie (Local)" },
 };
-// MODEL_ORDER drives paid-subscription UI only (pricing cards, cancel-subscription panel, "pro user" checks) — keep it limited to upgradable tiers.
-const MODEL_ORDER = ["haiku", "sonnet"];
-// SELECTABLE_MODELS drives the model picker dropdown — every model a student can actually choose, paid or free/local.
-const SELECTABLE_MODELS = [...MODEL_ORDER, "ibuddie"];
+const SELECTABLE_MODELS = ["haiku", "sonnet", "ibuddie"];
 
 const SUBJECTS = [
   { id: "general", label: "General", color: "#B8860B", icon: LayoutGrid },
@@ -221,10 +223,11 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
   const [usageCounts, setUsageCounts] = useState({ gemini: 0, haiku: 0, sonnet: 0, ibuddie: 0 });
-  const [subscriptions, setSubscriptions] = useState({
-    haiku: { active: false, expiresAt: 0 },
-    sonnet: { active: false, expiresAt: 0 },
-  });
+  const [subscriptions, setSubscriptions] = useState({});
+  const plans = usePlans();
+  const currentPlan = planById(plans, activePlanId(subscriptions));
+  const isPaidPlan = currentPlan.id !== "free";
+  const limitFor = (model) => dailyLimit(currentPlan, model);
   const [streakData, setStreakData] = useState({ current: 0, longest: 0, lastActiveDate: null });
   const [xp, setXp] = useState(0);
   const [badges, setBadges] = useState([]); // array of earned badge ids
@@ -238,9 +241,9 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [guestGoogleBusy, setGuestGoogleBusy] = useState(false);
   const [guestLimitError, setGuestLimitError] = useState("");
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [upgradeModel, setUpgradeModel] = useState(null); // which model triggered the paywall
-  const [upgradeBusy, setUpgradeBusy] = useState(false);
-  const [cancelBusy, setCancelBusy] = useState(null); // "haiku" | "sonnet" | null while a cancel request is in flight
+  const [upgradeReason, setUpgradeReason] = useState(""); // why the plans screen opened, shown at its top
+  const [upgradeBusy, setUpgradeBusy] = useState(null); // plan id whose checkout is starting
+  const [cancelBusy, setCancelBusy] = useState(false); // a cancel-auto-renewal request is in flight
   // `view` used to be its own useState — it's now derived from the URL (see VIEW_TO_PATH /
   // SEGMENT_TO_VIEW above) so the browser's address bar, Back/Forward, and refresh all stay in
   // sync with which module is open. Only the first path segment is matched, so "/" and any
@@ -366,7 +369,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const todayStr = new Date().toDateString();
     const monthStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`; // local month, not UTC
     const defaultCounts = { gemini: 0, haiku: 0, sonnet: 0, ibuddie: 0 };
-    const defaultSubs = { haiku: { active: false, expiresAt: 0 }, sonnet: { active: false, expiresAt: 0 } };
+    const defaultSubs = {};
 
     async function loadUsage() {
       const ref = doc(db, "users", user.uid);
@@ -390,9 +393,9 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       setSupportUnread(Boolean(data.supportUnread));
       let subs = { ...defaultSubs, ...(data.subscriptions || {}) };
 
-      // Drop any subscription (haiku, sonnet — independent of each other) that's expired
+      // Drop any subscription that's expired (plans, and the older per-model ones)
       let subsChanged = false;
-      for (const key of ["haiku", "sonnet"]) {
+      for (const key of SUBSCRIPTION_KEYS) {
         if (subs[key]?.active && subs[key]?.expiresAt && Date.now() > subs[key].expiresAt) {
           subs[key] = { active: false, expiresAt: 0 };
           subsChanged = true;
@@ -402,19 +405,16 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
         await setDoc(ref, { subscriptions: subs }, { merge: true });
       }
 
-      // Reset each model's counter on its own clock — daily models on a new day,
-      // monthly models (Sonnet) on a new calendar month.
+      // Every plan's AI allowance is per day, so all counters reset on a new day.
       const needsDayReset = data.lastResetDate !== todayStr;
-      const needsMonthReset = data.lastResetMonth !== monthStr;
       let counts = { ...defaultCounts, ...(data.counts || {}) };
       const update = {};
-      for (const key of MODEL_ORDER) {
-        const isMonthly = MODELS[key].period === "month";
-        if (isMonthly ? needsMonthReset : needsDayReset) counts[key] = 0;
+      if (needsDayReset) {
+        counts = { ...defaultCounts };
+        update.counts = counts;
+        update.lastResetDate = todayStr;
+        update.lastResetMonth = monthStr;
       }
-      if (needsDayReset || needsMonthReset) update.counts = counts;
-      if (needsDayReset) update.lastResetDate = todayStr;
-      if (needsMonthReset) update.lastResetMonth = monthStr;
 
       // Check for a broken streak on load — don't wait for the next activity to notice they
       // missed a day. today/yesterday keeps the streak alive; anything older breaks it.
@@ -669,22 +669,37 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // Paywall check only — does NOT consume usage. Call this before the fetch;
   // call consumeUsage() separately, only after a request actually succeeds,
   // so a failed generation doesn't cost the student a free doubt.
+  // Opens the plans screen explaining that today's allowance for `model` is used up (or that
+  // the student's plan doesn't include it), or an alert when no plan offers more.
+  function showLimitReached(model) {
+    const limit = limitFor(model);
+    const label = MODELS[model]?.label || model;
+    const better = planForMore(plans, model, Math.max(limit, usageCounts[model] || 0));
+    if (!better) {
+      alert(`You've used all ${limit} ${label} doubts for today. They reset tomorrow, or switch to another model.`);
+      return;
+    }
+    setUpgradeReason(limit === 0
+      ? `${label} is included from the ${better.name} plan.`
+      : `You've used all ${limit} ${label} doubts on your ${currentPlan.name} plan today. ${better.name} gives you ${dailyLimit(better, model)} a day.`);
+    setUpgradeOpen(true);
+  }
+
+  function openPlans(reason = "") {
+    setUpgradeReason(reason);
+    setUpgradeOpen(true);
+  }
+
   function canUseModel() {
-    const modelConfig = MODELS[selectedModel];
-    const hasActiveSub = modelConfig.upgradable && subscriptions[selectedModel]?.active;
-    const outOfFreeChats = !hasActiveSub && usageCounts[selectedModel] >= modelConfig.freeLimit;
-    if (outOfFreeChats) {
-      setUpgradeModel(selectedModel);
-      setUpgradeOpen(true);
+    if (usageCounts[selectedModel] >= limitFor(selectedModel)) {
+      showLimitReached(selectedModel);
       return false;
     }
     return true;
   }
 
   function consumeUsage() {
-    const modelConfig = MODELS[selectedModel];
-    const hasActiveSub = modelConfig.upgradable && subscriptions[selectedModel]?.active;
-    if (!hasActiveSub && user?.uid) {
+    if (limitFor(selectedModel) !== Infinity && user?.uid) {
       setUsageCounts((prev) => ({ ...prev, [selectedModel]: prev[selectedModel] + 1 }));
       updateDoc(doc(db, "users", user.uid), { [`counts.${selectedModel}`]: increment(1) }).catch((e) =>
         console.error("Failed to update usage count:", e)
@@ -1182,21 +1197,11 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       return { allowed: false };
     }
 
-    const modelConfig = MODELS[selectedModel];
-    const hasActiveSub = modelConfig.upgradable && subscriptions[selectedModel]?.active;
-    const outOfFreeChats = !hasActiveSub && usageCounts[selectedModel] >= modelConfig.freeLimit;
-    const periodLabel = modelConfig.period === "month" ? "this month" : "today";
-
-    if (outOfFreeChats) {
-      if (modelConfig.upgradable) {
-        setUpgradeModel(selectedModel);
-        setUpgradeOpen(true);
-      } else {
-        alert(`You've used all ${modelConfig.freeLimit} free ${modelConfig.label} doubts for ${periodLabel}. Try again later, or switch models.`);
-      }
+    if (usageCounts[selectedModel] >= limitFor(selectedModel)) {
+      showLimitReached(selectedModel);
       return { allowed: false };
     }
-    return { allowed: true, hasActiveSub };
+    return { allowed: true };
   }
 
   // Streams one /api/ask answer for the Tricks page into onText(fullText).
@@ -1253,7 +1258,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const question = (overrideQuestion ?? input).trim();
     if ((!question && !attachedImage) || loading) return;
 
-    const { allowed, hasActiveSub } = checkAskAllowance();
+    const { allowed } = checkAskAllowance();
     if (!allowed) return;
 
     setInput("");
@@ -1265,7 +1270,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     ]);
     setLoading(true);
 
-    if (!hasActiveSub && user?.uid) {
+    if (limitFor(selectedModel) !== Infinity && user?.uid) {
       setUsageCounts((prev) => ({ ...prev, [selectedModel]: prev[selectedModel] + 1 }));
       updateDoc(doc(db, "users", user.uid), { [`counts.${selectedModel}`]: increment(1) }).catch((e) =>
         console.error("Failed to update usage count:", e)
@@ -1410,12 +1415,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const transcript = event.results[i][0].transcript.toLowerCase();
           if (transcript.includes("hey darling") || transcript.includes("hey, darling")) {
-            const isProUser = MODEL_ORDER.some((key) => subscriptions[key]?.active);
-            if (isProUser) setVoiceCallOpen(true);
-            else {
-              setUpgradeModel(selectedModel);
-              setUpgradeOpen(true);
-            }
+            if (isPaidPlan) setVoiceCallOpen(true);
+            else openPlans("Live voice calls are included in every paid plan.");
             return;
           }
         }
@@ -1449,7 +1450,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         wakeRecognitionRef.current?.stop();
       } catch {}
     };
-  }, [wakeWordEnabled, recording, voiceCallOpen, voiceLang, subscriptions, selectedModel]);
+  }, [wakeWordEnabled, recording, voiceCallOpen, voiceLang, isPaidPlan]);
 
   function toggleVoiceInput() {
     const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1615,11 +1616,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     if (ttsQueueRef.current) ttsQueueRef.current.cancelled = true;
 
     const isKannada = /[\u0C80-\u0CFF]/.test(text);
-    const isProUser = MODEL_ORDER.some((key) => subscriptions[key]?.active);
     setSpeakingIndex(index);
 
-    // Pro users get the natural Sarvam AI voice; free users (and any Sarvam failure) fall back to the free browser voice
-    if (isProUser) {
+    // Paid plans get the natural Sarvam AI voice; free users (and any Sarvam failure) fall back to the free browser voice
+    if (isPaidPlan) {
       setLoadingIndex(index); // show a spinner while the first chunk generates
       try {
         await playSarvamChunks(text, isKannada);
@@ -1646,9 +1646,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     });
   }
 
-  async function handleUpgrade() {
-    const tier = upgradeModel; // "haiku" | "sonnet"
-    if (!tier) return;
+  // Starts Razorpay checkout for a paid plan. When the student is moving up from another paid
+  // plan, the old plan's auto-renewal is cancelled once the new one is paid for (they keep
+  // the old plan until its paid period ends, but the better plan applies right away).
+  async function handleUpgrade(tier) {
+    const plan = planById(plans, tier);
+    if (!plan || plan.price <= 0) return;
     // A guest has no account for a subscription to attach to — send them to sign in first.
     if (isGuest) {
       setUpgradeOpen(false);
@@ -1656,13 +1659,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       setGuestLimitOpen(true);
       return;
     }
-    const modelConfig = MODELS[tier];
-    setUpgradeBusy(true);
+    const previous = activeSubscription(subscriptions);
+    setUpgradeBusy(tier);
     try {
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded) {
         alert("Couldn't load payment gateway. Check your connection and try again.");
-        setUpgradeBusy(false);
+        setUpgradeBusy(null);
         return;
       }
 
@@ -1677,8 +1680,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       const options = {
         key: import.meta.env.VITE_RAZORPAY_KEY_ID,
         subscription_id: subOrder.subscriptionId,
-        name: `iBuddie ${modelConfig.label} Pro`,
-        description: `Auto-renewing ${modelConfig.label} access — ${modelConfig.priceDisplay}`,
+        name: `iBuddie ${plan.name}`,
+        description: `${plan.name} plan — ₹${plan.price}/month, auto-renews`,
         handler: async function (response) {
           try {
             const verifyRes = await fetch("/api/verify-subscription", {
@@ -1696,14 +1699,18 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               // corrects this to the real billing-cycle date moments later, and
               // is the source of truth for every renewal after this first one.
               const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
-              const newSubs = {
-                ...subscriptions,
-                [tier]: { active: true, expiresAt, subscriptionId: response.razorpay_subscription_id, status: "activated" },
-              };
-              await updateDoc(doc(db, "users", user.uid), { [`subscriptions.${tier}`]: newSubs[tier] });
-              setSubscriptions(newSubs);
+              const entry = { active: true, expiresAt, subscriptionId: response.razorpay_subscription_id, status: "activated" };
+              await updateDoc(doc(db, "users", user.uid), { [`subscriptions.${tier}`]: entry });
+              setSubscriptions((prev) => ({ ...prev, [tier]: entry }));
               setUpgradeOpen(false);
-              alert(`You're now on ${modelConfig.label} Pro! It'll auto-renew at ${modelConfig.priceDisplay} until you cancel.`);
+              if (previous?.subscriptionId && previous.subscriptionId !== entry.subscriptionId) {
+                fetch("/api/cancel-subscription", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ subscriptionId: previous.subscriptionId }),
+                }).catch((e) => console.error("Couldn't stop the old plan's auto-renewal:", e));
+              }
+              alert(`You're now on iBuddie ${plan.name}! It renews at ₹${plan.price}/month until you cancel.`);
             } else {
               alert("Payment verification failed. If money was deducted, contact support.");
             }
@@ -1711,11 +1718,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             console.error(e);
             alert("Something went wrong verifying your payment. Contact support if you were charged.");
           } finally {
-            setUpgradeBusy(false);
+            setUpgradeBusy(null);
           }
         },
         modal: {
-          ondismiss: () => setUpgradeBusy(false),
+          ondismiss: () => setUpgradeBusy(null),
         },
         prefill: { name: user?.name || "" },
         theme: { color: ACCENT },
@@ -1725,26 +1732,27 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       razorpay.open();
     } catch (e) {
       console.error(e);
-      alert("Couldn't start checkout. Please try again.");
-      setUpgradeBusy(false);
+      alert(e.message && !/fetch/i.test(e.message) ? e.message : "Couldn't start checkout. Please try again.");
+      setUpgradeBusy(null);
     }
   }
 
-  async function handleCancelSubscription(tier) {
-    const subscriptionId = subscriptions[tier]?.subscriptionId;
-    if (!subscriptionId) return;
-    if (!window.confirm(`Stop auto-renewal for ${MODELS[tier].label} Pro? You'll keep access until the current billing period ends.`)) return;
+  async function handleCancelSubscription() {
+    const sub = activeSubscription(subscriptions);
+    if (!sub?.subscriptionId) return;
+    const name = planById(plans, sub.planId).name;
+    if (!window.confirm(`Stop auto-renewal for ${name}? You'll keep ${name} until the current billing period ends.`)) return;
 
-    setCancelBusy(tier);
+    setCancelBusy(true);
     try {
       const res = await fetch("/api/cancel-subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscriptionId }),
+        body: JSON.stringify({ subscriptionId: sub.subscriptionId }),
       });
       const result = await res.json();
       if (res.ok && result.success) {
-        alert(`Auto-renewal turned off for ${MODELS[tier].label} Pro. You'll keep access until it expires, then drop to the free tier.`);
+        alert(`Auto-renewal turned off for ${name}. You'll keep it until it expires, then move to the Free plan.`);
       } else {
         alert("Couldn't cancel right now. Please try again.");
       }
@@ -1752,7 +1760,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       console.error(e);
       alert("Couldn't cancel right now. Please try again.");
     } finally {
-      setCancelBusy(null);
+      setCancelBusy(false);
     }
   }
 
@@ -1827,14 +1835,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           {sidebarOpen ? (
             <>
               <span style={{ fontSize: 22, fontWeight: 800, color: "var(--ibuddie-sidebar-text)" }}>i<span style={{ color: "#B8860B" }}>Buddie</span></span>
-              {MODEL_ORDER.filter((k) => subscriptions[k]?.active).map((k) => (
+              {isPaidPlan && [currentPlan.id].map((k) => (
                 <div
                   key={k}
                   onClick={() => setSettingsOpen(true)}
                   style={{ display: "inline-flex", alignItems: "center", gap: 3, background: "#B8860B14", border: "1px solid #B8860B33", borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
                 >
                   <Crown size={10} color="#B8860B" />
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ibuddie-sidebar-gold-text)" }}>{MODELS[k].label}</span>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ibuddie-sidebar-gold-text)" }}>{currentPlan.name}</span>
                 </div>
               ))}
             </>
@@ -2287,10 +2295,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           {SELECTABLE_MODELS.map((key) => {
                             const m = MODELS[key];
                             const isActive = selectedModel === key;
-                            const hasSub = m.upgradable && subscriptions[key]?.active;
-                            const isUnlimited = hasSub || m.freeLimit === Infinity;
-                            const remaining = isUnlimited ? null : Math.max(0, m.freeLimit - usageCounts[key]);
-                            const periodLabel = m.period === "month" ? "left this month" : "left today";
+                            const limit = limitFor(key);
+                            const remaining = Math.max(0, limit - (usageCounts[key] || 0));
+                            const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
                             return (
                               <div
                                 key={key}
@@ -2303,7 +2310,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                               >
                                 <span style={{ fontSize: 13, fontWeight: 700, color: "#2B2018" }}>{m.label}</span>
                                 <span style={{ fontSize: 10.5, color: "#8C7D6B" }}>
-                                  {isUnlimited ? "Unlimited" : `${remaining}/${m.freeLimit} ${periodLabel}`}
+                                  {limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`}
                                 </span>
                               </div>
                             );
@@ -2336,12 +2343,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     color="#8C7D6B"
                     style={{ cursor: "pointer" }}
                     onClick={() => {
-                      const isProUser = MODEL_ORDER.some((key) => subscriptions[key]?.active);
-                      if (isProUser) setVoiceCallOpen(true);
-                      else {
-                        setUpgradeModel(selectedModel);
-                        setUpgradeOpen(true);
-                      }
+                      if (isPaidPlan) setVoiceCallOpen(true);
+                      else openPlans("Live voice calls are included in every paid plan.");
                     }}
                     title="Talk live with iBuddie"
                   />
@@ -2575,12 +2578,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
                 <button
                   onClick={() => {
-                    const isProUser = MODEL_ORDER.some((key) => subscriptions[key]?.active);
-                    if (isProUser) setVivaCallOpen(true);
-                    else {
-                      setUpgradeModel(selectedModel);
-                      setUpgradeOpen(true);
-                    }
+                    if (isPaidPlan) setVivaCallOpen(true);
+                    else openPlans("Voice Viva calls are included in every paid plan.");
                   }}
                   style={{ width: "100%", padding: "13px 0", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
                 >
@@ -3807,40 +3806,38 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 <div style={{ fontSize: 14, fontWeight: 600, color: "#2B2018", marginBottom: 18 }}>{user?.name || "—"}</div>
 
                 <div style={{ fontSize: 11, fontWeight: 700, color: "#8C7D6B", textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 10, paddingTop: 10, borderTop: "1px solid #E4E2DA" }}>Subscriptions</div>
-                {MODEL_ORDER.map((key) => {
-                  const m = MODELS[key];
-                  const isSubbed = m.upgradable && subscriptions[key]?.active;
-                  const periodLabel = m.period === "month" ? "this month" : "today";
+                {(() => {
+                  const sub = activeSubscription(subscriptions);
+                  const allowance = ["haiku", "sonnet"].map((k) => `${MODELS[k].label}: ${usageCounts[k] || 0}/${limitFor(k)} today`).join(" · ");
                   return (
-                    <div key={key} style={{ padding: "12px", borderRadius: 12, background: isSubbed ? "linear-gradient(160deg, #1A1A1A, #3A3A3A)" : "#F9F9F7", border: isSubbed ? "none" : "1px solid #E4E2DA", marginBottom: 10 }}>
+                    <div style={{ padding: "12px", borderRadius: 12, background: isPaidPlan ? "linear-gradient(160deg, #1A1A1A, #3A3A3A)" : "#F9F9F7", border: isPaidPlan ? "none" : "1px solid #E4E2DA", marginBottom: 10 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                        {isSubbed && <Crown size={14} color="#FFFFFF" />}
-                        <span style={{ color: isSubbed ? "#FFFFFF" : "#2B2018", fontWeight: 700, fontSize: 13 }}>iBuddie {m.label}</span>
+                        {isPaidPlan && <Crown size={14} color="#FFFFFF" />}
+                        <span style={{ color: isPaidPlan ? "#FFFFFF" : "#2B2018", fontWeight: 700, fontSize: 13 }}>iBuddie {currentPlan.name}</span>
+                        {isPaidPlan && <span style={{ color: "#EDEDE9", fontSize: 11, marginLeft: "auto" }}>₹{currentPlan.price}/month</span>}
                       </div>
-                      {isSubbed ? (
-                        <>
-                          <div style={{ color: "#EDEDE9", fontSize: 11 }}>Pro active · auto-renews monthly</div>
-                          <div
-                            onClick={() => cancelBusy !== key && handleCancelSubscription(key)}
-                            style={{ color: "#B0AAA0", fontSize: 10.5, marginTop: 6, cursor: cancelBusy === key ? "default" : "pointer", textDecoration: "underline" }}
-                          >
-                            {cancelBusy === key ? "Cancelling…" : "Cancel auto-renewal"}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div style={{ color: "#8C7D6B", fontSize: 11, marginBottom: 8 }}>{usageCounts[key]}/{m.freeLimit} free doubts used {periodLabel}</div>
-                          <div
-                            onClick={() => { setSettingsOpen(false); setUpgradeModel(key); setUpgradeOpen(true); }}
-                            style={{ background: ACCENT, color: "#fff", textAlign: "center", borderRadius: 8, padding: "7px 0", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}
-                          >
-                            Upgrade — {m.priceDisplay}
-                          </div>
-                        </>
+                      <div style={{ color: isPaidPlan ? "#EDEDE9" : "#8C7D6B", fontSize: 11, marginBottom: 8 }}>
+                        {isPaidPlan && sub?.expiresAt ? `Renews or ends on ${new Date(sub.expiresAt).toLocaleDateString()} · ` : ""}{allowance}
+                      </div>
+                      {currentPlan.id !== "elite" && (
+                        <div
+                          onClick={() => { setSettingsOpen(false); openPlans(); }}
+                          style={{ background: isPaidPlan ? "#FFFFFF" : ACCENT, color: isPaidPlan ? "#1A1A1A" : "#fff", textAlign: "center", borderRadius: 8, padding: "7px 0", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}
+                        >
+                          {isPaidPlan ? "See higher plans" : "See plans — from ₹" + Math.min(...plans.filter((p) => p.price > 0).map((p) => p.price)) + "/month"}
+                        </div>
+                      )}
+                      {sub?.subscriptionId && (
+                        <div
+                          onClick={() => !cancelBusy && handleCancelSubscription()}
+                          style={{ color: "#B0AAA0", fontSize: 10.5, marginTop: 8, cursor: cancelBusy ? "default" : "pointer", textDecoration: "underline" }}
+                        >
+                          {cancelBusy ? "Cancelling…" : "Cancel auto-renewal"}
+                        </div>
                       )}
                     </div>
                   );
-                })}
+                })()}
 
                 <div style={{ padding: "10px 0", borderTop: "1px solid #E4E2DA" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -3962,45 +3959,15 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Upgrade modal */}
-          {upgradeOpen && upgradeModel && (
-            <div
-              onClick={() => !upgradeBusy && setUpgradeOpen(false)}
-              style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}
-            >
-              <div onClick={(e) => e.stopPropagation()} style={{ background: "#FFFFFF", borderRadius: 18, padding: 26, width: 360 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <Crown size={20} color={ACCENT} />
-                  <div style={{ fontSize: 17, fontWeight: 700, color: "#2B2018" }}>Upgrade to {MODELS[upgradeModel].label} Pro</div>
-                </div>
-                <div style={{ fontSize: 13, color: "#8C7D6B", marginBottom: 18 }}>
-                  {`You've used all ${MODELS[upgradeModel].freeLimit} free ${MODELS[upgradeModel].label} doubts for ${MODELS[upgradeModel].period === "month" ? "this month" : "today"}. Upgrade for unlimited ${MODELS[upgradeModel].label} access.`}
-                </div>
-                {[`Unlimited ${MODELS[upgradeModel].label} doubts, every day`, "Priority response speed", "AI Study Plan (coming soon)", "Detailed analytics (coming soon)"].map((f) => (
-                  <div key={f} style={{ fontSize: 13.5, color: "#2B2018", marginBottom: 8, display: "flex", gap: 8 }}>
-                    <span style={{ color: GREEN, fontWeight: 700 }}>✓</span> {f}
-                  </div>
-                ))}
-                <div style={{ fontSize: 22, fontWeight: 800, color: "#2B2018", marginTop: 14, marginBottom: 2 }}>{MODELS[upgradeModel].priceDisplay}</div>
-                <div style={{ fontSize: 11.5, color: "#8C7D6B", marginBottom: 18 }}>Unlimited {MODELS[upgradeModel].label} doubts. Auto-renews monthly — cancel anytime, no lock-in.</div>
-                <button
-                  onClick={handleUpgrade}
-                  disabled={upgradeBusy}
-                  style={{
-                    width: "100%", padding: "13px 0", borderRadius: 12, border: "none",
-                    background: upgradeBusy ? "#E4E2DA" : ACCENT, color: upgradeBusy ? "#8C7D6B" : "#fff",
-                    fontWeight: 700, fontSize: 14.5, cursor: upgradeBusy ? "default" : "pointer",
-                  }}
-                >
-                  {upgradeBusy ? "Processing…" : `Subscribe for ${MODELS[upgradeModel].priceDisplay.split("/")[0]}/month`}
-                </button>
-                <div
-                  onClick={() => !upgradeBusy && setUpgradeOpen(false)}
-                  style={{ marginTop: 12, textAlign: "center", fontSize: 13, color: "#8C7D6B", cursor: upgradeBusy ? "default" : "pointer" }}
-                >
-                  Maybe later
-                </div>
-              </div>
-            </div>
+          {upgradeOpen && (
+            <PlansModal
+              plans={plans}
+              currentPlanId={currentPlan.id}
+              reason={upgradeReason}
+              busyPlan={upgradeBusy}
+              onChoose={handleUpgrade}
+              onClose={() => setUpgradeOpen(false)}
+            />
           )}
         </div>
       </div>
@@ -4030,7 +3997,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         subject={subject}
         exam={exam}
         subjectLabel={currentSubject.label}
-        activeModel={MODEL_ORDER.find((key) => subscriptions[key]?.active) || selectedModel}
+        activeModel={selectedModel === "sonnet" && limitFor("sonnet") === 0 ? "haiku" : selectedModel}
         mode={vivaCallOpen ? "viva" : "chat"}
         vivaSubjectLabel={SUBJECTS.find((s) => s.id === vivaSetup.subjectId)?.label || "General Science"}
         vivaTopic={vivaSetup.topic}

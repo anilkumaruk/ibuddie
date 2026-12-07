@@ -12,6 +12,8 @@ import { COLLEGE_ACTIONS } from "../_admin/colleges.js";
 import { INBOX_ACTIONS } from "../_admin/inbox.js";
 import { CONTENT_ACTIONS } from "../_admin/content.js";
 import { STATS_ACTIONS, aiSummary } from "../_admin/stats.js";
+import { PLAN_ACTIONS } from "../_admin/plans.js";
+import { SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 
 // iBuddie admin panel (admin.ibuddie.in → /admin/). One function with an `action` field, like
 // /api/college. Every call needs a Firebase ID token whose verified email is in ADMIN_EMAILS
@@ -57,11 +59,12 @@ const ACTIONS = {
   },
 
   async overview() {
-    const [rows, lessons, haiku, sonnet, colleges, ai] = await Promise.all([
+    const [rows, lessons, subCounts, colleges, ai] = await Promise.all([
       allUserRows(),
       catalogLessons(),
-      countWhere(adminDb.collection("users").where("subscriptions.haiku.active", "==", true)).catch(() => null),
-      countWhere(adminDb.collection("users").where("subscriptions.sonnet.active", "==", true)).catch(() => null),
+      // One count query per plan key (older haiku/sonnet ones included). A student with an
+      // expired-but-not-yet-cleared flag still counts until they next open the app.
+      Promise.all(SUBSCRIPTION_KEYS.map((k) => countWhere(adminDb.collection("users").where(`subscriptions.${k}.active`, "==", true)).catch(() => null))),
       countWhere(adminDb.collection("colleges")).catch(() => null),
       aiSummary(30).catch(() => null),
     ]);
@@ -69,7 +72,7 @@ const ACTIONS = {
     return {
       users: summarizeUsers(rows),
       recent,
-      pro: haiku == null && sonnet == null ? null : { haiku: haiku || 0, sonnet: sonnet || 0 },
+      pro: subCounts.every((n) => n == null) ? null : Object.fromEntries(SUBSCRIPTION_KEYS.map((k, i) => [k, subCounts[i] || 0])),
       colleges,
       videos: summarizeVideos(lessons, allTopics().length),
       ai: ai ? { today: ai.today, month: ai.month, alerts: ai.alerts } : null,
@@ -164,6 +167,7 @@ const ACTIONS = {
   ...INBOX_ACTIONS,
   ...CONTENT_ACTIONS,
   ...STATS_ACTIONS,
+  ...PLAN_ACTIONS,
 
   async "video-delete"({ code, variant }) {
     const info = requireTopic(code);

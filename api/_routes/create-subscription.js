@@ -1,26 +1,27 @@
 import Razorpay from "razorpay";
-console.log("DEBUG razorpay env keys:", Object.keys(process.env).filter(k => k.startsWith("RAZORPAY")));
-// Plan IDs come from Razorpay Dashboard → Subscriptions → Plans (create one plan
-// per tier there first, then paste its plan_XXXX id into these env vars).
-const PLAN_ID_ENV = {
-  haiku: "RAZORPAY_HAIKU_PLAN_ID",
-  sonnet: "RAZORPAY_SONNET_PLAN_ID",
-};
+import { PAID_PLAN_IDS } from "../../lib/plans.js";
+import { razorpayPlanFor } from "../_admin/plans.js";
 
+// Starts a Razorpay subscription for a paid plan (starter | pro | elite). The Razorpay plan
+// for the plan's current price is looked up — or created on first use — from
+// adminConfig/plans (see api/_admin/plans.js), so changing a price in the admin panel needs
+// no env var or dashboard step.
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
   const { tier, uid } = req.body || {};
-  const planIdEnvKey = PLAN_ID_ENV[tier];
-  if (!planIdEnvKey || !uid) {
-    return res.status(400).json({ error: "Invalid tier or missing uid" });
+  if (!PAID_PLAN_IDS.includes(tier) || !uid) {
+    return res.status(400).json({ error: "Invalid plan or missing uid" });
   }
 
-  const planId = process.env[planIdEnvKey];
-  if (!planId) {
-    return res.status(500).json({ error: `${planIdEnvKey} isn't set — create the plan in Razorpay first` });
+  let planId;
+  try {
+    ({ planId } = await razorpayPlanFor(tier));
+  } catch (err) {
+    console.error("Razorpay plan lookup failed:", err.message);
+    return res.status(err.status || 500).json({ error: "Payments aren't set up for this plan yet. Please try again later." });
   }
 
   const razorpay = new Razorpay({
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
   try {
     // total_count is required by Razorpay even for "indefinite" billing — 120 months
     // (10 years) of monthly cycles effectively means "bill until cancelled" for our purposes.
-    // notes.uid/tier is how the webhook later knows which Firestore user + model this is for.
+    // notes.uid/tier is how the webhook later knows which Firestore user + plan this is for.
     const subscription = await razorpay.subscriptions.create({
       plan_id: planId,
       customer_notify: 1,
