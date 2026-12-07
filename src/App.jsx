@@ -4,7 +4,7 @@ import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
   ChevronDown, ChevronLeft, Copy, Check,
   History,
-  Timer, CheckCircle2, XCircle, RotateCcw, Target, Flame, Award, Sparkles, Zap,
+  Timer, CheckCircle2, XCircle, Flame, Award, Sparkles, Zap,
   Volume2, VolumeX, Loader2,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
@@ -45,6 +45,7 @@ import StudyWithMe from "./lectures/StudyWithMe.jsx";
 import ImportantTopics from "./topics/ImportantTopics.jsx";
 import FormulaBank from "./topics/FormulaBank.jsx";
 import Revision from "./topics/Revision.jsx";
+import StudyPlan from "./me/StudyPlan.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { T } from "./theme.js";
 
@@ -147,7 +148,7 @@ const VIEW_TO_PATH = {
 const VIEW_DATA = {
   practice: ["mockTests"],
   mocktest: ["mockTests"],
-  studyplan: ["mockTests", "studyPlan"],
+  studyplan: ["mockTests", "studyPlan", "topicReviews"],
   revision: ["mockTests", "topicReviews"],
   topicshub: ["mockTests", "topicReviews"],
   studywithme: ["studyPlan"],
@@ -2058,7 +2059,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Subject cards + exam pills */}
-          <div style={{ display: ["college", "doubt", "pyq", "voiceviva", "rankpredictor", "ailecture", "studywithme", "topics", "formulas", "tricks", "revision"].includes(view) || HUB_VIEWS.includes(view) || (view === "mocktest" && mockTest.status !== "setup") ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: ["college", "doubt", "pyq", "voiceviva", "rankpredictor", "ailecture", "studywithme", "topics", "formulas", "tricks", "revision", "studyplan"].includes(view) || HUB_VIEWS.includes(view) || (view === "mocktest" && mockTest.status !== "setup") ? "none" : "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 2, flexWrap: "wrap", gap: 12 }}>
             <div className="ibuddie-subjects" style={{ display: "flex", gap: isMobile ? 5 : 5 }}>
               {SUBJECTS.map((s) => (
                 <div
@@ -2091,7 +2092,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               setView("formulas");
             }} />}
 
-          {view === "college" && <CollegeHub isMobile={isMobile} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
+          {view === "college" && <CollegeHub bp={bp} isGuest={isGuest} onSignIn={onExitGuest} onInvitesChange={setCollegeInvites} />}
 
           {/* Chat card */}
           {view === "doubt" && (
@@ -2489,259 +2490,78 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             </div>
           )}
 
-          {view === "studyplan" && (
-            <div className="ibuddie-chat-card" style={{ flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 28, display: "flex", flexDirection: "column", minHeight: 0, overflowY: "auto" }}>
-              {!studyExamDate || studyPlanStep === "setup" ? (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 360 }}>
-                  <Target size={28} color={T.gold} style={{ marginBottom: 14 }} />
-                  <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>Study Plan</div>
-                  <div style={{ fontSize: 13, color: T.ink3, marginBottom: 22 }}>When is your {exam} exam?</div>
-                  <input
-                    type="date"
-                    value={studyExamDate}
-                    onChange={(e) => setStudyExamDate(e.target.value)}
-                    style={{ padding: "12px 16px", borderRadius: 10, border: `1.5px solid ${T.rule}`, fontSize: 14, color: T.ink, marginBottom: 18 }}
-                  />
-                  <div>
-                    <button
-                      disabled={!studyExamDate}
-                      onClick={() => {
-                        localStorage.setItem("ibuddie_exam_date", studyExamDate);
-                        if (user?.uid) {
-                          setDoc(doc(db, "users", user.uid, "studyPlan", "current"), { examDate: studyExamDate }, { merge: true }).catch((e) =>
-                            console.error("Failed to save exam date to Firestore:", e)
-                          );
-                        }
-                        setStudyPlanStep("analysis");
-                      }}
-                      style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: studyExamDate ? ACCENT : T.rule, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: studyExamDate ? "pointer" : "not-allowed" }}
-                    >
-                      Continue
-                    </button>
-                  </div>
-                </div>
-              ) : studyPlanStep === "loading" ? (
-                <div style={{ margin: "auto", textAlign: "center", color: T.ink3, fontSize: 13.5 }}>Building your personalized study plan…</div>
-              ) : studyPlanStep === "plan" ? (() => {
-                const allSubjects = [...new Set(studyPlan.map((d) => d.subject))];
-                const totalTasks = studyPlan.reduce((sum, d) => sum + (d.tasks?.length || 0), 0);
-                const completedCount = Object.keys(studyPlanCompletedTasks).length;
-                const overallPercent = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
-                const subjectStats = allSubjects.map((subj) => {
-                  const subjDays = studyPlan.filter((d) => d.subject === subj);
-                  const subjTotal = subjDays.reduce((sum, d) => sum + (d.tasks?.length || 0), 0);
-                  const subjDone = subjDays.reduce((sum, d) => sum + (d.tasks || []).filter((_, ti) => studyPlanCompletedTasks[`${d.day}-${ti}`]).length, 0);
-                  return { subject: subj, percent: subjTotal > 0 ? Math.round((subjDone / subjTotal) * 100) : 0, done: subjDone, total: subjTotal };
-                });
-                const daysSinceGenerated = studyPlanGeneratedAt ? Math.floor((Date.now() - studyPlanGeneratedAt) / 86400000) + 1 : 1;
-                const currentDay = studyPlan.find((d) => d.day === selectedStudyDay) || studyPlan[0];
-                const topWeakTopic = analyzeWeakTopics();
-                const focusEntry = Object.entries(topWeakTopic).sort((a, b) => (b[1][0]?.count || 0) - (a[1][0]?.count || 0))[0];
-                const RING_R = 44, RING_C = 2 * Math.PI * 44;
-
-                return (
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 8 }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>Your {studyPlan.length}-Day Plan</div>
-                      <div
-                        onClick={() => {
-                          localStorage.removeItem("ibuddie_exam_date");
-                          setStudyExamDate("");
-                          setStudyPlan([]);
-                          setStudyPlanCompletedTasks({});
-                          setStudyPlanStep("setup");
-                          if (user?.uid) {
-                            deleteDoc(doc(db, "users", user.uid, "studyPlan", "current")).catch((e) =>
-                              console.error("Failed to clear study plan from Firestore:", e)
-                            );
-                          }
-                        }}
-                        style={{ fontSize: 12, color: T.ink3, cursor: "pointer", textDecoration: "underline" }}
-                      >
-                        Change exam date
-                      </div>
-                    </div>
-
-                    {/* Overall progress ring + subject breakdown */}
-                    <div style={{ display: "flex", gap: 24, alignItems: "center", marginBottom: 24, flexWrap: "wrap" }}>
-                      <div style={{ position: "relative", width: 110, height: 110, flexShrink: 0 }}>
-                        <svg width={110} height={110} style={{ transform: "rotate(-90deg)" }}>
-                          <circle cx={55} cy={55} r={RING_R} fill="none" stroke={T.rule} strokeWidth={10} />
-                          <circle
-                            cx={55} cy={55} r={RING_R} fill="none" stroke={ACCENT} strokeWidth={10} strokeLinecap="round"
-                            strokeDasharray={RING_C} strokeDashoffset={RING_C - (overallPercent / 100) * RING_C}
-                            style={{ transition: "stroke-dashoffset 0.3s ease" }}
-                          />
-                        </svg>
-                        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>{overallPercent}%</div>
-                          <div style={{ fontSize: 9, color: T.ink3 }}>{completedCount}/{totalTasks} tasks</div>
-                        </div>
-                      </div>
-                      <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 10 }}>
-                        {subjectStats.map((s) => (
-                          <div key={s.subject}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>{s.subject}</span>
-                              <span style={{ fontSize: 11, color: T.ink3 }}>{s.done}/{s.total}</span>
-                            </div>
-                            <div style={{ height: 5, borderRadius: 999, background: T.rule, overflow: "hidden" }}>
-                              <div style={{ height: "100%", width: `${s.percent}%`, background: ACCENT, borderRadius: 999 }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Week strip */}
-                    <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8, marginBottom: 18 }}>
-                      {studyPlan.map((d) => {
-                        const dayTotal = d.tasks?.length || 0;
-                        const dayDone = (d.tasks || []).filter((_, ti) => studyPlanCompletedTasks[`${d.day}-${ti}`]).length;
-                        const isFullyDone = dayTotal > 0 && dayDone === dayTotal;
-                        const isSelected = selectedStudyDay === d.day;
-                        const isToday = daysSinceGenerated === d.day;
-                        return (
-                          <div
-                            key={d.day}
-                            onClick={() => setSelectedStudyDay(d.day)}
-                            style={{
-                              flexShrink: 0, width: 52, padding: "8px 0", borderRadius: 10, textAlign: "center", cursor: "pointer",
-                              background: isSelected ? ACCENT : T.paper,
-                              border: isToday && !isSelected ? `1.5px solid ${ACCENT}` : `1px solid ${T.rule}`,
-                            }}
-                          >
-                            <div style={{ fontSize: 9, fontWeight: 700, color: isSelected ? "#fff" : T.ink3 }}>DAY</div>
-                            <div style={{ fontSize: 14, fontWeight: 800, color: isSelected ? "#fff" : T.ink, marginBottom: 3 }}>{d.day}</div>
-                            {isFullyDone ? (
-                              <CheckCircle2 size={12} color={isSelected ? "#fff" : T.green} style={{ margin: "0 auto" }} />
-                            ) : (
-                              <div style={{ width: 5, height: 5, borderRadius: "50%", margin: "0 auto", background: isSelected ? "#fff" : T.rule }} />
-                            )}
-                          </div>
+          {view === "studyplan" && (() => {
+            const weak = analyzeWeakTopics();
+            const top = Object.entries(weak).sort((x, y) => (y[1][0]?.count || 0) - (x[1][0]?.count || 0))[0];
+            const focus = top && top[1][0] ? { subject: top[0], topic: top[1][0].topic } : null;
+            return (
+              <div style={bp === "mobile"
+                ? { flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }
+                : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, minHeight: 0, overflowY: "auto" }}
+              >
+                <StudyPlan
+                  bp={bp}
+                  exam={exam}
+                  step={studyPlanStep}
+                  examDate={studyExamDate}
+                  onExamDate={setStudyExamDate}
+                  onContinue={() => {
+                    localStorage.setItem("ibuddie_exam_date", studyExamDate);
+                    if (user?.uid) {
+                      setDoc(doc(db, "users", user.uid, "studyPlan", "current"), { examDate: studyExamDate }, { merge: true }).catch((e) =>
+                        console.error("Failed to save exam date to Firestore:", e)
+                      );
+                    }
+                    setStudyPlanStep("analysis");
+                  }}
+                  onChangeDate={() => {
+                    if (studyPlanStep === "plan") {
+                      if (!window.confirm("Change your exam date? This clears your current plan and its ticks.")) return;
+                      localStorage.removeItem("ibuddie_exam_date");
+                      setStudyExamDate("");
+                      setStudyPlan([]);
+                      setStudyPlanCompletedTasks({});
+                      setStudyPlanStep("setup");
+                      if (user?.uid) {
+                        deleteDoc(doc(db, "users", user.uid, "studyPlan", "current")).catch((e) =>
+                          console.error("Failed to clear study plan from Firestore:", e)
                         );
-                      })}
-                    </div>
-
-                    {/* Selected day detail */}
-                    {currentDay && (
-                      <div style={{ border: `1px solid ${T.rule}`, borderRadius: 14, padding: 18, marginBottom: 18 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                          <div style={{ fontSize: 10, fontWeight: 700, color: T.goldDark, textTransform: "uppercase" }}>{currentDay.subject}</div>
-                          {currentDay.difficulty && <span style={{ fontSize: 9, fontWeight: 700, color: T.ink3, background: T.paper, border: `1px solid ${T.rule}`, padding: "1px 7px", borderRadius: 999 }}>{currentDay.difficulty}</span>}
-                        </div>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, marginBottom: 2 }}>{currentDay.topic || currentDay.focus}</div>
-                        {currentDay.timeEstimate && <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 14 }}>~{currentDay.timeEstimate}</div>}
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: currentDay.note ? 12 : 0 }}>
-                          {(currentDay.tasks || []).map((task, ti) => {
-                            const done = !!studyPlanCompletedTasks[`${currentDay.day}-${ti}`];
-                            return (
-                              <div
-                                key={ti}
-                                onClick={() => toggleStudyTaskComplete(currentDay.day, ti)}
-                                style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 12px", borderRadius: 9, cursor: "pointer", background: done ? T.sunk : T.paper, border: `1px solid ${T.rule}` }}
-                              >
-                                {done ? <CheckCircle2 size={17} color={T.green} style={{ flexShrink: 0 }} /> : <div style={{ width: 17, height: 17, borderRadius: "50%", border: `1.5px solid ${T.rule}`, flexShrink: 0 }} />}
-                                <span style={{ fontSize: 12.5, color: T.ink, textDecoration: done ? "line-through" : "none", opacity: done ? 0.6 : 1 }}>{task}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {currentDay.note && <div style={{ fontSize: 11.5, color: T.ink3, fontStyle: "italic" }}>{currentDay.note}</div>}
-                      </div>
-                    )}
-
-                    {/* Focus topic */}
-                    {focusEntry && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 16px", borderRadius: 14, background: `${T.gold}0D`, border: `1px solid ${ACCENT}33`, marginBottom: 18 }}>
-                        <Target size={22} color={T.gold} style={{ flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{focusEntry[1][0]?.topic}</div>
-                          <div style={{ fontSize: 11.5, color: T.ink3 }}>You're weakest here — based on your doubts and mock test results</div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            const subj = SUBJECTS.find((s) => s.label === focusEntry[0]);
-                            if (subj) setSubject(subj.id);
-                            setInput(`Can you help me understand ${focusEntry[1][0]?.topic}?`);
-                            setView("doubt");
-                          }}
-                          style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 12.5, cursor: "pointer", flexShrink: 0 }}
-                        >
-                          Start Now
-                        </button>
-                      </div>
-                    )}
-
-                    <button
-                      onClick={generateStudyPlan}
-                      style={{ width: "100%", padding: "12px 0", borderRadius: 12, border: `1px solid ${T.rule}`, background: T.card, color: T.ink, fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-                    >
-                      <RotateCcw size={15} /> Regenerate Plan
-                    </button>
-                  </div>
-                );
-              })() : (() => {
-                const weakTopics = analyzeWeakTopics();
-                const hasData = Object.keys(weakTopics).length > 0;
-                const examHasPassed = new Date(studyExamDate) <= new Date();
-                return (
-                  <div style={{ margin: "auto", textAlign: "center", maxWidth: 420 }}>
-                    <Target size={28} color={T.gold} style={{ marginBottom: 14 }} />
-                    <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, marginBottom: 6 }}>
-                      {examHasPassed
-                        ? "Exam date has passed"
-                        : `${Math.max(1, Math.ceil((new Date(studyExamDate) - new Date()) / 86400000))} days until ${exam}`}
-                    </div>
-                    {examHasPassed && (
-                      <div
-                        onClick={() => {
-                          localStorage.removeItem("ibuddie_exam_date");
-                          setStudyExamDate("");
-                          setStudyPlanStep("setup");
-                        }}
-                        style={{ fontSize: 12.5, color: T.goldDark, fontWeight: 700, cursor: "pointer", textDecoration: "underline", marginBottom: 18 }}
-                      >
-                        Update your exam date →
-                      </div>
-                    )}
-                    {!hasData ? (
-                      <div style={{ fontSize: 13, color: T.ink3, marginBottom: 6 }}>
-                        Ask a few doubts in Doubt Desk first — your study plan is built from the topics you've actually struggled with, and there's no history yet.
-                      </div>
-                    ) : (
-                      <>
-                        <div style={{ fontSize: 13, color: T.ink3, marginBottom: 20 }}>Based on your real doubt history, here's what you've asked about most:</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24, textAlign: "left" }}>
-                          {Object.entries(weakTopics).map(([subj, topics]) => (
-                            <div key={subj}>
-                              <div style={{ fontSize: 11, fontWeight: 800, color: T.goldDark, textTransform: "uppercase", letterSpacing: "0.03em", marginBottom: 6 }}>{subj}</div>
-                              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {topics.map((t) => (
-                                  <div key={t.topic} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderRadius: 8, background: T.paper, border: `1px solid ${T.rule}` }}>
-                                    <span style={{ fontSize: 12.5, color: T.ink }}>{t.topic}</span>
-                                    <span style={{ fontSize: 10.5, fontWeight: 700, color: T.ink3 }}>weakness score: {t.count}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        {!examHasPassed && (
-                          <button
-                            onClick={generateStudyPlan}
-                            style={{ padding: "13px 26px", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14.5, cursor: "pointer" }}
-                          >
-                            Generate My Study Plan
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          )}
+                      }
+                    } else {
+                      localStorage.removeItem("ibuddie_exam_date");
+                      setStudyExamDate("");
+                      setStudyPlanStep("setup");
+                    }
+                  }}
+                  plan={studyPlan}
+                  generatedAt={studyPlanGeneratedAt}
+                  completed={studyPlanCompletedTasks}
+                  onToggle={toggleStudyTaskComplete}
+                  selectedDay={selectedStudyDay}
+                  onSelectDay={setSelectedStudyDay}
+                  weakTopics={weak}
+                  onGenerate={generateStudyPlan}
+                  focus={focus}
+                  onFocus={() => {
+                    const subj = SUBJECTS.find((x) => x.label === focus.subject);
+                    if (subj) setSubject(subj.id);
+                    startNewChat();
+                    setInput(`Can you help me understand ${focus.topic}?`);
+                    setView("doubt");
+                  }}
+                  onOpen={(target, task) => {
+                    if (target) { setView(target); return; }
+                    startNewChat();
+                    setInput(`Help me with today's study task: ${task}`);
+                    setView("doubt");
+                  }}
+                  session={studySession}
+                  revisionDue={bp === "laptop" ? analyzeTopicRecency().length : 0}
+                  onGo={setView}
+                />
+              </div>
+            );
+          })()}
 
           {/* Achievements modal */}
           {achievementsOpen && (
