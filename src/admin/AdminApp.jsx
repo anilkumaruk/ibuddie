@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
   Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone,
-  BookOpen, BarChart3, IndianRupee, Cpu,
+  BookOpen, BarChart3, IndianRupee, Cpu, Crown,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
@@ -18,6 +18,7 @@ import Content from "./Content.jsx";
 import VideoStats from "./VideoStats.jsx";
 import Payments from "./Payments.jsx";
 import AiCosts from "./AiCosts.jsx";
+import Plans from "./Plans.jsx";
 
 // iBuddie admin panel (/admin/, served at admin.ibuddie.in). Google sign-in, then /api/admin
 // confirms the account is on ADMIN_EMAILS — this page only decides what to show; every action
@@ -43,6 +44,7 @@ const PAGES = [
   { key: "content", label: "Content", icon: BookOpen, component: Content },
   { key: "videos", label: "Video lessons", icon: Film, component: VideoLibrary },
   { key: "video-stats", label: "Video stats", icon: BarChart3, component: VideoStats },
+  { key: "plans", label: "Plans", icon: Crown, component: Plans },
   { key: "payments", label: "Payments", icon: IndianRupee, component: Payments },
   { key: "ai", label: "AI costs", icon: Cpu, component: AiCosts, badge: "aiAlerts" },
 ];

@@ -1,0 +1,99 @@
+import Razorpay from "razorpay";
+import { adminDb } from "../../lib/firebaseadmin.js";
+import { PLAN_IDS, PAID_PLAN_IDS, cleanPlan, mergePlans } from "../../lib/plans.js";
+import { HttpError } from "./shared.js";
+import { logAdmin } from "./log.js";
+
+// Subscription plans: the Plans page in the admin panel, plus the Razorpay plan lookup that
+// /api/create-subscription uses.
+//
+// adminConfig/plans = {
+//   plans:    { [planId]: plan }                       — the team's edits (lib/plans.js has the defaults)
+//   razorpay: { [planId]: { planId, amount, createdAt } } — the Razorpay plan for each paid plan's price
+// }
+//
+// Razorpay plans can't change price, so a new price gets a new Razorpay plan. Students
+// already subscribed stay on the plan (and price) they signed up for until they cancel.
+
+const CONFIG = () => adminDb.collection("adminConfig").doc("plans");
+
+function razorpay() {
+  if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) throw new HttpError(500, "Razorpay keys aren't set on the server.");
+  return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET });
+}
+
+const rzpError = (e) => e?.error?.description || e?.message || "request failed";
+
+export async function loadPlanConfig() {
+  const snap = await CONFIG().get();
+  const data = snap.exists ? snap.data() : {};
+  return { plans: mergePlans(data.plans || {}), razorpay: data.razorpay || {}, updatedAt: data.updatedAt || null, updatedBy: data.updatedBy || null };
+}
+
+async function createRazorpayPlan(plan) {
+  try {
+    const created = await razorpay().plans.create({
+      period: "monthly",
+      interval: 1,
+      item: { name: `iBuddie ${plan.name}`, amount: plan.price * 100, currency: "INR", description: plan.tagline || `iBuddie ${plan.name} plan` },
+      notes: { tier: plan.id },
+    });
+    return { planId: created.id, amount: plan.price * 100, createdAt: Date.now() };
+  } catch (e) {
+    console.error("Razorpay plan create failed:", e?.error || e);
+    throw new HttpError(502, `Razorpay couldn't create the ${plan.name} plan: ${rzpError(e)}`);
+  }
+}
+
+// Razorpay plan id for a paid plan at its current price, creating it on first use.
+export async function razorpayPlanFor(tier) {
+  if (!PAID_PLAN_IDS.includes(tier)) throw new HttpError(400, "Unknown plan");
+  const cfg = await loadPlanConfig();
+  const plan = cfg.plans.find((p) => p.id === tier);
+  const known = cfg.razorpay[tier];
+  if (known?.planId && known.amount === plan.price * 100) return { plan, planId: known.planId };
+  const made = await createRazorpayPlan(plan);
+  await CONFIG().set({ razorpay: { [tier]: made } }, { merge: true });
+  return { plan, planId: made.planId };
+}
+
+export const PLAN_ACTIONS = {
+  async plans() {
+    return loadPlanConfig();
+  },
+
+  // Saves every plan at once. Paid plans whose price changed get a new Razorpay plan first,
+  // so a Razorpay failure leaves the old prices in place.
+  async "plan-save"({ plans }, admin) {
+    if (!plans || typeof plans !== "object") throw new HttpError(400, "plans is required");
+    const cleaned = {};
+    for (const id of PLAN_IDS) {
+      try {
+        cleaned[id] = cleanPlan(plans[id], id);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+    }
+    const before = await loadPlanConfig();
+    const razorpayUpdates = {};
+    for (const id of PAID_PLAN_IDS) {
+      const known = before.razorpay[id];
+      if (!known?.planId || known.amount !== cleaned[id].price * 100) razorpayUpdates[id] = await createRazorpayPlan(cleaned[id]);
+    }
+    await CONFIG().set({ plans: cleaned, razorpay: razorpayUpdates, updatedAt: Date.now(), updatedBy: admin.email || admin.uid }, { merge: true });
+    const priceChanges = PAID_PLAN_IDS
+      .filter((id) => before.plans.find((p) => p.id === id).price !== cleaned[id].price)
+      .map((id) => `${id}: ${before.plans.find((p) => p.id === id).price}→${cleaned[id].price}`);
+    await logAdmin(admin, "plans-save", "plans", { priceChanges: priceChanges.join(", ") || "none", newRazorpayPlans: Object.keys(razorpayUpdates).join(", ") || "none" });
+    return { ok: true, ...(await loadPlanConfig()) };
+  },
+
+  // Back to the built-in plans (Razorpay plans already created are kept and reused when the price matches).
+  async "plan-reset"(_body, admin) {
+    await CONFIG().set({ plans: {}, updatedAt: Date.now(), updatedBy: admin.email || admin.uid }, { merge: true });
+    // merge:true can't remove keys inside a map, so overwrite the field explicitly.
+    await CONFIG().update({ plans: {} });
+    await logAdmin(admin, "plans-reset", "plans");
+    return { ok: true, ...(await loadPlanConfig()) };
+  },
+};

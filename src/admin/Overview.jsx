@@ -5,6 +5,7 @@ import { Button, ErrorNote, StatTile, BarList } from "../college/ui.jsx";
 import { callAdmin, fmtBytes, fmtDuration } from "./api.js";
 import { Alert, usd } from "./kit.jsx";
 import { TOPIC_MAP } from "../data/topicMap.js";
+import { PLAN_LABELS } from "../../lib/plans.js";
 
 // Platform-wide numbers. Users come from Firebase Auth (no Firestore reads); pro and college
 // counts are aggregation queries; video numbers come from the 4 catalog docs.
@@ -53,7 +54,7 @@ export default function Overview({ isMobile, onNavigate, badges }) {
     return error ? <ErrorNote>{error}</ErrorNote> : <div style={{ padding: 40, textAlign: "center" }}><Loader2 size={22} color={MUTED} className="spin" /></div>;
   }
   const { users, videos, pro, colleges, recent, ai } = data;
-  const proTotal = pro ? pro.haiku + pro.sonnet : null;
+  const proTotal = pro ? Object.values(pro).reduce((a, b) => a + b, 0) : null;
 
   return (
     <div>
@@ -81,7 +82,7 @@ export default function Overview({ isMobile, onNavigate, badges }) {
         <StatTile label="Students" value={users.students.toLocaleString("en-IN")} hint={`+ ${users.guests.toLocaleString("en-IN")} guest sessions`} />
         <StatTile label="New this week" value={users.new7d} hint={`${users.new30d} in 30 days`} />
         <StatTile label="Active today" value={users.active1d} hint={`${users.active7d} this week`} />
-        <StatTile label="Pro subscribers" value={proTotal ?? "–"} hint={pro ? `Haiku ${pro.haiku} · Sonnet ${pro.sonnet}` : "Couldn't count"} />
+        <StatTile label="Paid subscribers" value={proTotal ?? "–"} hint={pro ? Object.entries(pro).filter(([, n]) => n).map(([k, n]) => `${PLAN_LABELS[k] || k} ${n}`).join(" · ") || "None yet" : "Couldn't count"} />
         <StatTile label="Video lessons" value={`${videos.lessons}/${videos.totalTopics}`} hint={`${videos.withPortrait} with phone version`} />
         <StatTile label="Video storage" value={fmtBytes(videos.bytes)} hint="of 10 GB free on R2" />
         <StatTile label="Watch time available" value={fmtDuration(videos.seconds)} hint="total length of all lessons" />

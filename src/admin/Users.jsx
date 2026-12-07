@@ -4,16 +4,17 @@ import { TEXT, MUTED, BORDER, PAPER, GREEN, RED, panel, input, fmtDate, timeAgo,
 import { Button, ErrorNote, Modal } from "../college/ui.jsx";
 import { callAdmin } from "./api.js";
 import { downloadText } from "./kit.jsx";
+import { PAID_PLAN_IDS, PLAN_LABELS } from "../../lib/plans.js";
 
 // Users: every Firebase Auth account, searchable, with a detail view of the student's
 // subscription, streak and college. From the detail view the team can turn an account off,
 // or give / extend / take away free Pro. Listing costs no Firestore reads; opening a student
 // costs two or three.
 
-const TIER_LABEL = { haiku: "Haiku Pro", sonnet: "Sonnet Pro" };
+const TIER_LABEL = PLAN_LABELS;
 
 function ProControls({ uid, subs, onChanged }) {
-  const [tier, setTier] = useState("haiku");
+  const [tier, setTier] = useState("pro");
   const [days, setDays] = useState(30);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -34,12 +35,11 @@ function ProControls({ uid, subs, onChanged }) {
   }
   return (
     <div style={{ marginTop: 16, padding: 14, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 12 }}>
-      <div style={sectionTitle}><Gift size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Free Pro</div>
+      <div style={sectionTitle}><Gift size={14} style={{ verticalAlign: -2, marginRight: 6 }} />Free plan access</div>
       <ErrorNote>{error}</ErrorNote>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <select value={tier} onChange={(e) => setTier(e.target.value)} style={{ ...input, width: "auto" }}>
-          <option value="haiku">Haiku Pro</option>
-          <option value="sonnet">Sonnet Pro</option>
+          {PAID_PLAN_IDS.map((id) => <option key={id} value={id}>{PLAN_LABELS[id]}</option>)}
         </select>
         <select value={days} onChange={(e) => setDays(e.target.value)} style={{ ...input, width: "auto" }}>
           {[7, 14, 30, 90, 180, 365].map((n) => <option key={n} value={n}>{n} days</option>)}
@@ -92,7 +92,7 @@ function Detail({ uid, onClose, onUserChanged }) {
           {row("Signs in with", d.user.method)}
           {row("Joined", fmtDate(d.user.createdAt, true) || "–")}
           {row("Last seen", d.user.lastSeenAt ? timeAgo(d.user.lastSeenAt) : "–")}
-          {row("Subscription", subs.filter(([, s]) => s?.active).map(([k, s]) => `${k}${s.expiresAt ? ` until ${fmtDate(s.expiresAt, true)}` : ""}`).join(", ") || "Free")}
+          {row("Subscription", subs.filter(([, s]) => s?.active).map(([k, s]) => `${PLAN_LABELS[k] || k}${s.expiresAt ? ` until ${fmtDate(s.expiresAt, true)}` : ""}`).join(", ") || "Free")}
           {row("Study streak", d.streak ? `${d.streak.current || 0} days (best ${d.streak.longest || 0})` : "–")}
           {row("Activity", d.stats ? `${d.stats.xp} XP · ${d.stats.doubts} doubts asked · ${d.stats.tests} tests` : "–")}
           {row("College", d.college ? `${d.college.role} · ${d.college.name || d.college.collegeId}${d.college.status !== "approved" ? ` (${d.college.status})` : ""}` : "–")}

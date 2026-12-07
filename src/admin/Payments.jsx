@@ -3,13 +3,14 @@ import { XCircle } from "lucide-react";
 import { TEXT, MUTED, BORDER, PAPER, BAR, panel, sectionTitle, fmtDate } from "../college/theme.js";
 import { Button, StatTile } from "../college/ui.jsx";
 import { callAdmin } from "./api.js";
+import { PLAN_LABELS } from "../../lib/plans.js";
 import { useAdminData, PageHeader, Loading, Tabs, Pill, Empty, inr, num } from "./kit.jsx";
 
 // Payments: straight from Razorpay (subscriptions + the last ~6 months of payments), so it's
 // always the real money, not our copy of it. Nothing here is stored in Firestore.
 
 const STATUS_TONE = { active: "green", authenticated: "grey", created: "grey", pending: "gold", halted: "red", cancelled: "grey", completed: "grey", expired: "grey" };
-const TIER = { haiku: "Haiku Pro", sonnet: "Sonnet Pro" };
+const TIER = PLAN_LABELS;
 
 function IncomeChart({ rows }) {
   const max = Math.max(1, ...rows.map((r) => r.net));
