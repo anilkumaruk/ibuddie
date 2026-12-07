@@ -3,11 +3,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   Atom, FlaskConical, Dna, Calculator, LayoutGrid,
   Calendar, Mic,
-  Paperclip, Camera, Send, PlayCircle,
+  PlayCircle,
   ChevronDown, Copy, Check,
   History,
   BookMarked, Timer, CheckCircle2, XCircle, RotateCcw, FileQuestion, Target, Flame, Award, Sparkles, HelpCircle, Sigma, TrendingUp, Brain, Zap,
-  Volume2, VolumeX, Loader2, Phone,
+  Volume2, VolumeX, Loader2,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { db, signInWithGooglePopup } from "./Login.jsx";
@@ -32,12 +32,14 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import usePlans from "./usePlans.js";
-import { useBreakpoint } from "./useBreakpoint.js";
+import { useBreakpoint, useVisualViewport } from "./useBreakpoint.js";
 import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
 import Sidebar from "./shell/Sidebar.jsx";
 import { Rail, RailPane } from "./shell/Rail.jsx";
 import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
 import Hub from "./shell/Hub.jsx";
+import Composer, { ModelPill } from "./ui/Composer.jsx";
+import { Segmented } from "./ui/kit.jsx";
 import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { T } from "./theme.js";
 
@@ -227,7 +229,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [attachedImage, setAttachedImage] = useState(null); // { mediaType, data, previewUrl }
   const [conversations, setConversations] = useState([]); // loaded from Firestore once the user is known — see loadConversations effect
   const [selectedModel, setSelectedModel] = useState("haiku"); // "haiku" | "sonnet" | "ibuddie" (gemini paused for now)
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState(null); // index of the message whose Copy button was just clicked
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
@@ -272,6 +273,8 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // Navigation shell (REDESIGN_SPEC.md §2–3). bp picks the shell: bottom tabs on mobile, an
   // icon rail + list pane on tablet, the grouped sidebar on laptop.
   const bp = useBreakpoint();
+  const viewport = useVisualViewport();
+  const keyboardUp = bp === "mobile" && viewport.keyboardOpen; // shrink above the keyboard, hide the tab bar
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readPref("ibuddie_sidebar_collapsed", "0", ["0", "1"]) === "1");
   useEffect(() => writePref("ibuddie_sidebar_collapsed", sidebarCollapsed ? "1" : "0"), [sidebarCollapsed]);
   const [paneGroup, setPaneGroup] = useState(null); // tablet list pane: a NAV group key, or null
@@ -362,6 +365,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [vivaSetup, setVivaSetup] = useState({ subjectId: "physics", topic: "", purpose: "neet" });
   const scrollRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null); // same upload, but opens the camera on phones
   const recognitionRef = useRef(null);
   const audioPlayerRef = useRef(null); // holds the currently-playing Sarvam AI audio, if any
   const ttsQueueRef = useRef(null); // { cancelled: bool } — lets us stop a chunked playback queue early
@@ -1841,14 +1845,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   }
 
   return (
-    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
+    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ ...(keyboardUp ? { height: viewport.height } : null), width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         ::placeholder { color: ${T.ink3}; }
         textarea:focus { outline: none; }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-        .ibuddie-root { height: 100vh; }
-        @supports (height: 100dvh) { .ibuddie-root { height: 100dvh; } .ibuddie-main { height: 100dvh !important; } }
+        .ibuddie-root, .ibuddie-main { height: 100vh; }
+        @supports (height: 100dvh) { .ibuddie-root, .ibuddie-main { height: 100dvh; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         [data-ibuddie-theme] {
           --ibuddie-sidebar-bg: ${T.paper};
@@ -1881,12 +1885,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           .ibuddie-subjects { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
           .ibuddie-subjects > div { flex-shrink: 0; }
           .ibuddie-chat-card { padding: 14px !important; }
-          .ibuddie-input-icons { gap: 10px !important; }
           .ibuddie-empty-headline { font-size: 13px !important; }
           .ibuddie-user-bubble { font-size: 13px !important; padding: 10px 14px !important; }
           .ibuddie-ai-bubble { font-size: 13px !important; padding: 12px 14px !important; line-height: 1.6 !important; }
           .ibuddie-tag { font-size: 9px !important; padding: 2px 7px !important; }
-          .ibuddie-input-textarea { font-size: 13px !important; }
         }
       `}</style>
 
@@ -1929,11 +1931,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
         </>
       )}
-      {bp === "mobile" && <TabBar view={view} onTab={onTab} invites={collegeInvites} />}
+      {bp === "mobile" && !keyboardUp && <TabBar view={view} onTab={onTab} invites={collegeInvites} />}
       {bp === "mobile" && historyOpen && <HistorySheet onClose={() => setHistoryOpen(false)} history={historyProps} />}
 
       {/* Main */}
-      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: "100vh", overflow: "hidden" }}>
+      <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: keyboardUp ? "14px 10px 8px" : bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: keyboardUp ? viewport.height : undefined, overflow: "hidden" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Top bar */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 8 : 3 }}>
@@ -2036,22 +2038,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               ))}
             </div>
             {subject !== "general" && (
-              <div style={{ display: "flex", gap: 4, background: T.card, border: `1px solid ${T.rule}`, borderRadius: 10, padding: 3 }}>
-                {EXAMS.map((ex) => (
-                  <div
-                    key={ex}
-                    onClick={() => setExam(ex)}
-                    style={{
-                      padding: "7px 16px", borderRadius: 7, fontSize: 12.5, fontWeight: 600, cursor: "pointer",
-                      background: exam === ex ? T.card : "transparent",
-                      color: exam === ex ? ACCENT : T.ink3,
-                      border: exam === ex ? `1px solid ${ACCENT}` : "1px solid transparent",
-                    }}
-                  >
-                    {ex}
-                  </div>
-                ))}
-              </div>
+              <Segmented options={EXAMS} value={exam} onChange={setExam} size="sm" />
             )}
           </div>
 
@@ -2218,127 +2205,49 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               </div>
             )}
 
-            {/* Input row */}
-            <div style={{ marginTop: messages.length === 0 ? 0 : 16, border: `1px solid ${T.rule}`, borderRadius: 16, padding: "10px 12px", background: T.card }}>
-              {attachedImage && (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: T.sunk, borderRadius: 10, padding: "6px 8px", marginBottom: 8 }}>
-                  <img src={attachedImage.previewUrl} alt="attached" style={{ width: 40, height: 40, borderRadius: 6, objectFit: "cover" }} />
-                  <span style={{ fontSize: 12, color: T.ink3 }}>Image attached</span>
-                  <span onClick={() => setAttachedImage(null)} style={{ cursor: "pointer", fontSize: 13, color: T.red, padding: "0 6px" }}>✕</span>
-                </div>
-              )}
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
-                rows={3}
-                spellCheck={false}
-                className="ibuddie-input-textarea"
-                style={{ width: "100%", border: "none", outline: "none", resize: "none", fontFamily: "'Inter', sans-serif", fontSize: 14, color: T.ink, background: T.card }}
-              />
-              <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} style={{ display: "none" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-                <div className="ibuddie-input-icons" style={{ display: "flex", alignItems: "center", gap: 14, color: T.ink3 }}>
-                  <Paperclip size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
-                  <Camera size={17} style={{ cursor: "pointer" }} onClick={() => fileInputRef.current?.click()} />
-
-                  {/* Model picker — dropdown inline in the ask box */}
-                  <div style={{ position: "relative" }}>
-                    <div
-                      onClick={() => setModelMenuOpen((v) => !v)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 4, cursor: "pointer",
-                        padding: "5px 10px", borderRadius: 999, border: `1px solid ${T.rule}`,
-                        background: T.paper,
-                      }}
-                    >
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: T.ink }}>{MODELS[selectedModel].label}</span>
-                      <ChevronDown size={13} color={T.ink3} style={{ transform: modelMenuOpen ? "rotate(180deg)" : "none", transition: "transform 0.15s" }} />
-                    </div>
-
-                    {modelMenuOpen && (
-                      <>
-                        <div onClick={() => setModelMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 39 }} />
-                        <div
-                          style={{
-                            position: "absolute", bottom: "calc(100% + 8px)", left: 0, zIndex: 40,
-                            background: T.card, border: `1px solid ${T.rule}`, borderRadius: 12,
-                            boxShadow: "0 8px 24px rgba(20,15,10,0.12)", padding: 6, width: 200,
-                          }}
-                        >
-                          {SELECTABLE_MODELS.map((key) => {
-                            const m = MODELS[key];
-                            const isActive = selectedModel === key;
-                            const limit = limitFor(key);
-                            const remaining = Math.max(0, limit - (usageCounts[key] || 0));
-                            const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
-                            return (
-                              <div
-                                key={key}
-                                onClick={() => { setSelectedModel(key); setModelMenuOpen(false); }}
-                                style={{
-                                  display: "flex", flexDirection: "column", gap: 1,
-                                  padding: "8px 10px", borderRadius: 8, cursor: "pointer",
-                                  background: isActive ? T.sunk : "transparent",
-                                }}
-                              >
-                                <span style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{m.label}</span>
-                                <span style={{ fontSize: 10.5, color: T.ink3 }}>
-                                  {limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <div
-                    onClick={() => setVoiceLang((prev) => (prev === "en-IN" ? "kn-IN" : "en-IN"))}
-                    title="Voice input language"
-                    style={{
-                      fontSize: 10.5, fontWeight: 700, color: T.ink3, cursor: "pointer",
-                      border: `1px solid ${T.rule}`, borderRadius: 999, padding: "3px 8px", userSelect: "none",
-                    }}
-                  >
-                    {voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
-                  </div>
-                  <Mic
-                    size={18}
-                    color={recording ? T.red : T.ink3}
-                    style={{ cursor: "pointer", animation: recording ? "pulse 1s infinite" : "none" }}
-                    onClick={toggleVoiceInput}
-                    title={`Voice input (${voiceLang === "en-IN" ? "English" : "Kannada"})`}
-                  />
-                  <Phone
-                    size={18}
-                    color={T.ink3}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => {
-                      if (isPaidPlan) setVoiceCallOpen(true);
-                      else openPlans("Live voice calls are included in every paid plan.");
-                    }}
-                    title="Talk live with iBuddie"
-                  />
-                  <button
-                    onClick={() => sendMessage()}
-                    disabled={loading || (!input.trim() && !attachedImage)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6,
-                      padding: "9px 20px", borderRadius: 12, border: "none",
-                      background: loading || (!input.trim() && !attachedImage) ? T.rule : ACCENT,
-                      color: loading || (!input.trim() && !attachedImage) ? T.ink3 : "#fff",
-                      fontWeight: 600, fontSize: 13.5, cursor: loading || (!input.trim() && !attachedImage) ? "default" : "pointer",
-                    }}
-                  >
-                    <Send size={14} /> Ask
-                  </button>
-                </div>
-              </div>
-            </div>
+            {/* Ask box (src/ui/Composer.jsx) */}
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileSelected} style={{ display: "none" }} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFileSelected} style={{ display: "none" }} />
+            <Composer
+              compact={bp === "mobile"}
+              style={{ marginTop: messages.length === 0 ? 0 : 16 }}
+              value={input}
+              onChange={setInput}
+              onKeyDown={handleKeyDown}
+              placeholder={subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
+              onSend={() => sendMessage()}
+              canSend={!loading && Boolean(input.trim() || attachedImage)}
+              sending={loading}
+              attachment={attachedImage}
+              onRemoveAttachment={() => setAttachedImage(null)}
+              onAttach={() => fileInputRef.current?.click()}
+              onCamera={() => cameraInputRef.current?.click()}
+              recording={recording}
+              onMic={toggleVoiceInput}
+              voiceLangLabel={voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
+              onToggleVoiceLang={() => setVoiceLang((prev) => (prev === "en-IN" ? "kn-IN" : "en-IN"))}
+              onCall={() => {
+                if (isPaidPlan) setVoiceCallOpen(true);
+                else openPlans("Live voice calls are included in every paid plan.");
+              }}
+              modelPill={
+                <ModelPill
+                  value={selectedModel}
+                  label={MODELS[selectedModel].label}
+                  onSelect={setSelectedModel}
+                  options={SELECTABLE_MODELS.map((key) => {
+                    const limit = limitFor(key);
+                    const remaining = Math.max(0, limit - (usageCounts[key] || 0));
+                    const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
+                    return {
+                      key,
+                      label: MODELS[key].label,
+                      note: limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`,
+                    };
+                  })}
+                />
+              }
+            />
           </div>
           )}
 
