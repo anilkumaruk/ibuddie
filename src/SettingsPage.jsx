@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { auth } from "./Login.jsx";
 import { NoticeCard } from "./NoticeBanner.jsx";
+import { IS_ANDROID_APP } from "./appMode.js";
 
 // Full-screen Settings: a section list on the left, the chosen section on the right. Every
 // control here changes the real app setting straight away (there's no separate Save step).
@@ -39,7 +40,7 @@ const SECTIONS = [
     { key: "voice", label: "Voice & Language", icon: AudioLines },
   ] },
   { group: "Account", items: [
-    { key: "billing", label: "Subscription & Billing", icon: CreditCard },
+    { key: "billing", label: IS_ANDROID_APP ? "Your plan" : "Subscription & Billing", icon: CreditCard },
     { key: "privacy", label: "Privacy & Security", icon: ShieldCheck },
     { key: "help", label: "Help & Support", icon: CircleHelp },
   ] },
@@ -234,7 +235,7 @@ function PlanBox({ c, plan, note }) {
       <span style={{ fontSize: 12, fontWeight: 600, color: c.accentText, background: c.accentSoft, border: `1px solid ${c.accent}55`, borderRadius: 999, padding: "2px 10px" }}>Current plan</span>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 24, fontWeight: 800 }}>{plan.name}</span>
-        {plan.price > 0 && <span style={{ fontSize: 13, color: c.muted }}>₹{plan.price}/month</span>}
+        {plan.price > 0 && !IS_ANDROID_APP && <span style={{ fontSize: 13, color: c.muted }}>₹{plan.price}/month</span>}
       </div>
       <div style={{ fontSize: 13, color: c.muted, marginTop: 4 }}>{note}</div>
     </div>
@@ -261,7 +262,7 @@ function Overview({ c, go, currentPlan, streakData, xp, badges, usageLine, onAch
       </Card>
       <Card c={c} title="Shortcuts">
         {[
-          ["billing", "Subscription & Billing", `You're on ${currentPlan.name}`],
+          ["billing", IS_ANDROID_APP ? "Your plan" : "Subscription & Billing", `You're on ${currentPlan.name}`],
           ["academic", "Academic Preferences", "Exam, PUC year and subject"],
           ["voice", "Voice & Language", "Voice input and read-aloud"],
           ["help", "Help & Support", "Report a problem"],
@@ -380,20 +381,20 @@ function Voice({ c, voiceLang, setVoiceLang, wakeWordEnabled, setWakeWordEnabled
 function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest }) {
   const note = isPaidPlan
     ? subscription?.expiresAt ? `${subscription.subscriptionId ? "Renews" : "Active until"} ${fmtDate(subscription.expiresAt)}` : "Active"
-    : "Explore premium learning features.";
+    : IS_ANDROID_APP ? "Free doubts reset every midnight." : "Explore premium learning features.";
   return (
-    <Card c={c} icon={CreditCard} title="Subscription & Billing" desc="Manage your subscription & billing settings and preferences here.">
+    <Card c={c} icon={CreditCard} title={IS_ANDROID_APP ? "Your plan" : "Subscription & Billing"} desc={IS_ANDROID_APP ? "Your plan belongs to your iBuddie account, so it's the same on every device." : "Manage your subscription & billing settings and preferences here."}>
       <PlanBox c={c} plan={currentPlan} note={note} />
       <div style={{ fontSize: 12.5, color: c.muted, marginBottom: 14 }}>
         {usageLine}
       </div>
-      {currentPlan.id !== "elite" && <div style={{ display: "grid" }}><Btn c={c} onClick={onOpenPlans}>{isPaidPlan ? "See higher plans" : "Explore subscription plans"}</Btn></div>}
+      {currentPlan.id !== "elite" && !IS_ANDROID_APP && <div style={{ display: "grid" }}><Btn c={c} onClick={onOpenPlans}>{isPaidPlan ? "See higher plans" : "Explore subscription plans"}</Btn></div>}
       {subscription?.subscriptionId && (
         <div style={{ marginTop: 10, display: "grid" }}>
           <Btn c={c} variant="secondary" onClick={onCancelSubscription} disabled={cancelBusy}>{cancelBusy ? "Cancelling…" : "Cancel auto-renewal"}</Btn>
         </div>
       )}
-      {isGuest && <div style={{ fontSize: 12, color: c.muted, marginTop: 10 }}>Sign in first to subscribe. A plan needs an account to belong to.</div>}
+      {isGuest && !IS_ANDROID_APP && <div style={{ fontSize: 12, color: c.muted, marginTop: 10 }}>Sign in first to subscribe. A plan needs an account to belong to.</div>}
     </Card>
   );
 }
@@ -412,7 +413,60 @@ function Privacy({ c, onClearHistory, onLogout, isGuest }) {
       <Row c={c} label="Sign out" hint="Signs you out on this device">
         <Btn c={c} variant="secondary" onClick={onLogout}><LogOut size={14} /> Sign out</Btn>
       </Row>
+      <DeleteAccount c={c} onLogout={onLogout} isGuest={isGuest} />
     </Card>
+  );
+}
+
+// Deletes the account and everything saved with it (api/_routes/account.js), then signs out.
+// Google Play requires this inside the app; the same is explained at /delete-account.
+function DeleteAccount({ c, onLogout, isGuest }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function remove() {
+    setBusy(true);
+    setError("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch("/api/account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "delete", confirm: typed.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
+      alert("Your iBuddie account and everything saved with it have been deleted.");
+      onLogout();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Row c={c} label="Delete my account" hint={isGuest ? "Deletes this guest session and everything saved with it" : "Deletes your account, chats, test results and progress for good"}>
+        <Btn c={c} variant="danger" disabled={open} onClick={() => setOpen(true)}><Trash2 size={14} /> Delete</Btn>
+      </Row>
+      {open && (
+        <div style={{ border: `1px solid ${c.danger}`, borderRadius: 14, padding: 14, marginTop: 6 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: c.danger, marginBottom: 6 }}>This can't be undone</div>
+          <div style={{ fontSize: 12.5, color: c.muted, lineHeight: "18px", marginBottom: 10 }}>
+            Your sign-in, chat history, mock-test results, study plan, streaks and college membership are deleted. Any paid plan stops renewing and ends straight away. Type DELETE to confirm.
+          </div>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" autoCapitalize="characters" disabled={busy}
+            style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${c.border}`, background: "transparent", color: c.text, fontSize: 14, fontFamily: "inherit", marginBottom: 10 }} />
+          {error && <div style={{ fontSize: 12.5, color: c.danger, marginBottom: 10 }}>{error}</div>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Btn c={c} variant="danger" disabled={busy || typed.trim() !== "DELETE"} onClick={remove}>{busy ? "Deleting…" : "Delete my account"}</Btn>
+            <Btn c={c} variant="secondary" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setError(""); }}>Cancel</Btn>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

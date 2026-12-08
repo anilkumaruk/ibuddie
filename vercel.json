@@ -2,7 +2,12 @@
   "redirects": [
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "admin.ibuddie.in" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "admin.ibuddie.in"
+        }
+      ],
       "destination": "/admin/",
       "permanent": false
     }
@@ -13,17 +18,54 @@
       "destination": "/api/router?route=:route"
     },
     {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/delete-account",
+      "destination": "/delete-account.html"
+    },
+    {
       "source": "/admin",
       "destination": "/admin/index.html"
     },
     {
       "source": "/((?!api/|@|src/|node_modules/|.*\\..*).*)",
-      "has": [{ "type": "host", "value": "admin.ibuddie.in" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "admin.ibuddie.in"
+        }
+      ],
       "destination": "/admin/index.html"
     },
     {
       "source": "/((?!api/|@|src/|node_modules/|.*\\..*).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }

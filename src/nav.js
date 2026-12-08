@@ -3,6 +3,7 @@ import {
   ClipboardCheck, History, Calendar, ListChecks, FileQuestion, Mic, TrendingUp, Presentation, Timer,
   BookMarked, Sigma, Zap, Brain, Target, School, Crown, Settings,
 } from "lucide-react";
+import { IS_ANDROID_APP } from "./appMode.js";
 
 // One config drives every navigation surface (REDESIGN_SPEC.md §3): the laptop sidebar, the
 // tablet rail + list pane, the mobile tab bar and the mobile hub screens.
@@ -11,7 +12,7 @@ import {
 //   view   — a page; `key` is the app's view key (see VIEW_TO_PATH in App.jsx)
 //   action — not a page; App decides what it does (history sheet, plans, settings)
 
-export const NAV = [
+const ALL_NAV = [
   {
     key: "ask", label: "Ask", icon: MessageSquare, hub: null,
     items: [
@@ -55,6 +56,11 @@ export const NAV = [
     ],
   },
 ];
+
+// No "Plans" in the Android app: it doesn't sell plans (see appMode.js).
+export const NAV = IS_ANDROID_APP
+  ? ALL_NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.key !== "plans") }))
+  : ALL_NAV;
 
 // Mobile bottom tab bar height, excluding the iPhone home-indicator inset.
 export const TAB_BAR_HEIGHT = 60;
