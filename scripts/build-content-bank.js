@@ -56,6 +56,7 @@ const { recordCost } = await import("../lib/costs.js");
 const { writeChunked } = await import("../lib/bankStore.js");
 const { STORED_PYQ_PAPERS } = await import("../src/data/pyqPapers.js");
 const bank = await import("../lib/bank.js");
+const { mockSystem } = await import("../lib/mockWriter.js");
 const { STATUS, DIFFICULTIES, QUESTIONS_PER_REQUEST, bankChapters, pucLabel, cleanQuestion, cleanTopicChapter, parseJsonArray, parseJsonObject, parseAnswerLetter, checkerPrompt, checkedStatus, LETTERS } = bank;
 
 const WRITER = "claude-sonnet-5-5";
@@ -133,31 +134,9 @@ function checkerPeak(now = new Date()) {
 
 // ---- prompts ----------------------------------------------------------------------------
 
-const EXAM_NOTES = {
-  NEET: "NEET (UG): single-correct MCQs; conceptual understanding and short numericals; NCERT-aligned.",
-  JEE: "JEE Main: single-correct MCQs; multi-step problems that combine ideas; harder numericals.",
-  KCET: "Karnataka CET: single-correct MCQs answered fast; direct application of formulas and facts.",
-  Boards: "Karnataka 2nd PUC board exam MCQs: textbook-level, one idea per question.",
-};
-
-const QUESTION_SYSTEM = `You write multiple-choice practice questions for iBuddie, an exam-prep app for Karnataka PUC students preparing for NEET, JEE Main, KCET and the PUC board exams.
-
-Rules:
-- Original questions only, in the style and difficulty of the named exam. Never reproduce, or claim to reproduce, a real past paper.
-- Every question must come from the named chapter of the named syllabus year.
-- Exactly four options with exactly one correct. Wrong options should be plausible mistakes. Never use "all of the above" or "none of the above".
-- Numericals: choose values that give clean answers and state the units.
-- Write maths in plain text with Unicode (x², √, π, ×, →, ½, Δ). No LaTeX, no markdown.
-- Solve each question fully before writing it, then check that the option at correctIndex is right.
-- "explanation": the clean worked solution in 2–4 sentences. No hedging, no "wait" or "let me recheck".
-- Spread the correct answer across A, B, C and D, and cover different sub-topics of the chapter.
-- "topic": the sub-topic in 2–5 words.
-
-Exam styles:
-${Object.values(EXAM_NOTES).map((n) => `- ${n}`).join("\n")}
-
-Output ONLY a JSON array, no code fences, no other text:
-[{"question": "...", "options": ["...", "...", "...", "..."], "correctIndex": 0, "explanation": "...", "topic": "..."}]`;
+// Same exam-level rules as live mocks (lib/examPatterns.js): real formats, wording and level.
+// One system prompt per exam + subject, so the batch still caches it across chapters.
+const questionSystem = (exam, subject) => mockSystem(exam, subject);
 
 const TOPIC_SYSTEM = `You are an exam-strategy mentor for iBuddie, an exam-prep app for Karnataka PUC students.
 For the ONE chapter named, say how much weight it carries in the named exam and list its 2 to 4 most important topics.
@@ -208,7 +187,7 @@ async function questionJobs() {
       jobs.push({
         id: slot,
         meta: { kind: "question", slot, exam: ch.exam, subject: ch.subject, puc: ch.puc, chapter: ch.chapter, chKey: ch.chKey, difficulty },
-        request: writerRequest(slot, QUESTION_SYSTEM, `Exam: ${ch.exam}\nSubject: ${ch.subject} — ${pucLabel(ch.puc)} syllabus\nChapter: "${ch.chapter}"\nDifficulty: ${difficulty}\nWrite ${QUESTIONS_PER_REQUEST} questions.`),
+        request: writerRequest(slot, questionSystem(ch.exam, ch.subject), `Every question from ${ch.subject}, ${pucLabel(ch.puc)}, chapter "${ch.chapter}", spread across its sub-topics.\nAll at ${difficulty} difficulty (ignore the mix above for this set), still mixing the formats.\nWrite ${QUESTIONS_PER_REQUEST} questions.`),
       });
     }
   }
