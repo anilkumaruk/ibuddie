@@ -6,7 +6,7 @@ import { T } from "../theme.js";
 // voice-language toggle and live call on the left; the model pill and the send button on the
 // right. It only renders — sending, voice input and uploads stay in App.jsx.
 
-const MODEL_DOT = { spark: T.gold, mind: T.plum, lite: T.green };
+const MODEL_DOT = { spark: T.gold, mind: T.plum };
 
 // options: [{ key, label, note, locked? }] — note is a line under the name ("3/10 left today");
 // a locked option shows a lock, and choosing it is App's cue to open the upgrade sheet.

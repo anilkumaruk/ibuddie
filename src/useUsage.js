@@ -11,9 +11,8 @@ import { authHeaders } from "./apiAuth.js";
 export const MODES = {
   spark: { id: "spark", label: "iBuddie Spark", short: "Spark", feature: "fastDoubt" },
   mind: { id: "mind", label: "iBuddie Mind", short: "Mind", feature: "deepDoubt" },
-  lite: { id: "lite", label: "iBuddie Lite", short: "Lite", feature: null },
 };
-export const SELECTABLE_MODES = ["spark", "mind", "lite"];
+export const SELECTABLE_MODES = ["spark", "mind"];
 
 export const PERIOD_WORD = { day: "today", month: "this month", total: "" };
 

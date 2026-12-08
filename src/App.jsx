@@ -229,7 +229,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [loadingIndex, setLoadingIndex] = useState(null); // index of the message whose Sarvam audio is still being generated (before playback actually starts)
   const [attachedImage, setAttachedImage] = useState(null); // { mediaType, data, previewUrl }
   const [conversations, setConversations] = useState([]); // loaded from Firestore once the user is known — see loadConversations effect
-  const [selectedModel, setSelectedModel] = useState("spark"); // a MODES key: "spark" | "mind" | "lite"
+  const [selectedModel, setSelectedModel] = useState("spark"); // a MODES key: "spark" | "mind"
   const [copiedIndex, setCopiedIndex] = useState(null); // index of the message whose Copy button was just clicked
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
@@ -257,7 +257,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const limit = m ? m.limit : featureLimit(currentPlan, mode.feature);
     return { remaining: m ? m.remaining : limit, limit, modelLabel: mode.label, periodWord: PERIOD_WORD[LIMIT_FEATURES[mode.feature].period] };
   };
-  // The ask box's mode menu (Spark / Mind / Lite). Mind is locked on plans without it.
+  // The ask box's mode menu (Spark / Mind). Mind is locked on plans without it.
   const modeOptions = SELECTABLE_MODES.map((key) => {
     const mode = MODES[key];
     if (!mode.feature) return { key, label: mode.label, note: "Unlimited · runs on iBuddie's own server" };

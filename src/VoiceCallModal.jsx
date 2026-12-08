@@ -161,7 +161,7 @@ export default function VoiceCallModal({
   const analyserRef = useRef(null);
   const audioPlayerRef = useRef(null);
   // Voice Viva records each answer and has iBuddie Voice write it down (works on every
-  // browser, and with Kanglish). Voice chat, iBuddie Lite and browsers without a recorder
+  // browser, and with Kanglish). Voice chat and browsers without a recorder
   // keep the browser's own speech recognition.
   const useRecorderRef = useRef(false);
   const micStreamRef = useRef(null);
@@ -182,7 +182,7 @@ export default function VoiceCallModal({
     setShowSummary(false);
     setVivaSummary(null);
     vivaEndedRef.current = false;
-    useRecorderRef.current = mode === "viva" && aiMode !== "lite" && canRecordAnswers();
+    useRecorderRef.current = mode === "viva" && canRecordAnswers();
     updatePhase("greeting");
     if (mode === "viva") {
       startViva(); // handles its own warm-up internally — see startViva()
