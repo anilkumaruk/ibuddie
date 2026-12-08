@@ -28,7 +28,8 @@ export default async function handler(req, context) {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const body = await req.json().catch(() => ({}));
-  const { systemPrompt = "", image, audio, history, kind } = body;
+  const { systemPrompt = "", image, audio, kind } = body;
+  const history = cleanHistory(body.history);
   let { question = "" } = body;
   const modeKey = MODES[body.mode] ? body.mode : LEGACY_MODE[body.mode] || LEGACY_MODE[body.model] || "spark";
   const mode = MODES[modeKey];
@@ -103,6 +104,18 @@ export default async function handler(req, context) {
   }
   // Re-wrapped rather than mutated so the streaming body passes through untouched.
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+// Earlier turns of the chat (Doubt Desk memory, the Viva transcript). Only plain-text
+// user/assistant turns, the last MAX_HISTORY of them, each cut to MAX_QUESTION_CHARS, so
+// memory can't be used to send a huge prompt. callModel then keeps the route's historyTurns.
+const MAX_HISTORY = 24;
+export function cleanHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .slice(-MAX_HISTORY)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_QUESTION_CHARS) }));
 }
 
 // ---- Haiku / Sonnet tiers: Claude, via the routing layer (lib/ai) ----

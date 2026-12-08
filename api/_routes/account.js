@@ -1,5 +1,6 @@
 import Razorpay from "razorpay";
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
+import { r2DeletePrefix } from "../../lib/r2.js";
 
 // POST /api/account { action: "delete", confirm: "DELETE" } — a student deletes their own
 // iBuddie account (Settings → Privacy & Security). Google Play requires this in the app and
@@ -7,7 +8,8 @@ import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 //   1. stops any Razorpay auto-renewal right away, so nothing is charged again,
 //   2. deletes everything stored for them: users/{uid} with its subcollections (chats,
 //      mock-test results, study plan, revision reviews), AI usage meters, practice history,
-//      their college membership (students only) and their problem reports,
+//      their college membership (students only), their problem reports and the study
+//      diagrams they made (R2, studyImages/<uid>/),
 //   3. deletes the sign-in itself (Firebase Auth).
 // Staff of a college (admin/teacher) are refused: removing them would leave the college
 // without its owner, so that goes through support.
@@ -59,6 +61,16 @@ async function deleteAccount(uid) {
   }
 
   await cancelSubscriptions(userSnap.exists ? userSnap.data().subscriptions : null);
+
+  try {
+    await r2DeletePrefix(`studyImages/${uid}/`);
+  } catch (e) {
+    // No R2 here (local dev without keys) means there are no diagrams to delete.
+    if (e.status !== 503) {
+      console.error("Account delete: study diagrams not deleted", e);
+      throw new HttpError(502, "We couldn't delete your diagrams just now, so nothing was deleted. Please try again in a minute.");
+    }
+  }
 
   const reports = await adminDb.collection("feedback").where("uid", "==", uid).get();
   await Promise.all([

@@ -76,7 +76,9 @@ export default async function handler(req, res) {
     if (body.action === "check") {
       if (!isMetered(body.feature)) return res.status(400).json({ error: "unknown_feature" });
       const d = await checkAndReserve(adminDb, { ...who, feature: body.feature, plans });
-      return res.status(d.allowed ? 200 : d.status).json(d.body);
+      // uid: so edge functions behind gate() can file what they make under the student
+      // (study diagrams in R2) without verifying the ID token a second time.
+      return res.status(d.allowed ? 200 : d.status).json(d.allowed ? { ...d.body, uid: who.uid } : d.body);
     }
     if (body.action === "commit") {
       if (body.charge != null && !FEATURE_IDS.includes(body.charge)) return res.status(400).json({ error: "unknown_feature" });

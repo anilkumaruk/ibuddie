@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Camera, Mic, Phone, ArrowUp, ChevronDown, X, Loader2, Lock } from "lucide-react";
+import { Plus, Camera, Mic, Phone, ArrowUp, ChevronDown, X, Loader2, Lock, Shapes } from "lucide-react";
 import { T } from "../theme.js";
 
 // The floating ask box (REDESIGN_SPEC.md §4). Row 1: the question. Row 2: attach, camera, mic,
@@ -72,7 +72,7 @@ function IconButton({ label, onClick, active, children }) {
 
 export default function Composer({
   value, onChange, onKeyDown, placeholder, onSend, canSend, sending,
-  attachment, onRemoveAttachment, onAttach, onCamera,
+  attachment, onRemoveAttachment, onAttach, onCamera, onDraw,
   recording, onMic, voiceLangLabel, onToggleVoiceLang, onCall,
   modelPill, compact, style,
 }) {
@@ -116,6 +116,7 @@ export default function Composer({
       <div style={{ display: "flex", alignItems: "center", gap: 0, minWidth: 0 }}>
         <IconButton label="Attach an image" onClick={onAttach}><Plus size={18} /></IconButton>
         <IconButton label="Take a photo" onClick={onCamera}><Camera size={18} /></IconButton>
+        {onDraw && <IconButton label="Draw a study diagram of what you typed" onClick={onDraw}><Shapes size={18} /></IconButton>}
         <IconButton label={recording ? "Stop voice input" : "Voice input"} onClick={onMic} active={recording}>
           <Mic size={18} style={{ animation: recording ? "pulse 1s infinite" : "none" }} />
         </IconButton>

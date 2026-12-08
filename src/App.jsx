@@ -5,7 +5,7 @@ import {
   ChevronDown, ChevronLeft, Copy, Check,
   History,
   Timer, CheckCircle2, XCircle, Flame, Award, Sparkles, Zap,
-  Volume2, VolumeX, Loader2,
+  Volume2, VolumeX, Loader2, Shapes,
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { db, signInWithGooglePopup } from "./Login.jsx";
@@ -54,6 +54,11 @@ import { activePlanId, activeSubscription, featureLimit, planById, planForMore, 
 import { MODES, SELECTABLE_MODES, PERIOD_WORD, useUsage, readRefusal, RATE_MESSAGE, shrinkImage } from "./useUsage.js";
 import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
+
+// Doubt Desk memory: how much of the current chat goes with each question.
+const HISTORY_TURNS = 20; // messages (10 questions + 10 answers), same as HISTORY_TURNS in lib/ai/models.js
+const HISTORY_CHARS = 1500; // per message; long answers are cut, the start carries the gist
+const BUSY_REPLY = "iBuddie is busy, try again in a moment.";
 
 const SUBJECTS = [
   { id: "general", label: "General", color: T.gold, icon: LayoutGrid },
@@ -296,6 +301,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [guestGoogleBusy, setGuestGoogleBusy] = useState(false);
   const [guestLimitError, setGuestLimitError] = useState("");
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [drawing, setDrawing] = useState(false); // a study diagram is being made
   const [upgradeReason, setUpgradeReason] = useState(""); // why the plans screen opened, shown at its top
   const [upgradeBusy, setUpgradeBusy] = useState(null); // plan id whose checkout is starting
   const [cancelBusy, setCancelBusy] = useState(false); // a cancel-auto-renewal request is in flight
@@ -1519,6 +1525,15 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const { allowed } = checkAskAllowance();
     if (!allowed) return;
 
+    // This chat so far, so iBuddie remembers what was already asked and answered ("explain
+    // that again", "what about the second part?"). Text only, no photos; failed answers are
+    // left out. The server keeps the last few turns (models.js historyTurns) and caps lengths.
+    const history = messages
+      .map((m) => ({ ...m, text: m.role === "user" ? m.content : m.body || (m.imageRef ? `(iBuddie drew a study diagram: ${m.topic || "diagram"})` : "") }))
+      .filter((m) => !m.failed && m.body !== BUSY_REPLY && m.text)
+      .map((m) => ({ role: m.role, content: String(m.text).slice(0, HISTORY_CHARS) }))
+      .slice(-HISTORY_TURNS);
+
     setInput("");
     const imageForSend = attachedImage;
     setAttachedImage(null);
@@ -1556,6 +1571,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           systemPrompt,
           image: imageForSend ? { mediaType: imageForSend.mediaType, data: imageForSend.data } : undefined,
           mode: selectedModel,
+          history,
         }),
       });
 
@@ -1594,8 +1610,57 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       }
       recordActivity("doubt");
     } catch {
-      setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: "iBuddie is busy, try again in a moment.", subject }]);
+      setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: BUSY_REPLY, subject, failed: true }]);
     } finally {
+      setLoading(false);
+    }
+  }
+
+  // Study diagrams (paid plans, api/image.js): draws `prompt` — what the student typed, or a
+  // diagram for the answer they're reading (`context`). Not study material → a friendly no,
+  // and it isn't counted. The chat keeps only the image's R2 key; /api/image signs a link
+  // each time it's shown.
+  async function drawDiagram(prompt, { context = "", displayText = "" } = {}) {
+    const text = String(prompt || "").trim();
+    if (loading) return;
+    if (text.length < 3) {
+      alert("Type what to draw first, e.g. \"labelled diagram of the human heart\", then tap the diagram button.");
+      return;
+    }
+    if (text.length > 500) {
+      alert("Please keep the diagram request under 500 characters.");
+      return;
+    }
+    if (!canUse("image")) return;
+    if (!displayText) setInput("");
+    setMessages((prev) => [...prev, { role: "user", content: displayText || `Draw: ${text}`, subject, exam, ts: Date.now() }]);
+    setDrawing(true);
+    setLoading(true);
+    try {
+      const response = await fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ prompt: text, subject: currentSubject.label, exam, context }),
+      });
+      if (await handleRefusal(response)) {
+        setMessages((prev) => prev.slice(0, -1));
+        if (!displayText) setInput(text);
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 422) {
+        setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: data.message || "iBuddie only draws study diagrams.", subject, ts: Date.now() }]);
+        return;
+      }
+      if (!response.ok || !data.ref) throw new Error(data.error || `image ${response.status}`);
+      spend("image");
+      setMessages((prev) => [...prev, { role: "assistant", topic: data.title || "Study diagram", difficulty: "", body: "", imageRef: data.ref, subject, ts: Date.now() }]);
+      recordActivity("doubt");
+    } catch (e) {
+      console.error("Diagram failed:", e);
+      setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: "iBuddie couldn't draw that just now. It wasn't counted — please try again in a moment.", subject, failed: true }]);
+    } finally {
+      setDrawing(false);
       setLoading(false);
     }
   }
@@ -1607,9 +1672,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     }
   }
 
-  // The backend is stateless (each question is independent, no memory of prior turns), so
-  // this builds a self-contained prompt including both the original question and what was
-  // already explained, so the AI can genuinely try a different angle instead of repeating itself.
+  // Builds a self-contained prompt with the original question and what was already explained,
+  // so the AI can genuinely try a different angle instead of repeating itself.
   function explainDifferently(assistantIndex) {
     const originalQuestion = messages[assistantIndex - 1]?.content;
     const previousAnswer = messages[assistantIndex]?.body;
@@ -1618,8 +1682,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     sendMessage(prompt, "Can you explain that differently? I'm still confused.");
   }
 
-  // Follow-up chips under an answer. The API has no memory of earlier turns, so each prompt
-  // carries the original question and the answer it builds on.
+  // Follow-up chips under an answer. Each prompt carries the original question and the answer
+  // it builds on, so it works even when that answer is older than the turns sent as history.
   function askFollowUp(assistantIndex, kind) {
     const originalQuestion = messages[assistantIndex - 1]?.content;
     const previousAnswer = messages[assistantIndex]?.body;
@@ -2306,6 +2370,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           {m.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{m.difficulty}</Tag>}
                         </div>
                         {m.topic && <div style={{ fontSize: 12.5, fontWeight: 600, color: T.ink2, marginBottom: 6 }}>{m.topic}</div>}
+                        {m.imageRef && (
+                          <a href={`/api/image?ref=${encodeURIComponent(m.imageRef)}`} target="_blank" rel="noreferrer" title="Open full size">
+                            <img src={`/api/image?ref=${encodeURIComponent(m.imageRef)}`} alt={m.topic || "Study diagram"} loading="lazy"
+                              style={{ display: "block", width: "100%", maxWidth: 560, borderRadius: 14, border: `1px solid ${T.rule}`, background: "#fff", margin: "4px 0 4px" }} />
+                          </a>
+                        )}
+                        {m.imageRef && <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 8 }}>AI-drawn — check the labels with your textbook. Tap to open full size.</div>}
                         <div style={{ fontSize: bp === "mobile" ? 14 : 15, lineHeight: "24px", color: T.ink, textAlign: "left" }}>
                           {parseMessageSegments(m.body).map((seg, si) =>
                             seg.type === "code" ? (
@@ -2345,6 +2416,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             <Chip variant="gold" onClick={() => explainDifferently(i)}><Sparkles size={12} /> Explain simpler</Chip>
                             <Chip onClick={() => askFollowUp(i, "practice")}>Give me a practice question</Chip>
                             <Chip onClick={() => askFollowUp(i, "kanglish")}>Explain in Kanglish</Chip>
+                            {!isGuest && <Chip onClick={() => drawDiagram(`A study diagram that explains: ${messages[i - 1].content}`, { context: m.body.slice(0, 600), displayText: "Show me a diagram of this." })}><Shapes size={12} /> Show me a diagram</Chip>}
                           </div>
                         )}
                       </div>
@@ -2355,7 +2427,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
                         <Sparkles size={13} color={T.gold} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
                       </span>
-                      iBuddie is thinking…
+                      {drawing ? "iBuddie is drawing your diagram…" : "iBuddie is thinking…"}
                     </div>
                   )}
                   </div>
@@ -2380,6 +2452,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               onRemoveAttachment={() => setAttachedImage(null)}
               onAttach={() => fileInputRef.current?.click()}
               onCamera={() => cameraInputRef.current?.click()}
+              onDraw={isGuest ? undefined : () => drawDiagram(input)}
               recording={recording}
               onMic={toggleVoiceInput}
               voiceLangLabel={voiceLang === "en-IN" ? "EN" : "ಕನ್ನಡ"}
