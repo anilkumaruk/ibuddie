@@ -1,3 +1,7 @@
+import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
+import { UNMETERED } from "../lib/usage.js";
+
 export const config = { runtime: "edge" };
 
 // If strict JSON.parse fails (e.g. the model's response got truncated mid-array, or
@@ -19,13 +23,17 @@ function repairAndParseQuestions(rawText) {
   return recovered;
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { subject, exam, puc, model, chapter, year } = await req.json();
-  const modelId = model === "sonnet" ? "claude-sonnet-5" : "claude-haiku-4-5-20251001";
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, UNMETERED, context);
+  if (g.response) return g.response;
+
+  const { subject, exam, puc, chapter, year } = await req.json();
   const pucLabel = puc === "1st" ? "1st PUC (Class 11 equivalent, Karnataka)" : "2nd PUC (Class 12 equivalent, Karnataka)";
 
   const scopeLine = chapter
@@ -44,28 +52,15 @@ correctIndex is the 0-based index of the correct option.
 Critical formatting rules: output must be strictly valid JSON. Never use a double-quote character inside any string value (rewrite the sentence to avoid quoting anything). Keep every field concise. Do not include a trailing comma after the last item.`;
 
   try {
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        max_tokens: 6000,
-        system: systemPrompt,
-        messages: [{ role: "user", content: "Generate the practice questions now." }],
-      }),
+    const result = await callModel("pyq", {
+      system: systemPrompt,
+      onUsage: g.logUsage,
+      messages: [{ role: "user", content: "Generate the practice questions now." }],
     });
 
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      return new Response(errText, { status: anthropicRes.status });
-    }
+    if (!result.ok) return busy(result.status);
 
-    const data = await anthropicRes.json();
-    const text = data.content?.[0]?.text || "";
+    const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error("Model did not return a JSON array");
 
@@ -79,6 +74,7 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
 
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question list");
 
+    await g.commit();
     return new Response(JSON.stringify({ questions }), {
       headers: { "Content-Type": "application/json" },
     });

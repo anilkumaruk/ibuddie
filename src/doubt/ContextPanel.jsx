@@ -69,7 +69,7 @@ export default function ContextPanel({ streak, usage, subjectLabel, topic, revis
         {usage && usage.limit !== Infinity && usage.limit > 0 && (
           <div style={{ marginTop: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.ink3, marginBottom: 5 }}>
-              <span>{usage.modelLabel} doubts left today</span>
+              <span>{`${usage.modelLabel} doubts left ${usage.periodWord || ""}`.trim()}</span>
               <span style={{ color: usedUp ? T.red : T.ink2, fontWeight: 600 }}>{usage.remaining}/{usage.limit}</span>
             </div>
             <ProgressBar value={usage.remaining / usage.limit} color={usedUp ? T.red : T.gold} />

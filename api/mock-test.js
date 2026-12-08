@@ -1,15 +1,21 @@
 // Non-streaming — we need one complete, valid JSON payload before we can
 // render the quiz, unlike ask.js which streams prose as it arrives.
+import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy, reportToServer } from "../lib/ai/gate.js";
 export const config = { runtime: "edge" };
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { subject, exam, count, model, chapter } = await req.json();
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, "mockTestLive", context);
+  if (g.response) return g.response;
+
+  const { subject, exam, count, chapter } = await req.json();
   const n = Math.min(Math.max(parseInt(count, 10) || 5, 3), 15);
-  const modelId = model === "sonnet" ? "claude-sonnet-5" : "claude-haiku-4-5-20251001";
 
   const scopeLine = chapter ? `Every question must come specifically from the chapter "${chapter}" — do not include questions from any other chapter.` : "";
 
@@ -29,38 +35,26 @@ correctIndex is the 0-based index (0-3) of the correct option in "options". Keep
   const timeout = setTimeout(() => controller.abort(), 25000);
 
   try {
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
+    const result = await callModel("mockTest", {
+      system: systemPrompt,
+      onUsage: g.logUsage,
+      messages: [{ role: "user", content: `Generate the ${n} questions now.` }],
       signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        max_tokens: 2800,
-        system: systemPrompt,
-        messages: [{ role: "user", content: `Generate the ${n} questions now.` }],
-      }),
     });
 
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      return new Response(JSON.stringify({ error: `Question generation failed (${anthropicRes.status}). Please try again.`, detail: errText.slice(0, 500) }), {
-        status: anthropicRes.status,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    if (!result.ok) return busy(result.status);
 
-    const data = await anthropicRes.json();
-    const text = data.content?.[0]?.text || "";
+    const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error("Model did not return a JSON array");
 
     const questions = JSON.parse(jsonMatch[0]);
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question set");
 
+    await g.commit();
+    // Into the bank as "unchecked" (spec §4): students see them only after the content script's
+    // cross-check marks them verified.
+    reportToServer(req, "bank", { action: "save", exam, subject, chapter: chapter || null, questions }, context);
     return new Response(JSON.stringify({ questions }), {
       headers: { "Content-Type": "application/json" },
     });

@@ -245,8 +245,7 @@ const fmtDate = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric
 
 // ---- sections ---------------------------------------------------------------------------
 
-function Overview({ c, go, currentPlan, streakData, xp, badges, usageCounts, limitFor, onAchievements }) {
-  const haikuLimit = limitFor("haiku");
+function Overview({ c, go, currentPlan, streakData, xp, badges, usageLine, onAchievements }) {
   return (
     <>
       <Card c={c}>
@@ -257,7 +256,7 @@ function Overview({ c, go, currentPlan, streakData, xp, badges, usageCounts, lim
           <Stat c={c} icon={Trophy} label="Badges" value={badges?.length || 0} />
         </div>
         <div style={{ fontSize: 12.5, color: c.muted, marginTop: 12 }}>
-          AI doubts today: Haiku {usageCounts.haiku || 0}/{haikuLimit}{limitFor("sonnet") > 0 ? ` · Sonnet ${usageCounts.sonnet || 0}/${limitFor("sonnet")}` : ""}
+          {usageLine}
         </div>
       </Card>
       <Card c={c} title="Shortcuts">
@@ -329,19 +328,15 @@ function Notifications({ c, notices, supportUnread, onReport }) {
   );
 }
 
-function AiAssistant({ c, models, selectableModels, selectedModel, setSelectedModel, limitFor, usageCounts, plans, onOpenPlans }) {
+// modeOptions: [{ key, label, note, locked }] — built in App from the server's usage meters.
+function AiAssistant({ c, modeOptions, selectedModel, setSelectedModel }) {
   return (
-    <Card c={c} icon={BrainCircuit} title="Default AI model" desc="The model that answers your doubts. Daily limits depend on your plan.">
-      {selectableModels.map((k) => {
-        const limit = limitFor(k);
-        const unlocks = limit === 0 ? plans.find((p) => p.price > 0 && (p.limits?.[k] || 0) > 0) : null;
-        const hint = limit === Infinity ? "Unlimited · runs locally" : limit === 0 ? `Included from ${unlocks?.name || "a paid plan"}` : `${Math.max(0, limit - (usageCounts[k] || 0))} of ${limit} left today`;
-        return (
-          <Row key={k} c={c} label={models[k].label} hint={hint} onClick={() => (limit === 0 ? onOpenPlans() : setSelectedModel(k))}>
-            {selectedModel === k ? <Check size={17} color={c.accent} /> : limit === 0 ? <Crown size={15} color={c.muted} /> : null}
-          </Row>
-        );
-      })}
+    <Card c={c} icon={BrainCircuit} title="Default answer mode" desc="How iBuddie answers your doubts. Your plan sets how many you get.">
+      {modeOptions.map((o) => (
+        <Row key={o.key} c={c} label={o.label} hint={o.note} onClick={() => setSelectedModel(o.key)}>
+          {selectedModel === o.key ? <Check size={17} color={c.accent} /> : o.locked ? <Crown size={15} color={c.muted} /> : null}
+        </Row>
+      ))}
     </Card>
   );
 }
@@ -382,7 +377,7 @@ function Voice({ c, voiceLang, setVoiceLang, wakeWordEnabled, setWakeWordEnabled
   );
 }
 
-function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageCounts, limitFor, isGuest }) {
+function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest }) {
   const note = isPaidPlan
     ? subscription?.expiresAt ? `${subscription.subscriptionId ? "Renews" : "Active until"} ${fmtDate(subscription.expiresAt)}` : "Active"
     : "Explore premium learning features.";
@@ -390,7 +385,7 @@ function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCanc
     <Card c={c} icon={CreditCard} title="Subscription & Billing" desc="Manage your subscription & billing settings and preferences here.">
       <PlanBox c={c} plan={currentPlan} note={note} />
       <div style={{ fontSize: 12.5, color: c.muted, marginBottom: 14 }}>
-        Today: Haiku {usageCounts.haiku || 0}/{limitFor("haiku")}{limitFor("sonnet") > 0 ? ` · Sonnet ${usageCounts.sonnet || 0}/${limitFor("sonnet")}` : ""} AI doubts
+        {usageLine}
       </div>
       {currentPlan.id !== "elite" && <div style={{ display: "grid" }}><Btn c={c} onClick={onOpenPlans}>{isPaidPlan ? "See higher plans" : "Explore subscription plans"}</Btn></div>}
       {subscription?.subscriptionId && (

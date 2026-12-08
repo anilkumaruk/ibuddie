@@ -15,6 +15,7 @@
 
 const ROUTES = {
   admin: () => import("./_routes/admin.js"),
+  bank: () => import("./_routes/bank.js"),
   "cancel-subscription": () => import("./_routes/cancel-subscription.js"),
   college: () => import("./_routes/college.js"),
   "create-subscription": () => import("./_routes/create-subscription.js"),
@@ -23,6 +24,7 @@ const ROUTES = {
   "lesson-videos": () => import("./_routes/lesson-videos.js"),
   public: () => import("./_routes/public.js"),
   "send-otp": () => import("./_routes/send-otp.js"),
+  usage: () => import("./_routes/usage.js"),
   "verify-otp": () => import("./_routes/verify-otp.js"),
   "verify-subscription": () => import("./_routes/verify-subscription.js"),
 };

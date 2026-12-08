@@ -11,7 +11,7 @@ import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDo
 import { db, signInWithGooglePopup } from "./Login.jsx";
 import { authHeaders } from "./apiAuth.js";
 import {
-  GUEST_FREE_QUESTIONS, GUEST_LIMIT_CODE, GUEST_LIMIT_TITLE, GUEST_LIMIT_SUBTITLE, GUEST_REMAINING_HEADER,
+  GUEST_FREE_QUESTIONS, GUEST_LIMIT_TITLE, GUEST_LIMIT_SUBTITLE, GUEST_REMAINING_HEADER,
 } from "../lib/guestQuota.js";
 import { STORED_PYQ_PAPERS } from "./data/pyqPapers.js";
 import { FORMULA_BANK } from "./data/formulaBank.js";
@@ -36,6 +36,7 @@ import Hub from "./shell/Hub.jsx";
 import Composer, { ModelPill } from "./ui/Composer.jsx";
 import { Segmented, Chip, Tag } from "./ui/kit.jsx";
 import DoubtHome from "./doubt/DoubtHome.jsx";
+import GeniusCard from "./doubt/GeniusCard.jsx";
 import AnswerText from "./doubt/AnswerText.jsx";
 import ContextPanel from "./doubt/ContextPanel.jsx";
 import MockTest from "./practice/MockTest.jsx";
@@ -47,18 +48,10 @@ import ImportantTopics from "./topics/ImportantTopics.jsx";
 import FormulaBank from "./topics/FormulaBank.jsx";
 import Revision from "./topics/Revision.jsx";
 import StudyPlan from "./me/StudyPlan.jsx";
-import { activePlanId, activeSubscription, dailyLimit, planById, planForMore, SUBSCRIPTION_KEYS } from "../lib/plans.js";
+import { activePlanId, activeSubscription, featureLimit, planById, planForMore, allowanceText, LIMIT_FEATURES, SUBSCRIPTION_KEYS } from "../lib/plans.js";
+import { MODES, SELECTABLE_MODES, PERIOD_WORD, useUsage, readRefusal, RATE_MESSAGE, shrinkImage } from "./useUsage.js";
+import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
-
-// AI models a student can pick. How many doubts a day each allows depends on the student's
-// plan (Free / Starter / Pro / Elite — see lib/plans.js); the local iBuddie model is unlimited.
-const MODELS = {
-  // gemini: { id: "gemini", label: "Gemini" }, // paused — re-add to SELECTABLE_MODELS when ready
-  haiku: { id: "haiku", label: "Haiku" },
-  sonnet: { id: "sonnet", label: "Sonnet" },
-  ibuddie: { id: "ibuddie", label: "iBuddie (Local)" },
-};
-const SELECTABLE_MODELS = ["haiku", "sonnet", "ibuddie"];
 
 const SUBJECTS = [
   { id: "general", label: "General", color: T.gold, icon: LayoutGrid },
@@ -236,16 +229,56 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [loadingIndex, setLoadingIndex] = useState(null); // index of the message whose Sarvam audio is still being generated (before playback actually starts)
   const [attachedImage, setAttachedImage] = useState(null); // { mediaType, data, previewUrl }
   const [conversations, setConversations] = useState([]); // loaded from Firestore once the user is known — see loadConversations effect
-  const [selectedModel, setSelectedModel] = useState("haiku"); // "haiku" | "sonnet" | "ibuddie" (gemini paused for now)
+  const [selectedModel, setSelectedModel] = useState("spark"); // a MODES key: "spark" | "mind" | "lite"
   const [copiedIndex, setCopiedIndex] = useState(null); // index of the message whose Copy button was just clicked
   const [historySearchQuery, setHistorySearchQuery] = useState("");
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
-  const [usageCounts, setUsageCounts] = useState({ gemini: 0, haiku: 0, sonnet: 0, ibuddie: 0 });
   const [subscriptions, setSubscriptions] = useState({});
   const plans = usePlans();
   const currentPlan = planById(plans, activePlanId(subscriptions));
   const isPaidPlan = currentPlan.id !== "free";
-  const limitFor = (model) => dailyLimit(currentPlan, model);
+  // AI allowance as the server counts it (lib/usage.js) — display only; /api enforces it.
+  const { usage, refresh: refreshUsage, spend } = useUsage(Boolean(authUser), authUser?.uid);
+  const meterFor = (feature) => usage?.features?.[feature] || null;
+  // What a request for `feature` spends. Until the content bank (phase 4), a plan with no live
+  // mock / study plan allowance pays for one with a Spark doubt.
+  const chargeOf = (feature) =>
+    usage?.charges?.[feature] || ((feature === "mockTestLive" || feature === "studyPlan") && featureLimit(currentPlan, feature) === 0 ? "fastDoubt" : feature);
+  const remainingOf = (feature) => {
+    const m = meterFor(feature);
+    return m ? m.remaining : featureLimit(currentPlan, feature);
+  };
+  // { remaining, limit, modelLabel, periodWord } for the usage cards on the Doubt Desk.
+  const usageCardFor = (modeKey) => {
+    const mode = MODES[modeKey] || MODES.spark;
+    if (isGuest) return { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free", periodWord: "" };
+    if (!mode.feature) return { remaining: Infinity, limit: Infinity, modelLabel: mode.label, periodWord: "" };
+    const m = meterFor(mode.feature);
+    const limit = m ? m.limit : featureLimit(currentPlan, mode.feature);
+    return { remaining: m ? m.remaining : limit, limit, modelLabel: mode.label, periodWord: PERIOD_WORD[LIMIT_FEATURES[mode.feature].period] };
+  };
+  // The ask box's mode menu (Spark / Mind / Lite). Mind is locked on plans without it.
+  const modeOptions = SELECTABLE_MODES.map((key) => {
+    const mode = MODES[key];
+    if (!mode.feature) return { key, label: mode.label, note: "Unlimited · runs on iBuddie's own server" };
+    const card = usageCardFor(key);
+    if ((isGuest && key !== "spark") || card.limit === 0) {
+      const at = planForMore(plans, mode.feature, 0);
+      return { key, label: mode.label, note: `Included from ${at?.name || "a paid plan"}`, locked: true };
+    }
+    return { key, label: mode.label, note: `${card.remaining}/${card.limit} left ${card.periodWord}`.trim() };
+  });
+  function selectMode(key) {
+    const option = modeOptions.find((o) => o.key === key);
+    if (option?.locked) showLimitReached(MODES[key].feature);
+    else setSelectedModel(key);
+  }
+  // "3/5 Spark doubts left today · 8/10 Mind doubts left this month" for Settings.
+  const usageLine = SELECTABLE_MODES.filter((k) => MODES[k].feature)
+    .map((k) => ({ k, card: usageCardFor(k) }))
+    .filter(({ card }) => card.limit > 0)
+    .map(({ k, card }) => `${card.remaining}/${card.limit} ${MODES[k].short} doubts left ${card.periodWord}`.trim())
+    .join(" · ");
   const [streakData, setStreakData] = useState({ current: 0, longest: 0, lastActiveDate: null });
   const [xp, setXp] = useState(0);
   const [badges, setBadges] = useState([]); // array of earned badge ids
@@ -431,8 +464,8 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load (or create) this user's per-model usage + subscriptions from Firestore.
-  // Gemini/Haiku reset daily; Sonnet resets monthly — each model checks its own clock.
+  // Load (or create) this user's profile + subscriptions from Firestore. (AI allowances come
+  // from /api/usage — see useUsage.)
   useEffect(() => {
     if (!user?.uid) return;
     callCollege("me")
@@ -442,9 +475,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const todayStr = new Date().toDateString();
-    const monthStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`; // local month, not UTC
-    const defaultCounts = { gemini: 0, haiku: 0, sonnet: 0, ibuddie: 0 };
     const defaultSubs = {};
 
     async function loadUsage() {
@@ -454,10 +484,9 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
       if (!snap.exists()) {
         await setDoc(ref, {
-          counts: defaultCounts, lastResetDate: todayStr, lastResetMonth: monthStr, subscriptions: defaultSubs,
+          subscriptions: defaultSubs,
           streak: defaultStreak, xp: 0, badges: [], totalDoubtsAsked: 0, totalTestsCompleted: 0, hasPerfectScore: false,
         });
-        setUsageCounts(defaultCounts);
         setSubscriptions(defaultSubs);
         setStreakData(defaultStreak);
         setXp(0);
@@ -481,16 +510,10 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
         await setDoc(ref, { subscriptions: subs }, { merge: true });
       }
 
-      // Every plan's AI allowance is per day, so all counters reset on a new day.
-      const needsDayReset = data.lastResetDate !== todayStr;
-      let counts = { ...defaultCounts, ...(data.counts || {}) };
+      // AI allowances are counted on the server now (aiUsage/{uid}, see lib/usage.js). The old
+      // counts / lastResetDate fields are left as they are: /api/usage reads today's values
+      // once to carry them over.
       const update = {};
-      if (needsDayReset) {
-        counts = { ...defaultCounts };
-        update.counts = counts;
-        update.lastResetDate = todayStr;
-        update.lastResetMonth = monthStr;
-      }
 
       // Check for a broken streak on load — don't wait for the next activity to notice they
       // missed a day. today/yesterday keeps the streak alive; anything older breaks it.
@@ -508,7 +531,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
         await setDoc(ref, update, { merge: true });
       }
 
-      setUsageCounts(counts);
       setSubscriptions(subs);
       setStreakData(streak);
       setXp(data.xp || 0);
@@ -742,22 +764,27 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studySession.status, studySession.secondsLeft, studySession.paused]);
 
-  // Paywall check only — does NOT consume usage. Call this before the fetch;
-  // call consumeUsage() separately, only after a request actually succeeds,
-  // so a failed generation doesn't cost the student a free doubt.
-  // Opens the plans screen explaining that today's allowance for `model` is used up (or that
-  // the student's plan doesn't include it), or an alert when no plan offers more.
-  function showLimitReached(model) {
-    const limit = limitFor(model);
-    const label = MODELS[model]?.label || model;
-    const better = planForMore(plans, model, Math.max(limit, usageCounts[model] || 0));
+  // Opens the plans sheet explaining that `feature`'s allowance is used up (or that the plan
+  // doesn't include it), or an alert when no plan offers more. `body` is the server's
+  // LIMIT_REACHED reply when there is one.
+  function showLimitReached(feature, body = null) {
+    if (isGuest) {
+      setGuestLimitError("");
+      setGuestLimitOpen(true);
+      return;
+    }
+    const meta = LIMIT_FEATURES[feature];
+    if (!meta) return;
+    const limit = body?.limit ?? featureLimit(currentPlan, feature);
+    const better = body ? plans.find((p) => p.id === body.upgradeTo) || null : planForMore(plans, feature, limit);
+    const when = PERIOD_WORD[meta.period];
     if (!better) {
-      alert(`You've used all ${limit} ${label} doubts for today. They reset tomorrow, or switch to another model.`);
+      alert(`You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
       return;
     }
     setUpgradeReason(limit === 0
-      ? `${label} is included from the ${better.name} plan.`
-      : `You've used all ${limit} ${label} doubts on your ${currentPlan.name} plan today. ${better.name} gives you ${dailyLimit(better, model)} a day.`);
+      ? `${meta.many[0].toUpperCase()}${meta.many.slice(1)} are included from the ${better.name} plan.`
+      : `You've used all ${limit} ${meta.many} ${when} on your ${currentPlan.name} plan. ${better.name} gives you ${allowanceText(feature, featureLimit(better, feature))}.`);
     setUpgradeOpen(true);
   }
 
@@ -766,40 +793,164 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     setUpgradeOpen(true);
   }
 
-  function canUseModel() {
-    if (usageCounts[selectedModel] >= limitFor(selectedModel)) {
-      showLimitReached(selectedModel);
+  // Quick check against the meters before a request, so the upgrade sheet opens at once. The
+  // server makes the real decision. `feature` null = unmetered.
+  function canUse(feature) {
+    if (!feature) return true;
+    const charge = chargeOf(feature);
+    if (isGuest) {
+      if (charge !== "fastDoubt") return showLimitReached(charge), false;
+      if (guestRemaining <= 0) return showLimitReached(charge), false;
+      return true;
+    }
+    if (remainingOf(charge) <= 0) {
+      showLimitReached(charge);
       return false;
     }
     return true;
   }
 
-  function consumeUsage() {
-    if (limitFor(selectedModel) !== Infinity && user?.uid) {
-      setUsageCounts((prev) => ({ ...prev, [selectedModel]: prev[selectedModel] + 1 }));
-      updateDoc(doc(db, "users", user.uid), { [`counts.${selectedModel}`]: increment(1) }).catch((e) =>
-        console.error("Failed to update usage count:", e)
-      );
+  // Handles the server refusing an AI request (limit, rate limit, guest allowance, too long).
+  // Returns true when it did, so the caller just stops.
+  async function handleRefusal(res) {
+    const r = await readRefusal(res);
+    if (!r) return false;
+    if (r.kind === "limit") {
+      showLimitReached(r.body.feature, r.body);
+      refreshUsage();
+    } else if (r.kind === "rate") {
+      alert(RATE_MESSAGE);
+    } else if (r.kind === "guest") {
+      setGuestRemaining(0);
+      setGuestLimitError("");
+      setGuestLimitOpen(true);
+    } else {
+      alert(r.message);
+    }
+    return true;
+  }
+
+  // ---- iBuddie Genius (Elite): one check-in a day, kept on this device for the day ----
+  const geniusKey = user?.uid ? `ibuddie_genius_${user.uid}` : null;
+  const [genius, setGenius] = useState({ status: "idle", text: "" });
+  useEffect(() => {
+    if (!geniusKey) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(geniusKey) || "null");
+      setGenius(saved?.date === new Date().toDateString() && saved.text ? { status: "done", text: saved.text } : { status: "idle", text: "" });
+    } catch {
+      setGenius({ status: "idle", text: "" });
+    }
+  }, [geniusKey]);
+
+  // What Genius plans from: the student's own recent progress, already on this device.
+  function geniusContext() {
+    const days = (ts) => Math.max(0, Math.round((Date.now() - ts) / 86400000));
+    const lines = [`Exam: ${exam}`, `Today: ${new Date().toDateString()}`, `Study streak: ${streakData.current || 0} days`];
+    const tests = mockTestHistory.slice(0, 8);
+    if (tests.length) {
+      lines.push("Recent mock tests, newest first:");
+      for (const r of tests) {
+        const missed = [...new Set(r.wrongTopics || [])].slice(0, 4);
+        lines.push(`- ${r.subject}${r.chapter ? ` (${r.chapter})` : ""}: ${r.score}/${r.total}, ${days(r.ts)} days ago${missed.length ? `; missed ${missed.join(", ")}` : ""}`);
+      }
+    } else {
+      lines.push("No mock tests yet.");
+    }
+    for (const [subj, list] of Object.entries(analyzeWeakTopics())) {
+      if (list.length) lines.push(`Weak topics in ${subj}: ${list.map((t) => t.topic).join(", ")}`);
+    }
+    const due = analyzeTopicRecency().slice(0, 6);
+    if (due.length) lines.push(`Due for revision: ${due.map((t) => `${t.subject} ${t.topic} (${t.daysSince} days)`).join(", ")}`);
+    return lines.join("\n").slice(0, 3900);
+  }
+
+  async function geniusCheckIn() {
+    setGenius({ status: "loading", text: "" });
+    try {
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ context: geniusContext() }),
+      });
+      if (await handleRefusal(res)) {
+        setGenius({ status: "idle", text: "" });
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.text) throw new Error(`assistant ${res.status}`);
+      setGenius({ status: "done", text: data.text });
+      if (geniusKey) localStorage.setItem(geniusKey, JSON.stringify({ date: new Date().toDateString(), text: data.text }));
+      spend("assistant");
+    } catch (e) {
+      console.error("Genius check-in failed:", e);
+      setGenius({ status: "error", text: "" });
     }
   }
 
-  async function startMockTest() {
+  // Free's daily bank questions are used up (plan.bankPracticePerDay).
+  function showBankLimit(limit) {
+    const reason = `You've done today's ${limit || 10} free practice questions — more at midnight. Upgrade for unlimited practice and fresh AI mock tests.`;
+    if (isGuest) alert(reason);
+    else openPlans(reason);
+  }
+
+  // Questions from the content bank (/api/bank): pre-written, checked, and never counted
+  // against an AI limit. → { questions } | { limited: true } | {} when the bank can't fill it
+  // (then the caller generates live, as before the bank existed).
+  async function bankQuestions({ subjectLabel, chapter, puc, count }) {
+    try {
+      const res = await fetch("/api/bank", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ action: "mock", exam, subject: subjectLabel, chapter, puc, count }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429 && data.code === "BANK_LIMIT") {
+        showBankLimit(data.limit);
+        return { limited: true };
+      }
+      return res.ok && data.questions?.length ? { questions: data.questions } : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async function startMockTest({ fresh = false } = {}) {
     if (subject === "general") return;
-    if (!canUseModel()) return;
+    const chapter = mockTestMode === "chapter" ? mockTestChapter : undefined;
 
     setMockTest((prev) => ({ ...prev, status: "loading" }));
+    if (!fresh) {
+      const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter, puc: chapter ? mockTestPucYear : undefined, count: mockTest.count });
+      if (bank.limited) {
+        setMockTest((prev) => ({ ...prev, status: "setup" }));
+        return;
+      }
+      if (bank.questions) {
+        setMockTest({ status: "active", count: bank.questions.length, questions: bank.questions, currentIndex: 0, answers: {}, timeLeft: bank.questions.length * 45, score: 0 });
+        return;
+      }
+    }
+    if (!canUse("mockTestLive")) {
+      setMockTest((prev) => ({ ...prev, status: "setup" }));
+      return;
+    }
     try {
       const res = await fetch("/api/mock-test", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           subject: currentSubject.label,
           exam,
           count: mockTest.count,
-          model: selectedModel,
-          chapter: mockTestMode === "chapter" ? mockTestChapter : undefined,
+          chapter,
         }),
       });
+      if (await handleRefusal(res)) {
+        setMockTest((prev) => ({ ...prev, status: "setup" }));
+        return;
+      }
       const rawBody = await res.text();
       let data;
       try {
@@ -807,9 +958,9 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       } catch {
         throw new Error("The server had trouble generating this test. Please try again in a moment.");
       }
-      if (!res.ok || !data.questions) throw new Error(data.error || `Server error (${res.status})`);
+      if (!res.ok || !data.questions) throw new Error(data.message || `Server error (${res.status})`);
 
-      consumeUsage();
+      spend(chargeOf("mockTestLive"));
       setMockTest({
         status: "active",
         count: data.questions.length,
@@ -878,16 +1029,22 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   async function startRecallCheck(subj, topic) {
+    if (!canUse("mockTestLive")) return;
     setRecallCheck({ subject: subj, topic, status: "loading", questions: [], currentIndex: 0, answers: {}, score: 0 });
     try {
       const subjectId = SUBJECTS.find((s) => s.label === subj)?.id;
       const res = await fetch("/api/mock-test", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject: subj, exam, count: 3, model: selectedModel, chapter: topic }),
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ subject: subj, exam, count: 3, chapter: topic }),
       });
+      if (await handleRefusal(res)) {
+        setRecallCheck(null);
+        return;
+      }
       const data = await res.json();
       if (!res.ok || !data.questions) throw new Error(data.error || `Server error (${res.status})`);
+      spend(chargeOf("mockTestLive"));
       setRecallCheck({ subject: subj, topic, status: "active", questions: data.questions, currentIndex: 0, answers: {}, score: 0 });
     } catch (e) {
       console.error("Recall check failed:", e);
@@ -921,19 +1078,28 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
   async function generateTopics() {
     if (subject === "general") return;
-    if (!canUseModel()) return;
 
     setTopicsState({ status: "loading", list: [] });
     try {
+      // The content bank first (cached, free); live generation only while it's empty.
+      const q = new URLSearchParams({ what: "topics", exam, subject: currentSubject.label, puc: pucYear });
+      const banked = await fetch(`/api/public?${q}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (banked?.chapters?.length) {
+        setTopicsState({ status: "results", list: banked.chapters });
+        return;
+      }
       const res = await fetch("/api/important-topics", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject: currentSubject.label, exam, puc: pucYear, model: selectedModel }),
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ subject: currentSubject.label, exam, puc: pucYear }),
       });
+      if (await handleRefusal(res)) {
+        setTopicsState({ status: "setup", list: [] });
+        return;
+      }
       const data = await res.json();
-      if (!res.ok || !data.chapters) throw new Error(data.error || `Server error (${res.status})`);
+      if (!res.ok || !data.chapters) throw new Error(data.message || data.error || `Server error (${res.status})`);
 
-      consumeUsage();
       setTopicsState({ status: "results", list: data.chapters });
     } catch (e) {
       console.error(e);
@@ -957,24 +1123,39 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       return;
     }
 
-    if (!canUseModel()) return;
     setPyqStep("loading");
     try {
+      // Chapter practice comes from the content bank (labelled practice-style, like before);
+      // live generation only when the bank can't fill it.
+      if (selectionType === "chapter") {
+        const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter: selection, puc: pucYear, count: 6 });
+        if (bank.limited) {
+          setPyqStep("browse");
+          return;
+        }
+        if (bank.questions) {
+          setPyqList(bank.questions);
+          setPyqStep("results");
+          return;
+        }
+      }
       const res = await fetch("/api/pyq", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           subject: currentSubject.label,
           exam,
           puc: pucYear,
-          model: selectedModel,
           chapter: selectionType === "chapter" ? selection : undefined,
         }),
       });
+      if (await handleRefusal(res)) {
+        setPyqStep("browse");
+        return;
+      }
       const data = await res.json();
-      if (!res.ok || !data.questions) throw new Error(data.error || `Server error (${res.status})`);
+      if (!res.ok || !data.questions) throw new Error(data.message || data.error || `Server error (${res.status})`);
 
-      consumeUsage();
       setPyqList(data.questions);
       setPyqStep("results");
     } catch (e) {
@@ -1005,6 +1186,15 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     if (stored && stored.length > 0) {
       setPyqList(stored);
       setPyqStep("results");
+      // Step-by-step solutions from the content bank, where checked ones exist.
+      fetch(`/api/public?what=pyqSolutions&paper=${encodeURIComponent(key)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const sol = d?.solutions || {};
+          if (!Object.keys(sol).length) return;
+          setPyqList((cur) => (cur === stored ? stored.map((q, i) => (sol[i] ? { ...q, solution: sol[i] } : q)) : cur));
+        })
+        .catch(() => {});
       return;
     }
     setPyqStep("unavailable");
@@ -1085,7 +1275,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   async function generateStudyPlan() {
     const weakTopics = analyzeWeakTopics();
     if (Object.keys(weakTopics).length === 0) return;
-    if (!canUseModel()) return;
+    if (!canUse("studyPlan")) return;
 
     setStudyPlanStep("loading");
     try {
@@ -1095,13 +1285,17 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
       const res = await fetch("/api/study-plan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weakTopics, exam, daysRemaining, model: selectedModel }),
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ weakTopics, exam, daysRemaining }),
       });
+      if (await handleRefusal(res)) {
+        setStudyPlanStep("analysis");
+        return;
+      }
       const data = await res.json();
-      if (!res.ok || !data.plan) throw new Error(data.error || `Server error (${res.status})`);
+      if (!res.ok || !data.plan) throw new Error(data.message || data.error || `Server error (${res.status})`);
 
-      consumeUsage();
+      spend(chargeOf("studyPlan"));
       const generatedAt = Date.now();
       const normalizedPlan = data.plan.map((d, idx) => ({ ...d, day: idx + 1 })); // never trust the model's own day numbering — always derive from position
       setStudyPlan(normalizedPlan);
@@ -1267,37 +1461,31 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       return { allowed: false };
     }
 
-    if (usageCounts[selectedModel] >= limitFor(selectedModel)) {
-      showLimitReached(selectedModel);
-      return { allowed: false };
-    }
+    if (!canUse(MODES[selectedModel]?.feature || null)) return { allowed: false };
     return { allowed: true };
+  }
+
+  // After an /api/ask answer starts: move the meters to what the server just counted.
+  function noteAnswered(response) {
+    const remaining = response.headers.get(GUEST_REMAINING_HEADER);
+    if (remaining !== null) setGuestRemaining(Math.max(0, Number(remaining) || 0));
+    const feature = response.headers.get("X-Usage-Feature");
+    if (feature) spend(feature);
   }
 
   // Streams one /api/ask answer for the Tricks page into onText(fullText).
   // Returns "ok", "blocked" (limit or upgrade prompt shown) or "error".
   async function askAi(question, systemPrompt, onText) {
     if (!checkAskAllowance().allowed) return "blocked";
-    consumeUsage();
     try {
       const response = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ question, systemPrompt, model: selectedModel }),
+        body: JSON.stringify({ question, systemPrompt, mode: selectedModel }),
       });
-      if (response.status === 403) {
-        const data = await response.json().catch(() => ({}));
-        if (data.error === GUEST_LIMIT_CODE) {
-          setGuestRemaining(0);
-          setGuestLimitError("");
-          setGuestLimitOpen(true);
-          return "blocked";
-        }
-      }
+      if (await handleRefusal(response)) return "blocked";
       if (!response.ok || !response.body) throw new Error("Stream failed");
-
-      const remaining = response.headers.get(GUEST_REMAINING_HEADER);
-      if (remaining !== null) setGuestRemaining(Math.max(0, Number(remaining) || 0));
+      noteAnswered(response);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -1327,6 +1515,10 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   async function sendMessage(overrideQuestion, displayText) {
     const question = (overrideQuestion ?? input).trim();
     if ((!question && !attachedImage) || loading) return;
+    if (question.length > MAX_QUESTION_CHARS) {
+      alert(`Please keep your question under ${MAX_QUESTION_CHARS.toLocaleString("en-IN")} characters.`);
+      return;
+    }
 
     const { allowed } = checkAskAllowance();
     if (!allowed) return;
@@ -1339,13 +1531,6 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       { role: "user", content: displayText || question || "(sent an image)", ...(imageForSend?.previewUrl ? { imagePreview: imageForSend.previewUrl } : {}), subject, exam, model: selectedModel, ts: Date.now() },
     ]);
     setLoading(true);
-
-    if (limitFor(selectedModel) !== Infinity && user?.uid) {
-      setUsageCounts((prev) => ({ ...prev, [selectedModel]: prev[selectedModel] + 1 }));
-      updateDoc(doc(db, "users", user.uid), { [`counts.${selectedModel}`]: increment(1) }).catch((e) =>
-        console.error("Failed to update usage count:", e)
-      );
-    }
 
     const isGeneral = subject === "general";
     const conciseInstruction = "Keep the explanation focused and concise — 150-250 words unless the question genuinely needs a longer worked example or derivation.";
@@ -1374,31 +1559,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           question: question || "Please look at this image and help explain it.",
           systemPrompt,
           image: imageForSend ? { mediaType: imageForSend.mediaType, data: imageForSend.data } : undefined,
-          model: selectedModel,
+          mode: selectedModel,
         }),
       });
 
-      // Out of guest questions: show the sign-in prompt rather than an error bubble, and
-      // hand the student back what they'd just typed instead of stranding it in the thread.
-      if (response.status === 403) {
-        const data = await response.json().catch(() => ({}));
-        if (data.error === GUEST_LIMIT_CODE) {
-          setGuestRemaining(0);
-          setGuestLimitError("");
-          setGuestLimitOpen(true);
-          setMessages((prev) => prev.slice(0, -1));
-          if (overrideQuestion == null) setInput(question);
-          setAttachedImage(imageForSend);
-          return;
-        }
+      // Refused (out of doubts, out of guest questions, too fast, too long): show the right
+      // prompt rather than an error bubble, and hand the student back what they'd just typed
+      // instead of stranding it in the thread.
+      if (await handleRefusal(response)) {
+        setMessages((prev) => prev.slice(0, -1));
+        if (overrideQuestion == null) setInput(question);
+        setAttachedImage(imageForSend);
+        return;
       }
 
       if (!response.ok || !response.body) throw new Error("Stream failed");
 
-      // Sent only for guests, and only once the AI has actually answered — the server
-      // doesn't count a question until then, so a failed request never carries this header.
-      const remaining = response.headers.get(GUEST_REMAINING_HEADER);
-      if (remaining !== null) setGuestRemaining(Math.max(0, Number(remaining) || 0));
+      // The usage headers are sent only once the AI has actually answered — the server
+      // doesn't count a question until then, so a failed request never carries them.
+      noteAnswered(response);
 
       setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: "", subject }]);
       setLoading(false);
@@ -1419,7 +1598,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       }
       recordActivity("doubt");
     } catch {
-      setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: "Couldn't reach the AI Mentor. Please try again.", subject }]);
+      setMessages((prev) => [...prev, { role: "assistant", topic: "", difficulty: "", body: "iBuddie is busy, try again in a moment.", subject }]);
     } finally {
       setLoading(false);
     }
@@ -1468,13 +1647,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   function handleFileSelected(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      const base64 = dataUrl.split(",")[1];
-      setAttachedImage({ mediaType: file.type, data: base64, previewUrl: dataUrl });
-    };
-    reader.readAsDataURL(file);
+    // At most 1024 px on the long side: smaller uploads, fewer image tokens (spec §2).
+    shrinkImage(file)
+      .then(setAttachedImage)
+      .catch((err) => alert(err.message || "Couldn't read that image."));
     e.target.value = "";
   }
 
@@ -2086,12 +2262,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 subjects={SUBJECTS}
                 onSubject={chooseSubject}
                 streak={streakData.current}
-                usage={isGuest
-                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free" }
-                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                usage={usageCardFor(selectedModel)}
                 onUpgrade={isGuest ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
                 onGo={goTo}
                 onPrompt={(text) => setInput(text)}
+                genius={!isGuest && featureLimit(currentPlan, "assistant") > 0
+                  ? <GeniusCard state={genius} left={remainingOf("assistant")} onCheckIn={geniusCheckIn} />
+                  : null}
               />
             ) : (
               <>
@@ -2128,7 +2305,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                             <Sparkles size={13} color={T.gold} />
                           </span>
                           <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>iBuddie</span>
-                          {MODELS[messages[i - 1]?.model] && <span style={{ fontSize: 12, color: T.ink3 }}>· {MODELS[messages[i - 1].model].label}</span>}
+                          {MODES[messages[i - 1]?.model] && <span style={{ fontSize: 12, color: T.ink3 }}>· {MODES[messages[i - 1].model].short}</span>}
                           {m.subject && m.subject !== "general" && <Tag subject={SUBJECTS.find((s) => s.id === m.subject)?.label}>{SUBJECTS.find((s) => s.id === m.subject)?.label}</Tag>}
                           {m.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{m.difficulty}</Tag>}
                         </div>
@@ -2218,18 +2395,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               modelPill={
                 <ModelPill
                   value={selectedModel}
-                  label={MODELS[selectedModel].label}
-                  onSelect={setSelectedModel}
-                  options={SELECTABLE_MODELS.map((key) => {
-                    const limit = limitFor(key);
-                    const remaining = Math.max(0, limit - (usageCounts[key] || 0));
-                    const unlocksAt = limit === 0 ? planForMore(plans, key, 0) : null;
-                    return {
-                      key,
-                      label: MODELS[key].label,
-                      note: limit === Infinity ? "Unlimited" : limit === 0 ? `Included from ${unlocksAt?.name || "a paid plan"}` : `${remaining}/${limit} left today`,
-                    };
-                  })}
+                  label={MODES[selectedModel].label}
+                  onSelect={selectMode}
+                  options={modeOptions}
                 />
               }
             />
@@ -2240,9 +2408,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             return (
               <ContextPanel
                 streak={streakData.current}
-                usage={isGuest
-                  ? { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "Free" }
-                  : { remaining: Math.max(0, limitFor(selectedModel) - (usageCounts[selectedModel] || 0)), limit: limitFor(selectedModel), modelLabel: MODELS[selectedModel].label }}
+                usage={isGuest ? { ...usageCardFor(selectedModel), modelLabel: "Free" } : usageCardFor(selectedModel)}
                 subjectLabel={currentSubject.label}
                 topic={topic}
                 onGo={goTo}
@@ -2304,10 +2470,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 setup={vivaSetup}
                 onSetup={(patch) => setVivaSetup((prev) => ({ ...prev, ...patch }))}
                 purposes={VIVA_PURPOSES}
-                canCall={isPaidPlan}
+                canCall={!isGuest && remainingOf("viva") > 0}
                 onStart={() => {
-                  if (isPaidPlan) setVivaCallOpen(true);
-                  else openPlans("Voice Viva calls are included in every paid plan.");
+                  if (canUse("viva")) setVivaCallOpen(true);
                 }}
               />
             </div>
@@ -2352,7 +2517,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 chapter={mockTestChapter}
                 onChapter={setMockTestChapter}
                 onCount={(n) => setMockTest((prev) => ({ ...prev, count: n }))}
-                onStart={startMockTest}
+                onStart={() => startMockTest()}
+                freshLeft={!isGuest && featureLimit(currentPlan, "mockTestLive") > 0 ? remainingOf("mockTestLive") : null}
+                onFresh={() => startMockTest({ fresh: true })}
                 onSelect={selectMockAnswer}
                 onJump={(idx) => setMockTest((prev) => ({ ...prev, currentIndex: Math.max(0, Math.min(prev.questions.length - 1, idx)) }))}
                 onFinish={finishMockTest}
@@ -2694,8 +2861,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               isPaidPlan={isPaidPlan}
               plans={plans}
               subscription={activeSubscription(subscriptions)}
-              usageCounts={usageCounts}
-              limitFor={limitFor}
+              usageLine={usageLine}
               onOpenPlans={() => { setSettingsOpen(false); openPlans(); }}
               onCancelSubscription={handleCancelSubscription}
               cancelBusy={cancelBusy}
@@ -2711,10 +2877,13 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               subject={subject}
               setSubject={setSubject}
               subjects={SUBJECTS}
-              models={MODELS}
-              selectableModels={SELECTABLE_MODELS}
+              modes={MODES}
+              modeOptions={modeOptions}
               selectedModel={selectedModel}
-              setSelectedModel={setSelectedModel}
+              setSelectedModel={(k) => {
+                if (modeOptions.find((o) => o.key === k)?.locked) setSettingsOpen(false);
+                selectMode(k);
+              }}
               studyMinutes={studyMinutes}
               setStudyMinutes={(m) => {
                 setStudyMinutes(m);
@@ -2825,7 +2994,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         subject={subject}
         exam={exam}
         subjectLabel={currentSubject.label}
-        activeModel={selectedModel === "sonnet" && limitFor("sonnet") === 0 ? "haiku" : selectedModel}
+        aiMode={selectedModel === "mind" && featureLimit(currentPlan, "deepDoubt") === 0 ? "spark" : selectedModel}
         mode={vivaCallOpen ? "viva" : "chat"}
         vivaSubjectLabel={SUBJECTS.find((s) => s.id === vivaSetup.subjectId)?.label || "General Science"}
         vivaTopic={vivaSetup.topic}

@@ -1,3 +1,6 @@
+import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
+
 export const config = { runtime: "edge" };
 
 // If strict JSON.parse fails (e.g. a long plan got truncated mid-array), salvage whatever
@@ -18,13 +21,17 @@ function repairAndParseDays(rawText) {
   return recovered;
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { weakTopics, exam, daysRemaining, model } = await req.json();
-  const modelId = model === "sonnet" ? "claude-sonnet-5" : "claude-haiku-4-5-20251001";
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, "studyPlan", context);
+  if (g.response) return g.response;
+
+  const { weakTopics, exam, daysRemaining } = await req.json();
 
   const weakTopicsText = Object.entries(weakTopics)
     .map(([subject, topics]) => `${subject}: ${topics.map((t) => `${t.topic} (asked about ${t.count}x)`).join(", ")}`)
@@ -43,28 +50,15 @@ Give exactly 3 tasks per day, each a real, specific, actionable instruction (e.g
 Critical formatting: output must be strictly valid JSON. Never use a double-quote character inside any string value. Do not include a trailing comma after the last item.`;
 
   try {
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        max_tokens: 6000,
-        system: systemPrompt,
-        messages: [{ role: "user", content: "Generate the study plan now." }],
-      }),
+    const result = await callModel("studyPlan", {
+      system: systemPrompt,
+      onUsage: g.logUsage,
+      messages: [{ role: "user", content: "Generate the study plan now." }],
     });
 
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      return new Response(errText, { status: anthropicRes.status });
-    }
+    if (!result.ok) return busy(result.status);
 
-    const data = await anthropicRes.json();
-    const text = data.content?.[0]?.text || "";
+    const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error("Model did not return a JSON array");
 
@@ -78,6 +72,7 @@ Critical formatting: output must be strictly valid JSON. Never use a double-quot
 
     if (!Array.isArray(plan) || plan.length === 0) throw new Error("Empty plan");
 
+    await g.commit();
     return new Response(JSON.stringify({ plan }), {
       headers: { "Content-Type": "application/json" },
     });

@@ -1,27 +1,59 @@
 import Razorpay from "razorpay";
+import { FieldPath } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseadmin.js";
 import {
-  videoStatRows, videoStatTotals, lastDateKeys, summarizeUsage, mergePrices, cleanAlerts,
-  monthlyIncome, summarizeSubscriptions, DAY,
+  videoStatRows, videoStatTotals, lastDateKeys, istDateKey, monthlyIncome, summarizeSubscriptions, DAY,
 } from "../../lib/adminOps.js";
-import { HttpError, SUBJECTS, catalogLessons, allUserRows, requireId } from "./shared.js";
+import { summarizeCosts, cleanCostAlerts, planEconomics, overBudget, PLAN_BUDGET_INR } from "../../lib/costs.js";
+import { mergePlans, SUBSCRIPTION_KEYS, LEGACY_PLAN_OF } from "../../lib/plans.js";
+import { FX_INR } from "../../lib/ai/prices.js";
+import { HttpError, SUBJECTS, catalogLessons, allUserRows, requireId, countWhere } from "./shared.js";
 import { logAdmin } from "./log.js";
 
 // Video stats, AI costs and payments — the read-mostly numbers pages.
 
 const AI_CONFIG = () => adminDb.collection("adminConfig").doc("ai");
 
-export async function aiSummary(days = 30) {
-  const keys = lastDateKeys(days);
-  const [cfgSnap, ...daySnaps] = await adminDb.getAll(AI_CONFIG(), ...keys.map((k) => adminDb.collection("usageDaily").doc(k)));
-  const cfg = cfgSnap.exists ? cfgSnap.data() : {};
-  const prices = mergePrices(cfg.prices);
-  const alerts = cleanAlerts(cfg.alerts);
+// costDaily for the last `days` days plus every day of this month, so the month totals are
+// complete whatever range the page shows. Used by the sidebar badge and the Overview too, so
+// it stays to one batched read.
+export async function aiSummary(days = 30, now = Date.now()) {
+  const keys = lastDateKeys(days, now);
+  const monthStart = `${istDateKey(now).slice(0, 7)}-01`;
+  const monthKeys = lastDateKeys(31, now).filter((k) => k >= monthStart);
+  const allKeys = [...new Set([...monthKeys, ...keys])];
+  const [cfgSnap, ...daySnaps] = await adminDb.getAll(AI_CONFIG(), ...allKeys.map((k) => adminDb.collection("costDaily").doc(k)));
+  const alerts = cleanCostAlerts(cfgSnap.exists ? cfgSnap.data().alerts : null);
   const docs = Object.fromEntries(daySnaps.filter((s) => s.exists).map((s) => [s.id, s.data()]));
-  // alertConfig = the thresholds; alerts (from summarizeUsage) = the ones currently tripped.
-  return { prices, alertConfig: alerts, ...summarizeUsage(docs, keys, prices, alerts) };
+  // alertConfig = the thresholds; alerts = the ones currently tripped.
+  return { alertConfig: alerts, ...summarizeCosts(docs, keys, alerts, now) };
 }
 
+// The AI costs page's per-student and per-plan numbers for this month (spec §7.3–7.4).
+async function aiEconomics(month) {
+  const [studentsSnap, subCounts, plansSnap, users] = await Promise.all([
+    adminDb.collection("aiUsage").where(new FieldPath("cost", month), ">", 0).select("cost", "costCalls", "plan").get(),
+    Promise.all(SUBSCRIPTION_KEYS.map((k) => countWhere(adminDb.collection("users").where(`subscriptions.${k}.active`, "==", true)).catch(() => null))),
+    adminDb.collection("adminConfig").doc("plans").get(),
+    allUserRows().catch(() => []),
+  ]);
+  const plans = mergePlans(plansSnap.exists ? plansSnap.data().plans || {} : {});
+  const subscribers = {};
+  SUBSCRIPTION_KEYS.forEach((k, i) => {
+    const id = LEGACY_PLAN_OF[k] || k;
+    if (subCounts[i] != null) subscribers[id] = (subscribers[id] || 0) + subCounts[i];
+  });
+  const byUid = Object.fromEntries(users.map((u) => [u.uid, u]));
+  const students = studentsSnap.docs.map((d) => {
+    const v = d.data();
+    const plan = v.plan || "free";
+    const inr = Number(v.cost?.[month]) || 0;
+    const u = byUid[d.id];
+    return { uid: d.id, plan, inr, calls: Number(v.costCalls?.[month]) || 0, name: u?.name || u?.email || u?.phone || (plan === "guest" ? "Guest" : null), over: overBudget(plan, inr) };
+  }).sort((a, b) => b.inr - a.inr);
+  const activeStudents = students.reduce((acc, s) => ({ ...acc, [s.plan]: (acc[s.plan] || 0) + 1 }), {});
+  return { plans, subscribers, activeStudents, studentCount: students.length, top: students.slice(0, 20), overBudget: students.filter((s) => s.over).slice(0, 50) };
+}
 function razorpay() {
   if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) throw new HttpError(503, "RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET aren't set on the server.");
   return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET });
@@ -48,12 +80,22 @@ export const STATS_ACTIONS = {
 
   async "ai-usage"({ days }) {
     const n = Math.min(Math.max(Number(days) || 30, 7), 90);
-    return aiSummary(n);
+    const summary = await aiSummary(n);
+    const econ = await aiEconomics(summary.month.key);
+    return {
+      ...summary,
+      fxInr: FX_INR,
+      budgets: PLAN_BUDGET_INR,
+      byPlan: planEconomics(summary.month.byPlan, econ.subscribers, econ.plans, econ.activeStudents),
+      studentCount: econ.studentCount,
+      perStudent: econ.studentCount ? summary.month.inr / econ.studentCount : null,
+      top: econ.top,
+      overBudget: econ.overBudget,
+    };
   },
 
-  async "ai-settings"({ prices, alerts }, admin) {
-    const clean = { prices: mergePrices(prices), alerts: cleanAlerts(alerts), updatedAt: Date.now(), updatedBy: admin.email || admin.uid };
-    for (const p of Object.values(clean.prices)) delete p.label;
+  async "ai-settings"({ alerts }, admin) {
+    const clean = { alerts: cleanCostAlerts(alerts), updatedAt: Date.now(), updatedBy: admin.email || admin.uid };
     await AI_CONFIG().set(clean);
     await logAdmin(admin, "ai-settings", null, clean.alerts);
     return { ok: true };

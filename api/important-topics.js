@@ -1,12 +1,20 @@
+import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
+import { UNMETERED } from "../lib/usage.js";
+
 export const config = { runtime: "edge" };
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { subject, exam, puc, model } = await req.json();
-  const modelId = model === "sonnet" ? "claude-sonnet-5" : "claude-haiku-4-5-20251001";
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, UNMETERED, context);
+  if (g.response) return g.response;
+
+  const { subject, exam, puc } = await req.json();
   const pucLabel = puc === "1st" ? "1st PUC (Class 11 equivalent, Karnataka)" : "2nd PUC (Class 12 equivalent, Karnataka)";
 
   const systemPrompt = `You are an exam-strategy mentor for iBuddie, an exam-prep app for Indian students.
@@ -16,34 +24,22 @@ Respond with ONLY a raw JSON array — no markdown code fences, no commentary, n
 Each chapter should list 2 to 3 of its most important topics. Each topic's "sampleQuestions" should have exactly 2 short practice questions written in the style and difficulty of past ${exam} papers on that topic — these are illustrative practice questions you're generating, NOT claimed to be verbatim reproductions of real past exam papers. Keep every sentence concise.`;
 
   try {
-    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        max_tokens: 3200,
-        system: systemPrompt,
-        messages: [{ role: "user", content: "List the important topics now." }],
-      }),
+    const result = await callModel("importantTopics", {
+      system: systemPrompt,
+      onUsage: g.logUsage,
+      messages: [{ role: "user", content: "List the important topics now." }],
     });
 
-    if (!anthropicRes.ok) {
-      const errText = await anthropicRes.text();
-      return new Response(errText, { status: anthropicRes.status });
-    }
+    if (!result.ok) return busy(result.status);
 
-    const data = await anthropicRes.json();
-    const text = data.content?.[0]?.text || "";
+    const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error("Model did not return a JSON array");
 
     const chapters = JSON.parse(jsonMatch[0]);
     if (!Array.isArray(chapters) || chapters.length === 0) throw new Error("Empty chapter list");
 
+    await g.commit();
     return new Response(JSON.stringify({ chapters }), {
       headers: { "Content-Type": "application/json" },
     });

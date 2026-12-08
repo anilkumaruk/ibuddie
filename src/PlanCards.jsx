@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Crown, Check, X, Lock } from "lucide-react";
-import { planRank } from "../lib/plans.js";
+import { planRank, FEATURE_IDS, allowanceText } from "../lib/plans.js";
 import { T } from "./theme.js";
 import { BottomSheet, Button } from "./ui/kit.jsx";
 
@@ -19,6 +19,18 @@ const TONES = {
   gold: { main: T.goldDark, soft: `${T.gold}18` },
 };
 
+// The plan's AI allowances as card lines ("30 iBuddie Spark doubts a day"), straight from the
+// limits the server enforces, ahead of the team-written features. Any not built yet go in
+// SOON_FEATURES and carry "Coming soon".
+const SOON_FEATURES = new Set();
+function cardFeatures(plan) {
+  const allowances = FEATURE_IDS.filter((k) => Number(plan.limits?.[k]) > 0)
+    .map((k) => ({ text: allowanceText(k, Number(plan.limits[k])), soon: SOON_FEATURES.has(k) }));
+  const [first, ...rest] = plan.features;
+  // "Everything in Free" stays on top.
+  return first && /^everything in /i.test(first.text) ? [first, ...allowances, ...rest] : [...allowances, ...plan.features];
+}
+
 // action: null (no button) or { label, onClick, disabled, kind: "primary" | "current" }
 export function PlanCard({ plan, action, compact }) {
   const tone = TONES[plan.tone] || TONES.gold;
@@ -35,7 +47,7 @@ export function PlanCard({ plan, action, compact }) {
       {plan.tagline && <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>{plan.tagline}</div>}
       <div style={{ height: 1, background: BORDER, margin: "14px 0 12px" }} />
       <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1 }}>
-        {plan.features.map((f, i) => (
+        {cardFeatures(plan).map((f, i) => (
           <div key={i} style={{ display: "flex", gap: 7, fontSize: 12.5, color: f.soon ? MUTED : TEXT, lineHeight: 1.4 }}>
             <Check size={13} color={f.soon ? "#C9C1B4" : tone.main} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
@@ -103,7 +115,7 @@ function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClos
                 </div>
                 {on && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 10 }}>
-                    {p.features.filter((f) => !f.soon).slice(0, 4).map((f) => (
+                    {cardFeatures(p).filter((f) => !f.soon).slice(0, 4).map((f) => (
                       <div key={f.text} style={{ display: "flex", gap: 7, fontSize: 12.5, color: T.ink2 }}>
                         <Check size={13} color={tone.main} style={{ flexShrink: 0, marginTop: 2 }} /> {f.text}
                       </div>
