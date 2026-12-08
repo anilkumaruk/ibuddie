@@ -829,11 +829,54 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     return true;
   }
 
-  async function startMockTest() {
+  // Free's daily bank questions are used up (plan.bankPracticePerDay).
+  function showBankLimit(limit) {
+    const reason = `You've done today's ${limit || 10} free practice questions — more at midnight. Upgrade for unlimited practice and fresh AI mock tests.`;
+    if (isGuest) alert(reason);
+    else openPlans(reason);
+  }
+
+  // Questions from the content bank (/api/bank): pre-written, checked, and never counted
+  // against an AI limit. → { questions } | { limited: true } | {} when the bank can't fill it
+  // (then the caller generates live, as before the bank existed).
+  async function bankQuestions({ subjectLabel, chapter, puc, count }) {
+    try {
+      const res = await fetch("/api/bank", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ action: "mock", exam, subject: subjectLabel, chapter, puc, count }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429 && data.code === "BANK_LIMIT") {
+        showBankLimit(data.limit);
+        return { limited: true };
+      }
+      return res.ok && data.questions?.length ? { questions: data.questions } : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async function startMockTest({ fresh = false } = {}) {
     if (subject === "general") return;
-    if (!canUse("mockTestLive")) return;
+    const chapter = mockTestMode === "chapter" ? mockTestChapter : undefined;
 
     setMockTest((prev) => ({ ...prev, status: "loading" }));
+    if (!fresh) {
+      const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter, puc: chapter ? mockTestPucYear : undefined, count: mockTest.count });
+      if (bank.limited) {
+        setMockTest((prev) => ({ ...prev, status: "setup" }));
+        return;
+      }
+      if (bank.questions) {
+        setMockTest({ status: "active", count: bank.questions.length, questions: bank.questions, currentIndex: 0, answers: {}, timeLeft: bank.questions.length * 45, score: 0 });
+        return;
+      }
+    }
+    if (!canUse("mockTestLive")) {
+      setMockTest((prev) => ({ ...prev, status: "setup" }));
+      return;
+    }
     try {
       const res = await fetch("/api/mock-test", {
         method: "POST",
@@ -842,7 +885,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
           subject: currentSubject.label,
           exam,
           count: mockTest.count,
-          chapter: mockTestMode === "chapter" ? mockTestChapter : undefined,
+          chapter,
         }),
       });
       if (await handleRefusal(res)) {
@@ -979,6 +1022,13 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
     setTopicsState({ status: "loading", list: [] });
     try {
+      // The content bank first (cached, free); live generation only while it's empty.
+      const q = new URLSearchParams({ what: "topics", exam, subject: currentSubject.label, puc: pucYear });
+      const banked = await fetch(`/api/public?${q}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (banked?.chapters?.length) {
+        setTopicsState({ status: "results", list: banked.chapters });
+        return;
+      }
       const res = await fetch("/api/important-topics", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
@@ -1016,6 +1066,20 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
     setPyqStep("loading");
     try {
+      // Chapter practice comes from the content bank (labelled practice-style, like before);
+      // live generation only when the bank can't fill it.
+      if (selectionType === "chapter") {
+        const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter: selection, puc: pucYear, count: 6 });
+        if (bank.limited) {
+          setPyqStep("browse");
+          return;
+        }
+        if (bank.questions) {
+          setPyqList(bank.questions);
+          setPyqStep("results");
+          return;
+        }
+      }
       const res = await fetch("/api/pyq", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
@@ -1063,6 +1127,15 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     if (stored && stored.length > 0) {
       setPyqList(stored);
       setPyqStep("results");
+      // Step-by-step solutions from the content bank, where checked ones exist.
+      fetch(`/api/public?what=pyqSolutions&paper=${encodeURIComponent(key)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const sol = d?.solutions || {};
+          if (!Object.keys(sol).length) return;
+          setPyqList((cur) => (cur === stored ? stored.map((q, i) => (sol[i] ? { ...q, solution: sol[i] } : q)) : cur));
+        })
+        .catch(() => {});
       return;
     }
     setPyqStep("unavailable");
@@ -2382,7 +2455,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 chapter={mockTestChapter}
                 onChapter={setMockTestChapter}
                 onCount={(n) => setMockTest((prev) => ({ ...prev, count: n }))}
-                onStart={startMockTest}
+                onStart={() => startMockTest()}
+                freshLeft={!isGuest && featureLimit(currentPlan, "mockTestLive") > 0 ? remainingOf("mockTestLive") : null}
+                onFresh={() => startMockTest({ fresh: true })}
                 onSelect={selectMockAnswer}
                 onJump={(idx) => setMockTest((prev) => ({ ...prev, currentIndex: Math.max(0, Math.min(prev.questions.length - 1, idx)) }))}
                 onFinish={finishMockTest}

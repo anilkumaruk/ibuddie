@@ -46,7 +46,7 @@ function SetupHeader({ exams, exam, onExam, subjects, subjectId, onSubject }) {
   );
 }
 
-function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPucYear, chapters, chapter, onChapter, onStart, history }) {
+function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPucYear, chapters, chapter, onChapter, onStart, onFresh, freshLeft, history }) {
   const total = history.length;
   const avg = total ? Math.round(history.reduce((s, r) => s + pctOf(r), 0) / total) : 0;
   const best = total ? Math.max(...history.map(pctOf)) : 0;
@@ -84,6 +84,15 @@ function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPu
       <Button full onClick={onStart} disabled={!canStart} style={{ height: 50, fontSize: 15 }}>
         {canStart ? "Start test" : "Pick a chapter to start"}
       </Button>
+      {freshLeft != null && canStart && (
+        <button
+          onClick={onFresh}
+          disabled={freshLeft <= 0}
+          style={{ display: "block", margin: "10px auto 0", background: "none", border: "none", fontFamily: "inherit", fontSize: 13, color: freshLeft > 0 ? T.ink2 : T.ink3, textDecoration: freshLeft > 0 ? "underline" : "none", cursor: freshLeft > 0 ? "pointer" : "default" }}
+        >
+          {freshLeft > 0 ? `Or write me a fresh mock · ${freshLeft} left this month` : "No fresh mocks left this month"}
+        </button>
+      )}
 
       {total > 0 && (
         <>
@@ -396,7 +405,7 @@ export default function MockTest(props) {
       subjectLabel={subjectLabel} exam={exam} count={test.count} onCount={props.onCount}
       mode={props.mode} onMode={props.onMode} pucYear={props.pucYear} onPucYear={props.onPucYear}
       chapters={props.chapters} chapter={props.chapter} onChapter={props.onChapter}
-      onStart={props.onStart} history={props.history}
+      onStart={props.onStart} onFresh={props.onFresh} freshLeft={props.freshLeft} history={props.history}
     />
     </>
   );

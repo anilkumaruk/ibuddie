@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 .vercel
 .env*
+
+# Content bank script state and raw batch results (scripts/build-content-bank.js)
+.content-bank/

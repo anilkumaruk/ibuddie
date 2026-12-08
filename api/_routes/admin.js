@@ -13,6 +13,7 @@ import { INBOX_ACTIONS } from "../_admin/inbox.js";
 import { CONTENT_ACTIONS } from "../_admin/content.js";
 import { STATS_ACTIONS, aiSummary } from "../_admin/stats.js";
 import { PLAN_ACTIONS } from "../_admin/plans.js";
+import { BANK_ACTIONS } from "../_admin/bank.js";
 import { SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 
 // iBuddie admin panel (admin.ibuddie.in → /admin/). One function with an `action` field, like
@@ -168,6 +169,7 @@ const ACTIONS = {
   ...CONTENT_ACTIONS,
   ...STATS_ACTIONS,
   ...PLAN_ACTIONS,
+  ...BANK_ACTIONS,
 
   async "video-delete"({ code, variant }) {
     const info = requireTopic(code);

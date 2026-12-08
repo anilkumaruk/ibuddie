@@ -1,7 +1,7 @@
 // Non-streaming — we need one complete, valid JSON payload before we can
 // render the quiz, unlike ask.js which streams prose as it arrives.
 import { callModel } from "../lib/ai/callModel.js";
-import { gate, busy } from "../lib/ai/gate.js";
+import { gate, busy, reportToServer } from "../lib/ai/gate.js";
 export const config = { runtime: "edge" };
 
 export default async function handler(req, context) {
@@ -52,6 +52,9 @@ correctIndex is the 0-based index (0-3) of the correct option in "options". Keep
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question set");
 
     await g.commit();
+    // Into the bank as "unchecked" (spec §4): students see them only after the content script's
+    // cross-check marks them verified.
+    reportToServer(req, "bank", { action: "save", exam, subject, chapter: chapter || null, questions }, context);
     return new Response(JSON.stringify({ questions }), {
       headers: { "Content-Type": "application/json" },
     });
