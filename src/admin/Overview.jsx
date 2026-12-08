@@ -3,7 +3,7 @@ import { Loader2, RefreshCw, Film } from "lucide-react";
 import { TEXT, MUTED, BORDER, PAPER, BAR, panel, fmtDate, timeAgo } from "../college/theme.js";
 import { Button, ErrorNote, StatTile, BarList } from "../college/ui.jsx";
 import { callAdmin, fmtBytes, fmtDuration } from "./api.js";
-import { Alert, usd } from "./kit.jsx";
+import { Alert, inr } from "./kit.jsx";
 import { TOPIC_MAP } from "../data/topicMap.js";
 import { PLAN_LABELS } from "../../lib/plans.js";
 
@@ -68,7 +68,7 @@ export default function Overview({ isMobile, onNavigate, badges }) {
       <ErrorNote>{error}</ErrorNote>
       {ai?.alerts?.map((a) => (
         <Alert key={a.kind}>
-          <b>{a.kind === "daily" ? "Today's" : "This month's"} AI spend is {usd(a.usd)}</b>, over your {usd(a.limit)} alert. <a href="#/ai" onClick={(e) => { e.preventDefault(); onNavigate("ai"); }} style={{ color: "inherit", fontWeight: 600 }}>Open AI costs</a>
+          <b>{a.kind === "daily" ? "Today's" : "This month's"} AI spend is {inr(a.inr)}</b>, over your {inr(a.limit)} alert. <a href="#/ai" onClick={(e) => { e.preventDefault(); onNavigate("ai"); }} style={{ color: "inherit", fontWeight: 600 }}>Open AI costs</a>
         </Alert>
       ))}
       {(badges?.pendingColleges > 0 || badges?.openFeedback > 0) && (
@@ -87,8 +87,8 @@ export default function Overview({ isMobile, onNavigate, badges }) {
         <StatTile label="Video storage" value={fmtBytes(videos.bytes)} hint="of 10 GB free on R2" />
         <StatTile label="Watch time available" value={fmtDuration(videos.seconds)} hint="total length of all lessons" />
         <StatTile label="Colleges" value={colleges ?? "–"} hint="using the staff portal" />
-        <StatTile label="AI questions today" value={ai ? ai.today.questions.toLocaleString("en-IN") : "–"} hint={ai ? `≈ ${usd(ai.today.usd)} today` : "not counted yet"} />
-        <StatTile label="AI spend this month" value={ai ? usd(ai.month.usd) : "–"} hint={ai ? `${ai.month.questions.toLocaleString("en-IN")} questions · estimate` : ""} />
+        <StatTile label="AI calls today" value={ai ? ai.today.calls.toLocaleString("en-IN") : "–"} hint={ai ? `${inr(ai.today.inr)} today` : "not counted yet"} />
+        <StatTile label="AI spend this month" value={ai ? inr(ai.month.inr) : "–"} hint={ai ? `${ai.month.calls.toLocaleString("en-IN")} calls · all-in estimate` : ""} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 16, marginBottom: 16 }}>

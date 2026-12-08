@@ -7,12 +7,20 @@
 //                                                  429 { code: "RATE_LIMITED", retryAfterMs }
 //                                                  403 guest out of questions (same body as before)
 //   POST /api/usage { action: "commit", charge } → 200 { granted, … }
+//   POST /api/usage { action: "log", plan, route, model, tokens } → 200 { inr }
+//        Server-to-server only (the X-Usage-Key header, lib/usageKey.js): the edge AI
+//        functions report every model call's token counts; the ₹ cost is computed here.
 //
 // Both POST actions are safe to expose to the browser with the student's own token: "check"
 // only refuses or stamps the rate limit, and "commit" only ever moves a count up. There is no
 // way to lower a count.
+import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
-import { readBearerToken, isAnonymousToken } from "../../lib/guestQuota.js";
+import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
+import { usageKeyValid } from "../../lib/usageKey.js";
+import { recordCost } from "../../lib/costs.js";
+import { PRICES } from "../../lib/ai/prices.js";
+import { ROUTES } from "../../lib/ai/models.js";
 import { mergePlans, FEATURE_IDS } from "../../lib/plans.js";
 import { checkAndReserve, commit, summary, isMetered } from "../../lib/usage.js";
 
@@ -55,6 +63,16 @@ export default async function handler(req, res) {
     if (req.method === "GET") return res.status(200).json(await summary(adminDb, { ...who, plans }));
 
     const body = parseBody(req.body);
+    if (body.action === "log") {
+      if (!usageKeyValid(req.headers[USAGE_KEY_HEADER.toLowerCase()])) return res.status(403).json({ error: "forbidden" });
+      if (!Object.hasOwn(PRICES, body.model) || !Object.hasOwn(ROUTES, body.route)) return res.status(400).json({ error: "unknown_model" });
+      const clamp = (v, max) => Math.min(Math.max(Math.floor(Number(v) || 0), 0), max);
+      const t = body.tokens || {};
+      const tokens = { in: clamp(t.in, 2_000_000), out: clamp(t.out, 200_000), cacheRead: clamp(t.cacheRead, 2_000_000), cacheWrite: clamp(t.cacheWrite, 2_000_000) };
+      const plan = who.guest ? "guest" : String(body.plan || "free").slice(0, 20);
+      const r = await recordCost(adminDb, (n) => FieldValue.increment(n), { uid: who.uid, plan, route: body.route, model: body.model, tokens });
+      return res.status(200).json(r);
+    }
     if (body.action === "check") {
       if (!isMetered(body.feature)) return res.status(400).json({ error: "unknown_feature" });
       const d = await checkAndReserve(adminDb, { ...who, feature: body.feature, plans });

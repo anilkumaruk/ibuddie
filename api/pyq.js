@@ -23,14 +23,14 @@ function repairAndParseQuestions(rawText) {
   return recovered;
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
   // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
   // AI tokens are spent. Counted below only once generation succeeded.
-  const g = await gate(req, UNMETERED);
+  const g = await gate(req, UNMETERED, context);
   if (g.response) return g.response;
 
   const { subject, exam, puc, chapter, year } = await req.json();
@@ -54,6 +54,7 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
   try {
     const result = await callModel("pyq", {
       system: systemPrompt,
+      onUsage: g.logUsage,
       messages: [{ role: "user", content: "Generate the practice questions now." }],
     });
 

@@ -4,14 +4,14 @@ import { UNMETERED } from "../lib/usage.js";
 
 export const config = { runtime: "edge" };
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
   // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
   // AI tokens are spent. Counted below only once generation succeeded.
-  const g = await gate(req, UNMETERED);
+  const g = await gate(req, UNMETERED, context);
   if (g.response) return g.response;
 
   const { subject, exam, puc } = await req.json();
@@ -26,6 +26,7 @@ Each chapter should list 2 to 3 of its most important topics. Each topic's "samp
   try {
     const result = await callModel("importantTopics", {
       system: systemPrompt,
+      onUsage: g.logUsage,
       messages: [{ role: "user", content: "List the important topics now." }],
     });
 

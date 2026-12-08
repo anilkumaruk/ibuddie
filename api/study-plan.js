@@ -21,14 +21,14 @@ function repairAndParseDays(rawText) {
   return recovered;
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
   // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
   // AI tokens are spent. Counted below only once generation succeeded.
-  const g = await gate(req, "studyPlan");
+  const g = await gate(req, "studyPlan", context);
   if (g.response) return g.response;
 
   const { weakTopics, exam, daysRemaining } = await req.json();
@@ -52,6 +52,7 @@ Critical formatting: output must be strictly valid JSON. Never use a double-quot
   try {
     const result = await callModel("studyPlan", {
       system: systemPrompt,
+      onUsage: g.logUsage,
       messages: [{ role: "user", content: "Generate the study plan now." }],
     });
 

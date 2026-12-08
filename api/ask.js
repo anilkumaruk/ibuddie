@@ -4,60 +4,12 @@ import {
   GUEST_LIMIT_TITLE,
   GUEST_LIMIT_SUBTITLE,
   GUEST_REMAINING_HEADER,
-  USAGE_KEY_HEADER,
-  USAGE_KEY_PREFIX,
 } from "../lib/guestQuota.js";
 import { callModel } from "../lib/ai/callModel.js";
 import { gate, json, busy } from "../lib/ai/gate.js";
 import { MAX_QUESTION_CHARS, UNMETERED } from "../lib/usage.js";
 
 export const config = { runtime: "edge" };
-
-// Token usage for the admin AI-costs page is recorded by /api/guest-quota (Node, firebase-admin).
-function quotaEndpoint(req) {
-  let origin = "";
-  try {
-    origin = new URL(req.url).origin;
-  } catch {
-    origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "";
-  }
-  return `${origin}/api/guest-quota`;
-}
-
-// After an answer finishes streaming, its token counts go to /api/guest-quota "usage" (the
-// admin panel's AI costs page). The key proves the report came from this server. Logging
-// never delays or breaks an answer: the text has already been sent when it runs, and
-// failures are swallowed.
-async function usageKey() {
-  const data = new TextEncoder().encode(USAGE_KEY_PREFIX + process.env.ANTHROPIC_API_KEY);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function usageReporter(req, authorization, model, context) {
-  if (!process.env.ANTHROPIC_API_KEY) return () => {};
-  return (tokens) => {
-    const p = (async () => {
-      const res = await fetch(quotaEndpoint(req), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: authorization, [USAGE_KEY_HEADER]: await usageKey() },
-        // `in` stays the total prompt size (uncached + cache write + cache read), as before;
-        // the cache split rides along for the cost logging that arrives in phase 3.
-        body: JSON.stringify({
-          action: "usage",
-          model,
-          in: (tokens.in || 0) + (tokens.cacheRead || 0) + (tokens.cacheWrite || 0),
-          out: tokens.out || 0,
-          cacheRead: tokens.cacheRead || 0,
-          cacheWrite: tokens.cacheWrite || 0,
-        }),
-      });
-      if (!res.ok) console.error("Usage log returned", res.status);
-    })().catch((e) => console.error("Usage log failed:", e.message));
-    context?.waitUntil?.(p);
-    return p;
-  };
-}
 
 // Student-facing modes (AI_COST_PLAN_SPEC.md §1A). The browser only ever sends these; the
 // old model keys are accepted from app versions still cached in a student's browser.
@@ -95,16 +47,15 @@ export default async function handler(req, context) {
 
   // Verifies the student's ID token, refuses over-limit / too-fast requests before any AI
   // tokens are spent, and handles guests' lifetime allowance.
-  const g = await gate(req, feature);
+  const g = await gate(req, feature, context);
   if (g.response) return g.response;
 
-  // Viva grading always runs on the fast route (spec §1: vivaGrade is Haiku), whatever mode is picked.
-  const route = mode.route && viva ? "fastDoubt" : mode.route;
-  const usageBucket = route === "deepDoubt" ? "sonnet" : route ? "haiku" : "ibuddie"; // admin AI-costs keys
-  const onUsage = usageReporter(req, req.headers.get("authorization"), usageBucket, context);
+  // Viva runs on the vivaGrade route (Haiku, spec §1) whatever mode is picked. Every call's
+  // tokens go to the cost log (spec §7) once the answer has streamed.
+  const route = mode.route && viva ? "vivaGrade" : mode.route;
   const response = route
-    ? await streamFromClaude(route, question, systemPrompt, image, history, onUsage)
-    : await streamFromOllama(question, systemPrompt, onUsage);
+    ? await streamFromClaude(route, question, systemPrompt, image, history, g.logUsage)
+    : await streamFromOllama(question, systemPrompt, (u) => g.logUsage({ ...u, model: "ollama", route: "lite" }));
 
   // Nothing is counted until this point, so a failed AI request is free.
   if (!response.ok) return busy(response.status);

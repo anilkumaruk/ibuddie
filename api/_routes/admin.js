@@ -75,7 +75,7 @@ const ACTIONS = {
       pro: subCounts.every((n) => n == null) ? null : Object.fromEntries(SUBSCRIPTION_KEYS.map((k, i) => [k, subCounts[i] || 0])),
       colleges,
       videos: summarizeVideos(lessons, allTopics().length),
-      ai: ai ? { today: ai.today, month: ai.month, alerts: ai.alerts } : null,
+      ai: ai ? { today: ai.today, month: { key: ai.month.key, calls: ai.month.calls, inr: ai.month.inr }, alerts: ai.alerts } : null,
     };
   },
 
