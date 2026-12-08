@@ -1,17 +1,20 @@
 import { useState } from "react";
-import { X, Timer, Flag, ChevronLeft, ChevronRight, LayoutGrid, Calendar, RotateCcw, Share2, Sparkles, Loader2, ChevronDown } from "lucide-react";
+import { X, Timer, Flag, ChevronLeft, ChevronRight, LayoutGrid, Calendar, RotateCcw, Share2, Sparkles, Loader2, ChevronDown, ListChecks } from "lucide-react";
 import { T } from "../theme.js";
 import { Button, Segmented, Card, Tag, ProgressBar, Option, BottomSheet, EmptyState } from "../ui/kit.jsx";
 import { SubjectChips } from "../topics/ImportantTopics.jsx";
+import { examPattern, markingText } from "../../lib/examPatterns.js";
 
-// Daily Mock Test (REDESIGN_SPEC.md §5, pages 7 and 11): setup, the test itself (with a
-// question palette — a side panel on tablet/laptop, a bottom sheet on phones), and results.
-// Only the screens live here. Generating, timing, scoring and saving stay in App.jsx and are
-// unchanged: this component calls back into them.
+// Daily Mock Test and Chapter Tests (REDESIGN_SPEC.md §5, pages 7 and 11): setup, the test
+// itself (with a question palette — a side panel on tablet/laptop, a bottom sheet on phones),
+// and results. Both are timed and marked like the real exam (lib/examPatterns.js). Only the
+// screens live here: generating, timing, scoring and saving stay in App.jsx.
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const label = { fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: T.ink3 };
-const pctOf = (r) => Math.round((r.score / r.total) * 100);
+const pctOf = (r) => Math.round((r.maxMarks ? Math.max(0, r.marks) / r.maxMarks : r.score / r.total) * 100);
+const isChapterResult = (r) => r.kind === "chapter" || (r.kind == null && Boolean(r.chapter));
+const textBlock = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
 
 function fmtTime(s) {
   const m = Math.floor(Math.max(0, s) / 60);
@@ -36,55 +39,34 @@ function Ring({ value, size = 104, stroke = 10, color = T.green, children }) {
 
 // Title, exam switch and subject chips above the setup screen (phase 8: replaces the old
 // app-wide subject/exam bar, which no other screen uses any more).
-function SetupHeader({ exams, exam, onExam, subjects, subjectId, onSubject }) {
+function SetupHeader({ title, exams, exam, onExam, subjects, subjectId, onSubject }) {
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
-      <h1 style={{ fontFamily: T.font.display, fontSize: 26, lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "2px 0 12px" }}>Daily mock test</h1>
+      <h1 style={{ fontFamily: T.font.display, fontSize: 26, lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "2px 0 12px" }}>{title}</h1>
       {exams && <Segmented options={exams} value={exam} onChange={onExam} style={{ marginBottom: 12 }} />}
       <SubjectChips subjects={subjects} value={subjectId} onChange={onSubject} />
     </div>
   );
 }
 
-function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPucYear, chapters, chapter, onChapter, onStart, onFresh, freshLeft, history }) {
+function Setup({ subjectLabel, exam, count, onCount, onStart, onFresh, freshLeft, history }) {
   const total = history.length;
   const avg = total ? Math.round(history.reduce((s, r) => s + pctOf(r), 0) / total) : 0;
   const best = total ? Math.max(...history.map(pctOf)) : 0;
   const thisWeek = history.filter((r) => Date.now() - r.ts < 7 * 86400000).length;
-  const canStart = mode === "full" || Boolean(chapter);
+  const p = examPattern(exam);
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <div style={{ background: T.ink, color: T.paper, borderRadius: T.radius.xl, padding: 20, marginBottom: 18 }}>
-        <div style={{ ...label, color: T.gold, marginBottom: 8 }}>Daily mock test</div>
+        <div style={{ ...label, color: T.gold, marginBottom: 8 }}>Daily mock test · full syllabus</div>
         <div style={{ fontSize: 21, lineHeight: "26px", fontWeight: 600, marginBottom: 4 }}>{subjectLabel} · {exam}</div>
-        <div style={{ fontSize: 13, color: "rgba(242,239,231,.72)" }}>{count} questions · 45 s each · auto-scored</div>
+        <div style={{ fontSize: 13, color: "rgba(242,239,231,.72)" }}>{count} questions · {p.secondsPerQuestion} s each · {markingText(exam)}, like the real {exam} paper</div>
       </div>
-
-      <div style={{ ...label, margin: "0 0 8px" }}>What to cover</div>
-      <Segmented options={[{ value: "full", label: "Full syllabus" }, { value: "chapter", label: "One chapter" }]} value={mode} onChange={onMode} style={{ marginBottom: 12 }} />
-      {mode === "chapter" && (
-        <div style={{ marginBottom: 14 }}>
-          <Segmented options={[{ value: "2nd", label: "2nd PUC" }, { value: "1st", label: "1st PUC" }]} value={pucYear} onChange={onPucYear} size="sm" style={{ marginBottom: 10 }} />
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto", padding: 1 }}>
-            {chapters.map((ch) => (
-              <button
-                key={ch}
-                onClick={() => onChapter(ch)}
-                style={{ minHeight: 44, padding: "10px 14px", borderRadius: 12, textAlign: "left", fontSize: 13.5, fontFamily: "inherit", cursor: "pointer", color: T.ink, background: chapter === ch ? T.goldSoft : T.card, border: chapter === ch ? `1.5px solid ${T.gold}` : `1px solid ${T.rule}`, fontWeight: chapter === ch ? 600 : 400 }}
-              >
-                {ch}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div style={{ ...label, margin: "6px 0 8px" }}>Questions</div>
       <Segmented options={[5, 10, 15].map((n) => ({ value: n, label: String(n) }))} value={count} onChange={onCount} style={{ marginBottom: 16 }} />
-      <Button full onClick={onStart} disabled={!canStart} style={{ height: 50, fontSize: 15 }}>
-        {canStart ? "Start test" : "Pick a chapter to start"}
-      </Button>
-      {freshLeft != null && canStart && (
+      <Button full onClick={onStart} style={{ height: 50, fontSize: 15 }}>Start test</Button>
+      {freshLeft != null && (
         <button
           onClick={onFresh}
           disabled={freshLeft <= 0}
@@ -114,7 +96,7 @@ function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPu
                   <Ring value={p / 100} size={40} stroke={4} color={tone}><span style={{ fontSize: 10.5, fontWeight: 700, color: T.ink }}>{p}%</span></Ring>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.subject}{r.chapter ? ` · ${r.chapter}` : ""}</div>
-                    <div style={{ fontSize: 11.5, color: T.ink3 }}>{r.score}/{r.total} · {new Date(r.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}{r.wrongTopics?.length ? ` · missed ${r.wrongTopics.slice(0, 2).join(", ")}` : ""}</div>
+                    <div style={{ fontSize: 11.5, color: T.ink3 }}>{r.maxMarks ? `${r.marks}/${r.maxMarks} marks` : `${r.score}/${r.total}`} · {new Date(r.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}{r.wrongTopics?.length ? ` · missed ${r.wrongTopics.slice(0, 2).join(", ")}` : ""}</div>
                   </div>
                 </Card>
               );
@@ -122,6 +104,68 @@ function Setup({ subjectLabel, exam, count, onCount, mode, onMode, pucYear, onPu
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ---------- Chapter tests setup ----------
+
+// Every chapter of the subject for one PUC year, with how the student has done on it. Tap one
+// to start an exam-level test on just that chapter.
+function ChapterSetup({ subjectLabel, exam, syllabus, history, onStartChapter }) {
+  const [puc, setPuc] = useState("2nd");
+  const [count, setCount] = useState(10);
+  const chapters = syllabus[puc] || [];
+  const p = examPattern(exam);
+  const stats = {};
+  for (const r of history) {
+    if (!isChapterResult(r) || r.subject !== subjectLabel || !r.chapter) continue;
+    const st = (stats[r.chapter] ||= { tries: 0, best: 0, last: 0 });
+    st.tries += 1;
+    st.best = Math.max(st.best, pctOf(r));
+    st.last = Math.max(st.last, r.ts);
+  }
+  const done = chapters.filter((c) => stats[c]).length;
+  return (
+    <div style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
+      <div style={{ background: T.ink, color: T.paper, borderRadius: T.radius.xl, padding: 20, marginBottom: 18 }}>
+        <div style={{ ...label, color: T.gold, marginBottom: 8 }}>Chapter tests</div>
+        <div style={{ fontSize: 21, lineHeight: "26px", fontWeight: 600, marginBottom: 4 }}>{subjectLabel} · {exam} level</div>
+        <div style={{ fontSize: 13, color: "rgba(242,239,231,.72)" }}>One chapter at a time · {p.secondsPerQuestion} s a question · {markingText(exam)}</div>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
+        <div style={{ flex: "1 1 180px" }}>
+          <div style={{ ...label, margin: "0 0 8px" }}>Year</div>
+          <Segmented options={[{ value: "2nd", label: "2nd PUC" }, { value: "1st", label: "1st PUC" }]} value={puc} onChange={setPuc} size="sm" />
+        </div>
+        <div style={{ flex: "1 1 140px" }}>
+          <div style={{ ...label, margin: "0 0 8px" }}>Questions</div>
+          <Segmented options={[10, 15].map((n) => ({ value: n, label: String(n) }))} value={count} onChange={setCount} size="sm" />
+        </div>
+      </div>
+      <div style={{ fontSize: 12.5, color: T.ink3, margin: "0 0 8px" }}>{done} of {chapters.length} chapters tried</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {chapters.map((ch, i) => {
+          const st = stats[ch];
+          const tone = !st ? T.ink3 : st.best >= 70 ? T.green : st.best >= 40 ? T.goldDark : T.red;
+          return (
+            <button
+              key={ch}
+              onClick={() => onStartChapter(ch, puc, count)}
+              style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 58, padding: "10px 14px", borderRadius: 14, border: `1px solid ${T.rule}`, background: T.card, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}
+            >
+              <span style={{ width: 30, height: 30, borderRadius: 9, background: T.sunk, color: T.ink2, fontFamily: T.font.mono, fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{String(i + 1).padStart(2, "0")}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: T.ink }}>{ch}</span>
+                <span style={{ display: "block", fontSize: 12, color: T.ink3 }}>
+                  {st ? `Best ${st.best}% · ${st.tries} test${st.tries === 1 ? "" : "s"} · last ${new Date(st.last).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : "Not tried yet"}
+                </span>
+              </span>
+              {st ? <span style={{ fontFamily: T.font.mono, fontSize: 13, fontWeight: 700, color: tone }}>{st.best}%</span> : <ChevronRight size={16} color={T.ink3} />}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -203,8 +247,8 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
             <X size={20} color={T.ink} />
           </button>
           <div style={{ flex: 1, minWidth: 0, textAlign: wide ? "left" : "center" }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>Daily mock · {exam}</div>
-            <div style={{ fontSize: 12, color: T.ink3 }}>Question {test.currentIndex + 1} of {n}</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{test.kind === "chapter" ? `${test.chapter} · ${exam}` : `Daily mock · ${exam}`}</div>
+            <div style={{ fontSize: 12, color: T.ink3 }}>Question {test.currentIndex + 1} of {n} · {markingText(exam)}</div>
           </div>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5, height: 30, padding: "0 10px", borderRadius: 999, fontFamily: T.font.mono, fontSize: 13, fontWeight: 700, background: urgent ? T.redSoft : T.sunk, color: urgent ? T.red : T.ink }}>
             <Timer size={14} /> {fmtTime(test.timeLeft)}
@@ -220,12 +264,13 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
             <Tag subject={subjectLabel}>{subjectLabel}{q.topic ? ` · ${q.topic}` : ""}</Tag>
+            {q.difficulty && <Tag>{q.difficulty}</Tag>}
           </div>
-          <div style={{ fontFamily: T.font.display, fontSize: 19, lineHeight: "27px", fontWeight: 600, color: T.ink, marginBottom: 18 }}>{q.question}</div>
+          <div style={{ fontFamily: T.font.display, fontSize: q.question.length > 220 ? 16.5 : 19, lineHeight: q.question.length > 220 ? "25px" : "27px", fontWeight: 600, color: T.ink, marginBottom: 18, ...textBlock }}>{q.question}</div>
           <div style={{ display: "grid", gridTemplateColumns: grid ? "1fr 1fr" : "1fr", gap: 9 }}>
             {q.options.map((opt, oi) => (
               <Option key={oi} letter={LETTERS[oi]} state={test.answers[test.currentIndex] === oi ? "selected" : undefined} onClick={() => onSelect(test.currentIndex, oi)}>
-                {opt}
+                <span style={textBlock}>{opt}</span>
               </Option>
             ))}
           </div>
@@ -263,16 +308,19 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
 
 // ---------- Results ----------
 
-function Results({ subjectLabel, test, history, onAgain, onPractise }) {
+function Results({ subjectLabel, exam, test, history, onAgain, onRetry, onPractise }) {
   const [open, setOpen] = useState(null);
   const n = test.questions.length;
-  const pct = n ? test.score / n : 0;
+  const marked = test.maxMarks != null;
+  const pct = marked ? Math.max(0, test.marks) / test.maxMarks : n ? test.score / n : 0;
+  const answeredCount = Object.keys(test.answers).length;
+  const wrongCount = answeredCount - test.score;
   const tone = pct >= 0.7 ? T.green : pct >= 0.4 ? T.gold : T.red;
   const headline = pct >= 0.8 ? "Strong round!" : pct >= 0.5 ? "Good effort" : "Keep practising";
   // Compare with earlier attempts (history[0] is this one — App saves it on submit).
-  const past = history.slice(1);
-  const beat = past.filter((r) => r.score / r.total < pct).length;
-  const usedSec = Math.max(0, n * 45 - test.timeLeft);
+  const past = history.slice(1).filter((r) => (test.kind === "chapter" ? r.chapter === test.chapter : !isChapterResult(r)));
+  const beat = past.filter((r) => pctOf(r) < Math.round(pct * 100)).length;
+  const usedSec = Math.max(0, n * examPattern(exam).secondsPerQuestion - test.timeLeft);
 
   // Per-topic score, when questions carry a topic.
   const byTopic = {};
@@ -287,7 +335,9 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
   const weak = [...new Set(mistakes.map(({ q }) => q.topic).filter(Boolean))];
 
   async function share() {
-    const text = `I scored ${test.score}/${n} on an iBuddie ${subjectLabel} mock test.`;
+    const text = marked
+      ? `I scored ${test.marks}/${test.maxMarks} on an iBuddie ${exam} ${subjectLabel} ${test.kind === "chapter" ? `chapter test (${test.chapter})` : "mock test"}.`
+      : `I scored ${test.score}/${n} on an iBuddie ${subjectLabel} mock test.`;
     try {
       if (navigator.share) await navigator.share({ text, url: "https://ai.ibuddie.in" });
       else { await navigator.clipboard.writeText(`${text} https://ai.ibuddie.in`); alert("Copied — paste it anywhere to share."); }
@@ -298,11 +348,14 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
     <div style={{ maxWidth: 620, margin: "0 auto", width: "100%" }}>
       <Card style={{ display: "flex", alignItems: "center", gap: 18, padding: 18, marginBottom: 18, flexWrap: "wrap" }}>
         <Ring value={pct} color={tone}>
-          <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, letterSpacing: "-0.02em" }}>{test.score}/{n}</span>
-          <span style={{ fontSize: 11, color: T.ink3 }}>{Math.round(pct * 100)}%</span>
+          <span style={{ fontSize: marked && String(test.maxMarks).length > 2 ? 21 : 26, fontWeight: 800, color: T.ink, letterSpacing: "-0.02em" }}>{marked ? test.marks : test.score}/{marked ? test.maxMarks : n}</span>
+          <span style={{ fontSize: 11, color: T.ink3 }}>{marked ? "marks" : `${Math.round(pct * 100)}%`}</span>
         </Ring>
         <div style={{ flex: 1, minWidth: 160 }}>
           <div style={{ fontSize: 20, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{headline}</div>
+          <div style={{ fontSize: 13, color: T.ink2, lineHeight: "19px", marginBottom: 2 }}>
+            {test.score} right · {wrongCount} wrong{wrongCount && examPattern(exam).wrong ? ` (${wrongCount * examPattern(exam).wrong} marks)` : ""} · {n - answeredCount} skipped
+          </div>
           <div style={{ fontSize: 13, color: T.ink3, lineHeight: "19px" }}>
             {past.length > 0 ? `Better than ${beat} of your last ${past.length} test${past.length === 1 ? "" : "s"} · ` : ""}
             {fmtTime(usedSec)} taken
@@ -340,18 +393,18 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
             <div key={i} style={{ borderRadius: 14, border: `1px solid ${T.red}`, background: isOpen ? T.card : T.redSoft, overflow: "hidden" }}>
               <button onClick={() => setOpen(isOpen ? null : i)} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 52, padding: "10px 12px", border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
                 <span style={{ minWidth: 28, height: 24, borderRadius: 7, background: T.red, color: "#FFFFFF", fontFamily: T.font.mono, fontSize: 11.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{String(i + 1).padStart(2, "0")}</span>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isOpen ? "normal" : "nowrap" }}>{q.question}</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isOpen ? "pre-wrap" : "nowrap" }}>{q.question}</span>
                 <ChevronDown size={16} color={T.ink3} style={{ flexShrink: 0, transform: isOpen ? "rotate(180deg)" : "none" }} />
               </button>
               {isOpen && (
                 <div style={{ padding: "0 12px 12px" }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 7, marginBottom: 10 }}>
                     {q.options.map((opt, oi) => (
-                      <Option key={oi} letter={LETTERS[oi]} disabled state={oi === q.correctIndex ? "correct" : oi === mine ? "wrong" : undefined}>{opt}</Option>
+                      <Option key={oi} letter={LETTERS[oi]} disabled state={oi === q.correctIndex ? "correct" : oi === mine ? "wrong" : undefined}><span style={textBlock}>{opt}</span></Option>
                     ))}
                   </div>
                   {mine === undefined && <div style={{ fontSize: 12.5, color: T.red, marginBottom: 8 }}>Not answered</div>}
-                  {q.explanation && <div style={{ fontSize: 13, lineHeight: "20px", color: T.ink2, background: T.paper, borderRadius: 10, padding: "10px 12px" }}>{q.explanation}</div>}
+                  {q.explanation && <div style={{ fontSize: 13, lineHeight: "20px", color: T.ink2, background: T.paper, borderRadius: 10, padding: "10px 12px", ...textBlock }}>{q.explanation}</div>}
                 </div>
               )}
             </div>
@@ -363,9 +416,14 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
         <Button variant="ghost" onClick={share} style={{ flex: "1 1 120px" }}><Share2 size={15} /> Share</Button>
         {weak.length > 0
           ? <Button onClick={() => onPractise(weak)} style={{ flex: "2 1 200px" }}>Practise weak topics</Button>
-          : <Button onClick={onAgain} style={{ flex: "2 1 200px" }}><RotateCcw size={15} /> Take another test</Button>}
+          : <Button onClick={test.kind === "chapter" ? onRetry : onAgain} style={{ flex: "2 1 200px" }}><RotateCcw size={15} /> {test.kind === "chapter" ? "Another test on this chapter" : "Take another test"}</Button>}
       </div>
-      {weak.length > 0 && (
+      {test.kind === "chapter" && (
+        <button onClick={onAgain} style={{ display: "block", margin: "8px auto 0", minHeight: 44, border: "none", background: "transparent", color: T.ink2, fontWeight: 600, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+          Back to all chapters
+        </button>
+      )}
+      {weak.length > 0 && test.kind !== "chapter" && (
         <button onClick={onAgain} style={{ display: "block", margin: "8px auto 0", minHeight: 44, border: "none", background: "transparent", color: T.ink2, fontWeight: 600, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
           Take another test
         </button>
@@ -375,37 +433,45 @@ function Results({ subjectLabel, test, history, onAgain, onPractise }) {
 }
 
 export default function MockTest(props) {
-  const { bp, isGeneral, subjects, onSubject, subjectLabel, exam, test } = props;
-  const header = <SetupHeader exams={props.exams} exam={exam} onExam={props.onExam} subjects={subjects} subjectId={isGeneral ? "general" : props.subjectId} onSubject={onSubject} />;
+  const { bp, isGeneral, subjects, onSubject, subjectLabel, exam, test, variant } = props;
+  const chapterPage = variant === "chapter";
+  const header = <SetupHeader title={chapterPage ? "Chapter tests" : "Daily mock test"} exams={props.exams} exam={exam} onExam={props.onExam} subjects={subjects} subjectId={isGeneral ? "general" : props.subjectId} onSubject={onSubject} />;
   if (isGeneral) {
     return (
       <>
         {header}
-        <EmptyState icon={Calendar} text="Pick a subject above for your mock test." />
+        <EmptyState icon={chapterPage ? ListChecks : Calendar} text={`Pick a subject above for your ${chapterPage ? "chapter test" : "mock test"}.`} />
       </>
     );
   }
+  const testExam = test.exam || exam;
   if (test.status === "loading") {
     return (
       <div style={{ margin: "auto", display: "flex", alignItems: "center", gap: 10, color: T.ink3, fontSize: 14 }}>
-        <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> Building your {subjectLabel} test…
+        <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> Building your {test.kind === "chapter" ? `${test.chapter} test` : `${subjectLabel} test`}…
       </div>
     );
   }
   if (test.status === "active") {
-    return <Active bp={bp} subjectLabel={subjectLabel} exam={exam} test={test} onSelect={props.onSelect} onJump={props.onJump} onSubmit={props.onFinish} onQuit={props.onQuit} />;
+    return <Active bp={bp} subjectLabel={subjectLabel} exam={testExam} test={test} onSelect={props.onSelect} onJump={props.onJump} onSubmit={props.onFinish} onQuit={props.onQuit} />;
   }
   if (test.status === "results") {
-    return <Results subjectLabel={subjectLabel} test={test} history={props.history} onAgain={props.onReset} onPractise={props.onPractise} />;
+    return <Results subjectLabel={subjectLabel} exam={testExam} test={test} history={props.history} onAgain={props.onReset} onRetry={props.onRetryChapter} onPractise={props.onPractise} />;
+  }
+  if (chapterPage) {
+    return (
+      <>
+        {header}
+        <ChapterSetup subjectLabel={subjectLabel} exam={exam} syllabus={props.syllabus || {}} history={props.history} onStartChapter={props.onStartChapter} />
+      </>
+    );
   }
   return (
     <>
     {header}
     <Setup
       subjectLabel={subjectLabel} exam={exam} count={test.count} onCount={props.onCount}
-      mode={props.mode} onMode={props.onMode} pucYear={props.pucYear} onPucYear={props.onPucYear}
-      chapters={props.chapters} chapter={props.chapter} onChapter={props.onChapter}
-      onStart={props.onStart} onFresh={props.onFresh} freshLeft={props.freshLeft} history={props.history}
+      onStart={props.onStart} onFresh={props.onFresh} freshLeft={props.freshLeft} history={props.history.filter((r) => !isChapterResult(r))}
     />
     </>
   );

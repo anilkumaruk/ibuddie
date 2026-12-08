@@ -40,6 +40,7 @@ import GeniusCard from "./doubt/GeniusCard.jsx";
 import AnswerText from "./doubt/AnswerText.jsx";
 import ContextPanel from "./doubt/ContextPanel.jsx";
 import MockTest from "./practice/MockTest.jsx";
+import { examPattern, scoreTest } from "../lib/examPatterns.js";
 import PyqBank from "./practice/PyqBank.jsx";
 import VoiceViva from "./practice/VoiceViva.jsx";
 import RankPredictor from "./practice/RankPredictor.jsx";
@@ -123,6 +124,7 @@ const VIEW_TO_PATH = {
   voiceviva: "/voice-viva",
   ailecture: "/ai-lecture",
   mocktest: "/mock-test",
+  chaptertest: "/chapter-tests",
   topics: "/important-topics",
   pyq: "/pyq-bank",
   studyplan: "/study-plan",
@@ -142,6 +144,7 @@ const VIEW_TO_PATH = {
 const VIEW_DATA = {
   practice: ["mockTests"],
   mocktest: ["mockTests"],
+  chaptertest: ["mockTests"],
   studyplan: ["mockTests", "studyPlan", "topicReviews"],
   revision: ["mockTests", "topicReviews"],
   topicshub: ["mockTests", "topicReviews"],
@@ -362,13 +365,13 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   };
   const [trickSeed, setTrickSeed] = useState(null); // { text, n } — question handed from Doubt Desk to Tricks
   const [collegeInvites, setCollegeInvites] = useState(0); // pending class invites from a teacher — shows a dot on My College
+  // The test being set up or taken: a Daily Mock (full syllabus) or a Chapter Test (kind
+  // "chapter"), timed and marked like the real exam (lib/examPatterns.js).
   const [mockTest, setMockTest] = useState({
     status: "setup", // "setup" | "loading" | "active" | "results"
-    count: 5, questions: [], currentIndex: 0, answers: {}, timeLeft: 0, score: 0,
+    kind: "daily", exam: null, chapter: null, puc: null,
+    count: 10, questions: [], currentIndex: 0, answers: {}, timeLeft: 0, score: 0,
   });
-  const [mockTestMode, setMockTestMode] = useState("full"); // "full" | "chapter"
-  const [mockTestChapter, setMockTestChapter] = useState("");
-  const [mockTestPucYear, setMockTestPucYear] = useState("2nd"); // "1st" | "2nd" — only relevant for chapter mode
   const [mockTestHistory, setMockTestHistory] = useState([]); // real past attempts loaded from Firestore
   const [topicReviews, setTopicReviews] = useState([]); // explicit "reviewed this topic" events, resets the spacing clock
   // Which per-page data has been asked for. Loaded the first time a page that needs it opens
@@ -569,7 +572,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       }
 
       try {
-        const q = query(collection(db, "users", user.uid, "conversations"), orderBy("ts", "desc"), limit(30));
+        const q = query(collection(db, "users", user.uid, "conversations"), orderBy("ts", "desc"), limit(60));
         const snap = await getDocs(q);
         setConversations(snap.docs.map((d) => d.data()));
       } catch (e) {
@@ -916,64 +919,45 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     }
   }
 
-  async function startMockTest({ fresh = false } = {}) {
+  // Daily Mock (no chapter) or Chapter Test. Checked bank questions first (free), then a test
+  // written live at the exam's level.
+  async function startMockTest({ fresh = false, chapter, puc, count = mockTest.count } = {}) {
     if (subject === "general") return;
-    const chapter = mockTestMode === "chapter" ? mockTestChapter : undefined;
+    const meta = { kind: chapter ? "chapter" : "daily", exam, chapter: chapter || null, puc: chapter ? puc : null, count };
+    const begin = (questions) => setMockTest({
+      status: "active", ...meta, questions, currentIndex: 0, answers: {}, score: 0,
+      timeLeft: questions.length * examPattern(exam).secondsPerQuestion,
+    });
+    const backToSetup = () => setMockTest((prev) => ({ ...prev, status: "setup" }));
 
-    setMockTest((prev) => ({ ...prev, status: "loading" }));
+    setMockTest((prev) => ({ ...prev, ...meta, status: "loading" }));
     if (!fresh) {
-      const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter, puc: chapter ? mockTestPucYear : undefined, count: mockTest.count });
-      if (bank.limited) {
-        setMockTest((prev) => ({ ...prev, status: "setup" }));
-        return;
-      }
-      if (bank.questions) {
-        setMockTest({ status: "active", count: bank.questions.length, questions: bank.questions, currentIndex: 0, answers: {}, timeLeft: bank.questions.length * 45, score: 0 });
-        return;
-      }
+      const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter, puc: chapter ? puc : undefined, count });
+      if (bank.limited) return backToSetup();
+      if (bank.questions) return begin(bank.questions);
     }
-    if (!canUse("mockTestLive")) {
-      setMockTest((prev) => ({ ...prev, status: "setup" }));
-      return;
-    }
+    if (!canUse("mockTestLive")) return backToSetup();
     try {
       const res = await fetch("/api/mock-test", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({
-          subject: currentSubject.label,
-          exam,
-          count: mockTest.count,
-          chapter,
-        }),
+        body: JSON.stringify({ subject: currentSubject.label, exam, count, chapter, puc: chapter ? puc : undefined }),
       });
-      if (await handleRefusal(res)) {
-        setMockTest((prev) => ({ ...prev, status: "setup" }));
-        return;
-      }
+      if (await handleRefusal(res)) return backToSetup();
       const rawBody = await res.text();
       let data;
       try {
         data = JSON.parse(rawBody);
       } catch {
-        throw new Error("The server had trouble generating this test. Please try again in a moment.");
+        throw new Error("The server had trouble writing this test. Please try again in a moment.");
       }
       if (!res.ok || !data.questions) throw new Error(data.message || `Server error (${res.status})`);
-
       spend(chargeOf("mockTestLive"));
-      setMockTest({
-        status: "active",
-        count: data.questions.length,
-        questions: data.questions,
-        currentIndex: 0,
-        answers: {},
-        timeLeft: data.questions.length * 45, // 45 seconds per question
-        score: 0,
-      });
+      begin(data.questions);
     } catch (e) {
       console.error(e);
-      alert(`Couldn't generate the mock test: ${e.message}`);
-      setMockTest((prev) => ({ ...prev, status: "setup" }));
+      alert(`Couldn't write the test: ${e.message}`);
+      backToSetup();
     }
   }
 
@@ -983,29 +967,29 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
   function finishMockTest() {
     setMockTest((prev) => {
-      let score = 0;
-      const wrongTopics = [];
-      prev.questions.forEach((q, i) => {
-        if (prev.answers[i] === q.correctIndex) score++;
-        else if (q.topic) wrongTopics.push(q.topic);
-      });
-
-      const result = { subject: currentSubject.label, exam, score, total: prev.questions.length, wrongTopics, chapter: mockTestMode === "chapter" ? mockTestChapter : null, ts: Date.now() };
-      setMockTestHistory((h) => [result, ...h].slice(0, 30));
+      const testExam = prev.exam || exam;
+      const marked = scoreTest(prev.questions, prev.answers, testExam);
+      const wrongTopics = prev.questions.filter((q, i) => prev.answers[i] !== q.correctIndex && q.topic).map((q) => q.topic);
+      const result = {
+        subject: currentSubject.label, exam: testExam, kind: prev.kind || "daily",
+        score: marked.correct, total: prev.questions.length, wrong: marked.wrong, marks: marked.marks, maxMarks: marked.maxMarks,
+        wrongTopics, chapter: prev.chapter || null, puc: prev.puc || null, ts: Date.now(),
+      };
+      setMockTestHistory((h) => [result, ...h].slice(0, 60));
 
       if (user?.uid) {
         addDoc(collection(db, "users", user.uid, "mockTestResults"), result).catch((e) =>
           console.error("Failed to save mock test result:", e)
         );
-        recordActivity("test", { score, total: prev.questions.length });
+        recordActivity("test", { score: marked.correct, total: prev.questions.length });
       }
 
-      return { ...prev, status: "results", score };
+      return { ...prev, status: "results", score: marked.correct, marks: marked.marks, maxMarks: marked.maxMarks };
     });
   }
 
   function resetMockTest() {
-    setMockTest({ status: "setup", count: 5, questions: [], currentIndex: 0, answers: {}, timeLeft: 0, score: 0 });
+    setMockTest((prev) => ({ status: "setup", kind: prev.kind, exam: null, chapter: null, puc: null, count: prev.count, questions: [], currentIndex: 0, answers: {}, timeLeft: 0, score: 0 }));
   }
 
   function startStudySession() {
@@ -2491,13 +2475,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             />
           )}
 
-          {view === "mocktest" && (
+          {(view === "mocktest" || view === "chaptertest") && (
             <div
               style={bp === "mobile"
                 ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflowY: mockTest.status === "active" ? "hidden" : "auto" }
                 : { flex: 1, background: T.card, borderRadius: 18, border: `1px solid ${T.rule}`, padding: 24, display: "flex", flexDirection: "column", minHeight: 0, overflowY: mockTest.status === "active" ? "hidden" : "auto" }}
             >
               <MockTest
+                variant={view === "chaptertest" ? "chapter" : "daily"}
                 bp={bp}
                 isGeneral={subject === "general"}
                 subjects={SUBJECTS}
@@ -2509,15 +2494,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 onExam={setExam}
                 test={mockTest}
                 history={mockTestHistory}
-                mode={mockTestMode}
-                onMode={(m) => { setMockTestMode(m); if (m === "full") setMockTestChapter(""); }}
-                pucYear={mockTestPucYear}
-                onPucYear={(y) => { setMockTestPucYear(y); setMockTestChapter(""); }}
-                chapters={PUC_SYLLABUS[currentSubject.label]?.[mockTestPucYear] || []}
-                chapter={mockTestChapter}
-                onChapter={setMockTestChapter}
+                syllabus={PUC_SYLLABUS[currentSubject.label] || {}}
                 onCount={(n) => setMockTest((prev) => ({ ...prev, count: n }))}
                 onStart={() => startMockTest()}
+                onStartChapter={(chapter, puc, count) => startMockTest({ chapter, puc, count })}
                 freshLeft={!isGuest && featureLimit(currentPlan, "mockTestLive") > 0 ? remainingOf("mockTestLive") : null}
                 onFresh={() => startMockTest({ fresh: true })}
                 onSelect={selectMockAnswer}
@@ -2525,6 +2505,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 onFinish={finishMockTest}
                 onQuit={() => { if (window.confirm("Quit this test? Your answers won't be saved.")) resetMockTest(); }}
                 onReset={resetMockTest}
+                onRetryChapter={() => startMockTest({ chapter: mockTest.chapter, puc: mockTest.puc, count: mockTest.count })}
                 onPractise={(topics) => {
                   startNewChat();
                   setInput(`Give me 5 ${exam}-level ${currentSubject.label} practice questions on ${topics.join(", ")}, with the answers and a short solution for each.`);

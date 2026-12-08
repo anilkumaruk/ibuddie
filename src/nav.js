@@ -1,6 +1,6 @@
 import {
   MessageSquare, Clipboard, SquarePlay, Book, User,
-  ClipboardCheck, History, Calendar, FileQuestion, Mic, TrendingUp, Presentation, Timer,
+  ClipboardCheck, History, Calendar, ListChecks, FileQuestion, Mic, TrendingUp, Presentation, Timer,
   BookMarked, Sigma, Zap, Brain, Target, School, Crown, Settings,
 } from "lucide-react";
 
@@ -22,7 +22,8 @@ export const NAV = [
   {
     key: "practice", label: "Practice", icon: Clipboard, hub: "practice",
     items: [
-      { key: "mocktest", label: "Daily Mock Test", icon: Calendar, desc: "A timed test on your subject" },
+      { key: "mocktest", label: "Daily Mock Test", icon: Calendar, desc: "A timed full-syllabus test, marked like your exam" },
+      { key: "chaptertest", label: "Chapter Tests", icon: ListChecks, desc: "Exam-level tests on one chapter at a time" },
       { key: "pyq", label: "PYQ Bank", icon: FileQuestion, desc: "Previous years' papers, solved" },
       { key: "voiceviva", label: "Voice Viva", icon: Mic, desc: "Speak your answers, get feedback" },
       { key: "rankpredictor", label: "Rank Predictor", icon: TrendingUp, desc: "Estimate your rank from a score" },

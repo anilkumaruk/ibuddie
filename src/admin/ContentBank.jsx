@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
-import { Loader2, Check, Pencil, Ban, Flag } from "lucide-react";
+import { Loader2, Check, Pencil, Ban, Flag, Plus } from "lucide-react";
 import { TEXT, MUTED, BORDER, GREEN, RED, panel, input } from "../college/theme.js";
 import { Button, ErrorNote, Modal, Field } from "../college/ui.jsx";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Tabs, Pill, Empty, Alert, num } from "./kit.jsx";
+import AddQuestions from "./AddQuestions.jsx";
 
 // Content bank (AI_COST_PLAN_SPEC.md §6.4): the pre-generated questions, PYQ solutions and
 // important topics. Items the two models disagreed on ("Needs review") open first; students
@@ -161,6 +162,7 @@ export default function ContentBank() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
   const [acting, setActing] = useState("");
+  const [adding, setAdding] = useState(false);
   const summary = useAdminData("bank-summary");
   const counts = summary.data?.counts || {};
 
@@ -198,9 +200,11 @@ export default function ContentBank() {
 
   return (
     <div>
-      <PageHeader title="Content bank" subtitle="Pre-written questions, PYQ solutions and important topics. Students only see verified items." busy={busy || summary.busy} onRefresh={() => { summary.reload(); load(); }} />
+      <PageHeader title="Content bank" subtitle="Pre-written questions, PYQ solutions and important topics. Students only see verified items." busy={busy || summary.busy} onRefresh={() => { summary.reload(); load(); }}>
+        <Button onClick={() => setAdding(true)}><Plus size={14} /> Add questions</Button>
+      </PageHeader>
       {summary.data && !bankHasItems(counts) && (
-        <Alert tone="gold">The bank is empty. Fill it with <code>node scripts/build-content-bank.js plan</code> (see the script's header). Until then the app keeps generating these live.</Alert>
+        <Alert tone="gold">The bank is empty. Add chapter-wise questions with <b>Add questions</b>, or fill it with <code>node scripts/build-content-bank.js plan</code> (see the script's header). Until then the app keeps writing tests live.</Alert>
       )}
       <Tabs tabs={COLLECTIONS.map((c) => ({ key: c.key, label: c.label, count: counts[c.key]?.needsReview || 0 }))} value={collection} onChange={(c) => { setCollection(c); setItems(null); }} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
@@ -231,6 +235,7 @@ export default function ContentBank() {
                 <div style={{ fontSize: 12, color: MUTED }}>{heading(collection, item)}</div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                   {item.source === "live" && <Pill tone="gold">from a live mock</Pill>}
+                  {item.source === "admin" && <Pill tone="green">added by {item.createdBy || "the team"}</Pill>}
                   {item.reviewedBy && <Pill>reviewed by {item.reviewedBy}</Pill>}
                   <code style={{ fontSize: 11 }}>{item.id}</code>
                 </div>
@@ -247,6 +252,8 @@ export default function ContentBank() {
           {next && <Button variant="secondary" onClick={() => load(next)} disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : null} Load more</Button>}
         </div>
       )}
+
+      {adding && <AddQuestions onClose={() => setAdding(false)} onAdded={() => { summary.reload(); if (collection === "questionBank" && status === "verified") load(); }} />}
 
       {editing && (
         <Editor
