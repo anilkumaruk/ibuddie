@@ -565,7 +565,7 @@ export default function VoiceCallModal({
       console.error("Voice Viva opening failed:", e);
       if (stoppedRef.current || vivaEndedRef.current) return;
       const fallbackText = "Sorry, I couldn't get the viva started just now. Let's try again.";
-      setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText }]);
+      setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText, failed: true }]);
       await speakText(fallbackText);
     }
     if (!stoppedRef.current && !vivaEndedRef.current) listen();
@@ -630,11 +630,11 @@ export default function VoiceCallModal({
       ? `You are iBuddie, a warm and friendly AI study buddy having a live spoken conversation. Reply the way a supportive friend would speak out loud — natural and conversational, 2-4 sentences unless the student clearly asks for a full detailed explanation. If the student speaks in Kannada, reply in natural Kannada (mixing in English technical terms naturally); otherwise reply in English. Do not use markdown, headers, or any formatting symbols — this will be spoken aloud, not read.`
       : `You are iBuddie, a warm and friendly AI study buddy having a live spoken conversation with a ${exam} student about ${subjectLabel}. Reply the way a supportive senior would speak out loud — natural and conversational, 2-4 sentences unless the student clearly asks for a full detailed explanation. If the student speaks in Kannada, reply in natural Kannada (mixing in English technical terms naturally); otherwise reply in English. Do not use markdown, headers, or any formatting symbols — this will be spoken aloud, not read.`;
 
-    // Snapshot prior turns BEFORE appending this one — Viva mode needs the AI to remember
-    // what it already asked so it doesn't repeat itself or lose the thread.
-    const historyForRequest = mode === "viva"
-      ? conversationHistory.map((entry) => ({ role: entry.role, content: entry.text }))
-      : undefined;
+    // Snapshot prior turns BEFORE appending this one, so iBuddie remembers the call so far
+    // (Viva: what it already asked; a normal call: what the student already talked about).
+    const historyForRequest = conversationHistory
+      .filter((entry) => entry.text && !entry.failed)
+      .map((entry) => ({ role: entry.role, content: entry.text }));
     if (!audio) setConversationHistory((prev) => [...prev, { role: "user", text: question }]);
 
     try {
@@ -661,7 +661,7 @@ export default function VoiceCallModal({
       console.error("Voice call ask/speak failed:", e);
       if (stoppedRef.current || vivaEndedRef.current) return;
       const fallbackText = e.spoken || "Sorry, I couldn't reach the server just now. Could you try again?";
-      setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText }]);
+      setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText, failed: true }]);
       await speakText(fallbackText);
     }
     if (!stoppedRef.current && !vivaEndedRef.current) listen();
