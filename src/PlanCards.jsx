@@ -20,9 +20,9 @@ const TONES = {
 };
 
 // The plan's AI allowances as card lines ("30 iBuddie Spark doubts a day"), straight from the
-// limits the server enforces, ahead of the team-written features. Features not built yet
-// (custom lectures, iBuddie Genius) carry "Coming soon".
-const SOON_FEATURES = new Set(["lecture", "assistant"]);
+// limits the server enforces, ahead of the team-written features. Any not built yet go in
+// SOON_FEATURES and carry "Coming soon".
+const SOON_FEATURES = new Set();
 function cardFeatures(plan) {
   const allowances = FEATURE_IDS.filter((k) => Number(plan.limits?.[k]) > 0)
     .map((k) => ({ text: allowanceText(k, Number(plan.limits[k])), soon: SOON_FEATURES.has(k) }));

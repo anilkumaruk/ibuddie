@@ -2488,10 +2488,6 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               isGeneral={subject === "general"}
               exam={exam}
               onAsk={(text) => { startNewChat(); setInput(text); setView("doubt"); }}
-              lectureLeft={isGuest ? 0 : remainingOf("lecture")}
-              onRefusal={handleRefusal}
-              onUpgrade={() => openPlans("AI lectures are included from the Pro plan.")}
-              onLectureWritten={() => { spend("lecture"); refreshUsage(); }}
             />
           )}
 
