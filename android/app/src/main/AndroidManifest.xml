@@ -142,6 +142,16 @@
             
         </activity>
 
+        <!-- android-browser-helper 2.8 enables/disables this on every launch (site-settings
+             shortcut). Bubblewrap leaves it out when that shortcut is off, which crashes the app
+             on start, so declare it, disabled. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="@string/launchUrl" />
+        </activity>
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
         <activity android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"

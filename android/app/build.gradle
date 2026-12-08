@@ -153,6 +153,9 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            // Without these rules R8 renames android-browser-helper classes that it looks up by
+            // name, and the app crashes on launch ("Component class R.u does not exist").
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     compileOptions {
