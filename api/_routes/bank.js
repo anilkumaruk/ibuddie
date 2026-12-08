@@ -10,9 +10,14 @@
 //        Server-to-server only (X-Usage-Key): a live mock's questions go into the bank as
 //        "unchecked" (spec §4 "save generated questions into the bank too"); the script's
 //        check step cross-checks them before any student sees one.
+//   POST /api/bank { action: "lecture", code }        → { lecture: { code, title, script } | null }
+//   POST /api/bank { action: "lectures", subject }    → { codes: [...] } topics with an AI lecture ready
+//   POST /api/bank { action: "lecture-save", code, script }  server-to-server (X-Usage-Key), from
+//        /api/lecture once a new lecture is complete. Never overwrites an existing one.
 //
 // Firestore per mock: bankSeen + users (transaction), 1 bankIndex doc, then the picked questions.
 import crypto from "crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
 import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
 import { usageKeyValid } from "../../lib/usageKey.js";
@@ -22,6 +27,8 @@ import {
   findChapter, indexDocId, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
   STATUS, MISC_KEY,
 } from "../../lib/bank.js";
+import { topicInfo } from "../../lib/lessonVideos.js";
+import { cleanLecture } from "../../lib/lecture.js";
 
 const MIN_SERVE = 5; // fewer verified questions than this → let the app generate instead
 const MAX_SAVE = 15;
@@ -118,6 +125,23 @@ async function save(body) {
   return { status: 200, body: { saved: list.length } };
 }
 
+async function saveLecture(body) {
+  const info = topicInfo(body.code);
+  const lecture = cleanLecture(body.script);
+  if (!info || !lecture.ok) return { status: 400, body: { error: "bad_lecture" } };
+  const ref = adminDb.collection("lectureLibrary").doc(info.code);
+  const saved = await adminDb.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).exists) return false; // two students wrote it at once: keep the first
+    tx.set(ref, {
+      code: info.code, subject: info.subject, year: info.year, chapterNo: info.chapterNo, chapter: info.chapter, title: info.title,
+      script: lecture.script, words: lecture.words, source: "live", createdAt: Date.now(),
+    });
+    tx.set(adminDb.collection("lectureIndex").doc(info.subject), { codes: FieldValue.arrayUnion(info.code), updatedAt: Date.now() }, { merge: true });
+    return true;
+  });
+  return { status: 200, body: { saved } };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   res.setHeader("Cache-Control", "no-store");
@@ -129,7 +153,12 @@ export default async function handler(req, res) {
       const r = await save(body);
       return res.status(r.status).json(r.body);
     }
-    if (body.action !== "mock") return res.status(400).json({ error: "unknown_action" });
+    if (body.action === "lecture-save") {
+      if (!usageKeyValid(req.headers[USAGE_KEY_HEADER.toLowerCase()])) return res.status(403).json({ error: "forbidden" });
+      const r = await saveLecture(body);
+      return res.status(r.status).json(r.body);
+    }
+    if (!["mock", "lecture", "lectures"].includes(body.action)) return res.status(400).json({ error: "unknown_action" });
 
     const token = readBearerToken(req.headers.authorization);
     if (!token) return res.status(401).json({ error: "auth_required" });
@@ -138,6 +167,18 @@ export default async function handler(req, res) {
       decoded = await adminAuth.verifyIdToken(token);
     } catch {
       return res.status(401).json({ error: "auth_required" });
+    }
+    if (body.action === "lecture") {
+      const info = topicInfo(body.code);
+      if (!info) return res.status(400).json({ error: "unknown_topic" });
+      const snap = await adminDb.collection("lectureLibrary").doc(info.code).get();
+      const d = snap.exists ? snap.data() : null;
+      return res.status(200).json({ lecture: d ? { code: d.code, title: d.title, script: d.script } : null });
+    }
+    if (body.action === "lectures") {
+      const subject = text(body.subject, 40);
+      const snap = subject ? await adminDb.collection("lectureIndex").doc(subject).get() : null;
+      return res.status(200).json({ codes: snap?.exists ? snap.data().codes || [] : [] });
     }
     const r = await serve({ uid: decoded.uid, guest: isAnonymousToken(decoded) }, body);
     return res.status(r.status).json(r.body);

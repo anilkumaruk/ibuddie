@@ -5,10 +5,11 @@
 //   node scripts/build-content-bank.js questions [filters]   MCQs → questionBank (Message Batches API, 50% off)
 //   node scripts/build-content-bank.js topics [filters]      one important-topics doc per chapter → importantTopics
 //   node scripts/build-content-bank.js pyq                   step-by-step solutions for the stored papers → pyqSolutions
+//   node scripts/build-content-bank.js lectures [filters]    AI lecture scripts → lectureLibrary (topics with no video)
 //   node scripts/build-content-bank.js check [--limit N]     second-model check of everything "unchecked"
 //   node scripts/build-content-bank.js resume                collect batches that were still running
 //
-//   filters: --exam NEET  --subject Physics  --limit 5   (--limit = at most N requests; do a small run first)
+//   filters: --exam NEET  --subject Physics  --year 2nd  --limit 5   (--limit = at most N requests; do a small run first)
 //
 // Every paid step prints its estimated cost and waits for you to type "yes".
 //
@@ -56,6 +57,8 @@ const { recordCost } = await import("../lib/costs.js");
 const { writeChunked } = await import("../lib/bankStore.js");
 const { STORED_PYQ_PAPERS } = await import("../src/data/pyqPapers.js");
 const bank = await import("../lib/bank.js");
+const { allTopics, LESSON_VIDEO_COLLECTION } = await import("../lib/lessonVideos.js");
+const { LECTURE_SYSTEM, lectureUserPrompt, cleanLecture } = await import("../lib/lecture.js");
 const { STATUS, DIFFICULTIES, QUESTIONS_PER_REQUEST, bankChapters, pucLabel, cleanQuestion, cleanTopicChapter, parseJsonArray, parseJsonObject, parseAnswerLetter, checkerPrompt, checkedStatus, LETTERS } = bank;
 
 const WRITER = "claude-sonnet-5-5";
@@ -71,6 +74,7 @@ const EST = {
   topic: { in: 700, out: 3500 },
   pyq: { in: 600, out: 2500 },
   check: { in: 300, out: 2000 },
+  lecture: { in: 700, out: 3500 },
 };
 
 // ---- small helpers ----------------------------------------------------------------------
@@ -227,6 +231,23 @@ async function topicJobs() {
     }));
 }
 
+// Lectures are only offered on topics without a video, so those are the ones worth writing.
+async function lectureJobs() {
+  const have = new Set(await existingIds("lectureLibrary"));
+  const videos = new Set();
+  for (const snap of await Promise.all(["Physics", "Chemistry", "Mathematics", "Biology"].map((s) => adminDb.collection(LESSON_VIDEO_COLLECTION).doc(s).get()))) {
+    for (const l of snap.exists ? snap.data().lessons || [] : []) if (Object.keys(l.variants || {}).length) videos.add(l.code);
+  }
+  const year = flag("year");
+  return allTopics()
+    .filter((t) => (!filters.subject || t.subject === filters.subject) && (!year || t.year === year) && !have.has(t.code) && !videos.has(t.code))
+    .map((t) => ({
+      id: t.code,
+      meta: { kind: "lecture", code: t.code, subject: t.subject, year: t.year, chapterNo: t.chapterNo, chapter: t.chapter, title: t.title },
+      request: writerRequest(`l-${t.code.replace(".", "_")}`, LECTURE_SYSTEM, lectureUserPrompt(t), 9000),
+    }));
+}
+
 async function pyqJobs() {
   const have = new Set(await existingIds("pyqSolutions"));
   const jobs = [];
@@ -268,8 +289,9 @@ async function submit(kind, jobs) {
   }
   const est = writerCost(picked.length, EST[kind]);
   const per = kind === "question" ? ` (${picked.length * QUESTIONS_PER_REQUEST} questions)` : "";
+  const checked = kind === "question" || kind === "pyq";
   console.log(`\n${picked.length} ${kind} requests${per}${jobs.length > picked.length ? ` of ${jobs.length} left` : ""}.`);
-  console.log(`Estimated cost: about ${inr(est)} for writing${kind === "topic" ? "" : `, plus about ${inr(checkerCost(kind === "question" ? picked.length * QUESTIONS_PER_REQUEST : picked.length))} for the check step later`}.`);
+  console.log(`Estimated cost: about ${inr(est)} for writing${!checked ? "" : `, plus about ${inr(checkerCost(kind === "question" ? picked.length * QUESTIONS_PER_REQUEST : picked.length))} for the check step later`}.`);
   await confirm("Submit this batch?");
 
   const batch = await anthropic("/messages/batches", { method: "POST", body: JSON.stringify({ requests: picked.map((j) => j.request) }) });
@@ -343,6 +365,14 @@ async function collect(batchId) {
       }
       // Topics have no single answer to cross-check, so they go straight to verified; spot-check them in the admin page.
       items.push({ collection: "importantTopics", id: r.custom_id, data: { ...c, exam: meta.exam, subject: meta.subject, puc: meta.puc, chapter: meta.chapter, chKey: meta.chKey, status: STATUS.VERIFIED, source: "batch", createdAt: now } });
+    } else if (meta.kind === "lecture") {
+      const lec = cleanLecture(text);
+      if (!lec.ok) {
+        rejected++;
+        continue;
+      }
+      const { kind: _k, ...info } = meta;
+      items.push({ collection: "lectureLibrary", id: meta.code, data: { ...info, script: lec.script, words: lec.words, source: "batch", createdAt: now } });
     } else if (meta.kind === "pyq") {
       const o = parseJsonObject(text);
       const answerIndex = LETTERS.indexOf(String(o?.answer || "").trim().toUpperCase().slice(0, 1));
@@ -362,13 +392,19 @@ async function collect(batchId) {
 
   console.log(`Writing ${items.length} items to Firestore…`);
   await writeChunked(adminDb, FieldValue, items, { onChunk: (n, total) => process.stdout.write(`\r  ${n}/${total}   `) });
+  // Which topics have a lecture, one doc per subject (the AI Lecture page reads it).
+  const lectureCodes = {};
+  for (const it of items) if (it.collection === "lectureLibrary") (lectureCodes[it.data.subject] = lectureCodes[it.data.subject] || []).push(it.id);
+  for (const [subject, codes] of Object.entries(lectureCodes)) {
+    await adminDb.collection("lectureIndex").doc(subject).set({ codes: FieldValue.arrayUnion(...codes), updatedAt: Date.now() }, { merge: true });
+  }
   process.stdout.write("\n");
   const cost = await recordCost(adminDb, (n) => FieldValue.increment(n), { uid: null, plan: "bank", route: "contentBank", model: WRITER_PRICE, tokens });
   console.log(`Done: ${items.length} written · ${failed} requests failed · ${rejected} items didn't parse (re-run the same command to redo those). Actual cost ${inr(cost.inr)}.`);
 
   state.batches = readState().batches.filter((x) => x.id !== batchId);
   writeState(state);
-  if (entry.kind !== "topic") console.log(`Next: node scripts/build-content-bank.js check`);
+  if (entry.kind === "question" || entry.kind === "pyq") console.log(`Next: node scripts/build-content-bank.js check`);
 }
 
 // ---- second-model check ------------------------------------------------------------------
@@ -450,12 +486,13 @@ async function check() {
 // ---- plan --------------------------------------------------------------------------------
 
 async function plan() {
-  const [q, t, p] = await Promise.all([questionJobs(), topicJobs(), pyqJobs()]);
+  const [q, t, p, l] = await Promise.all([questionJobs(), topicJobs(), pyqJobs(), lectureJobs()]);
   const unchecked = (await Promise.all(["questionBank", "pyqSolutions"].map((c) => adminDb.collection(c).where("status", "==", STATUS.UNCHECKED).count().get()))).reduce((a, s) => a + s.data().count, 0);
   const rows = [
     ["questions", `${q.length} requests (${q.length * QUESTIONS_PER_REQUEST} MCQs)`, writerCost(q.length, EST.question)],
     ["topics", `${t.length} chapters`, writerCost(t.length, EST.topic)],
     ["pyq", `${p.length} solutions`, writerCost(p.length, EST.pyq)],
+    ["lectures", `${l.length} topics without a video (optional)`, writerCost(l.length, EST.lecture)],
     ["check", `${unchecked} unchecked now + ${q.length * QUESTIONS_PER_REQUEST + p.length} from the above`, checkerCost(unchecked + q.length * QUESTIONS_PER_REQUEST + p.length)],
   ];
   console.log(`\nStill to do${filters.exam || filters.subject ? ` (${[filters.exam, filters.subject].filter(Boolean).join(", ")})` : ""}:`);
@@ -473,6 +510,7 @@ const COMMANDS = {
   questions: async () => submit("question", await questionJobs()),
   topics: async () => submit("topic", await topicJobs()),
   pyq: async () => submit("pyq", await pyqJobs()),
+  lectures: async () => submit("lecture", await lectureJobs()),
   check,
   async resume() {
     const { batches } = readState();
@@ -482,7 +520,7 @@ const COMMANDS = {
 };
 
 if (!Object.hasOwn(COMMANDS, cmd || "")) {
-  console.log(fs.readFileSync(new URL(import.meta.url)).toString().split("\n").slice(1, 12).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  console.log(fs.readFileSync(new URL(import.meta.url)).toString().split("\n").slice(1, 13).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
   process.exit(cmd ? 1 : 0);
 }
 await COMMANDS[cmd]();

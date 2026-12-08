@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Presentation, Search, ChevronDown, ChevronRight, Play, CheckCircle2, Film, Loader2 } from "lucide-react";
+import { Presentation, Search, ChevronDown, ChevronRight, Play, CheckCircle2, Film, Loader2, Sparkles } from "lucide-react";
 import { TOPIC_MAP } from "./data/topicMap.js";
 import { topicCode } from "../lib/lessonVideos.js";
 import { authHeaders } from "./apiAuth.js";
@@ -8,12 +8,15 @@ import { progressOf, fmt } from "./lessonProgress.js";
 import { T } from "./theme.js";
 import { Segmented, ProgressBar, EmptyState } from "./ui/kit.jsx";
 import { SubjectChips } from "./topics/ImportantTopics.jsx";
+import AiLectureReader from "./lectures/AiLectureReader.jsx";
 
 // AI Lecture = the video lesson library, laid out chapter-wise and then topic-wise from the
 // Karnataka PUC topic map (src/data/topicMap.js). Every topic is listed; topics with an
 // uploaded video play it, the rest say "Coming soon". Videos come from /api/lesson-videos
 // (one catalog read per subject, with presigned R2 URLs). Layout follows REDESIGN_SPEC.md §5
 // (phase 6): no card on phones, chapter cards with a watched bar, and the player in LessonVideo.jsx.
+// Topics without a video offer an AI lecture (AI_COST_PLAN_SPEC.md §4): free when one is already in
+// the library (aiCodes), otherwise written on request from the plan's lecture allowance.
 
 const INK = T.ink;
 const TEXT = T.ink;
@@ -25,13 +28,30 @@ const GREEN = T.green;
 
 const YEARS = [{ value: "2nd", label: "2nd PUC" }, { value: "1st", label: "1st PUC" }];
 
-export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral, onAsk }) {
+export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral, onAsk, lectureLeft = 0, onRefusal, onUpgrade, onLectureWritten }) {
   const [pucYear, setPucYear] = useState("2nd"); // matches the default used by Mock Test / PYQ Bank / Formula Bank
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(() => new Set()); // chapter numbers expanded by the student
   const [videoLessons, setVideoLessons] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [activeVideo, setActiveVideo] = useState(null); // lesson code being watched
+  const [aiCodes, setAiCodes] = useState(() => new Set()); // topics with an AI lecture in the library
+  const [reading, setReading] = useState(null); // { code, title, chapter } of the AI lecture open
+
+  async function loadAiCodes() {
+    if (isGeneral || !subject) return;
+    try {
+      const res = await fetch("/api/bank", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ action: "lectures", subject: subject.label }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setAiCodes(new Set(Array.isArray(data.codes) ? data.codes : []));
+    } catch {
+      setAiCodes(new Set());
+    }
+  }
 
   // Video lessons for this subject. Also called by the player when a presigned URL expires.
   async function loadVideoLessons() {
@@ -55,9 +75,11 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
     setVideoLessons([]);
     setLoaded(false);
     setActiveVideo(null);
+    setReading(null);
     setQuery("");
     setOpen(new Set());
     loadVideoLessons();
+    loadAiCodes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject?.label, isGeneral]);
 
@@ -107,7 +129,24 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
     >
       <style>{`.ailecture-topic:hover { background: ${T.paper}; }`}</style>
 
-      {watching ? (
+      {reading ? (
+        <AiLectureReader
+          key={reading.code}
+          code={reading.code}
+          title={reading.title}
+          chapter={reading.chapter}
+          cached={aiCodes.has(reading.code)}
+          lectureLeft={lectureLeft}
+          onBack={() => setReading(null)}
+          onRefusal={onRefusal}
+          onUpgrade={onUpgrade}
+          onAsk={onAsk}
+          onWritten={(code, fresh) => {
+            setAiCodes((prev) => new Set(prev).add(code));
+            if (fresh) onLectureWritten?.();
+          }}
+        />
+      ) : watching ? (
         <LessonVideoPlayer
           lessons={playlist}
           code={activeVideo}
@@ -184,7 +223,7 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
 
                         {expanded && (
                           <div style={{ borderTop: `1px solid ${BORDER}` }}>
-                            {ch.topics.map((t) => <TopicRow key={t.code} chapterNo={ch.no} topic={t} loaded={loaded} onPlay={setActiveVideo} />)}
+                            {ch.topics.map((t) => <TopicRow key={t.code} chapterNo={ch.no} topic={t} loaded={loaded} onPlay={setActiveVideo} aiReady={aiCodes.has(t.code)} onLecture={() => setReading({ code: t.code, title: t.title, chapter: ch.name })} />)}
                           </div>
                         )}
                       </div>
@@ -200,7 +239,7 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
   );
 }
 
-function TopicRow({ chapterNo, topic, loaded, onPlay }) {
+function TopicRow({ chapterNo, topic, loaded, onPlay, aiReady, onLecture }) {
   const v = topic.video;
   const progress = v ? progressOf(v) : 0;
   const label = `${chapterNo}.${topic.no}`;
@@ -214,7 +253,15 @@ function TopicRow({ chapterNo, topic, loaded, onPlay }) {
           <div style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, letterSpacing: "0.03em" }}>TOPIC {label}</div>
           <div style={{ fontSize: 13, color: MUTED, lineHeight: 1.35 }}>{topic.title}</div>
         </div>
-        {loaded && <span style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, whiteSpace: "nowrap" }}>Coming soon</span>}
+        {loaded && (
+          <button
+            onClick={onLecture}
+            title={aiReady ? "Play the AI lecture" : "Video coming soon — get an AI lecture now"}
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, height: 30, padding: "0 10px", borderRadius: 8, border: `1px solid ${aiReady ? GOLD : BORDER}`, background: aiReady ? T.goldSoft : T.card, color: aiReady ? GOLD_DARK : TEXT, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}
+          >
+            {aiReady ? <Play size={11} fill={GOLD_DARK} /> : <Sparkles size={12} />} AI lecture
+          </button>
+        )}
       </div>
     );
   }

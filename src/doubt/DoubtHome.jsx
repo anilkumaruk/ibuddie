@@ -30,7 +30,7 @@ function Shortcut({ icon: Icon, tone, title, note, onClick }) {
 }
 
 // usage: { remaining, limit, modelLabel, periodWord } — limit Infinity means unlimited.
-export default function DoubtHome({ name, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact }) {
+export default function DoubtHome({ name, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact, genius }) {
   const firstName = (name || "").trim().split(/\s+/)[0];
   const unlimited = usage.limit === Infinity;
   const prompts = TRY_ASKING[subject] || TRY_ASKING.general;
@@ -74,6 +74,7 @@ export default function DoubtHome({ name, exam, exams, onExam, subject, subjects
             </button>
           )}
         </Card>
+        {genius}
 
         <div style={label}>Continue studying</div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>

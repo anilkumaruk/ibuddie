@@ -36,6 +36,7 @@ import Hub from "./shell/Hub.jsx";
 import Composer, { ModelPill } from "./ui/Composer.jsx";
 import { Segmented, Chip, Tag } from "./ui/kit.jsx";
 import DoubtHome from "./doubt/DoubtHome.jsx";
+import GeniusCard from "./doubt/GeniusCard.jsx";
 import AnswerText from "./doubt/AnswerText.jsx";
 import ContextPanel from "./doubt/ContextPanel.jsx";
 import MockTest from "./practice/MockTest.jsx";
@@ -827,6 +828,64 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
       alert(r.message);
     }
     return true;
+  }
+
+  // ---- iBuddie Genius (Elite): one check-in a day, kept on this device for the day ----
+  const geniusKey = user?.uid ? `ibuddie_genius_${user.uid}` : null;
+  const [genius, setGenius] = useState({ status: "idle", text: "" });
+  useEffect(() => {
+    if (!geniusKey) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(geniusKey) || "null");
+      setGenius(saved?.date === new Date().toDateString() && saved.text ? { status: "done", text: saved.text } : { status: "idle", text: "" });
+    } catch {
+      setGenius({ status: "idle", text: "" });
+    }
+  }, [geniusKey]);
+
+  // What Genius plans from: the student's own recent progress, already on this device.
+  function geniusContext() {
+    const days = (ts) => Math.max(0, Math.round((Date.now() - ts) / 86400000));
+    const lines = [`Exam: ${exam}`, `Today: ${new Date().toDateString()}`, `Study streak: ${streakData.current || 0} days`];
+    const tests = mockTestHistory.slice(0, 8);
+    if (tests.length) {
+      lines.push("Recent mock tests, newest first:");
+      for (const r of tests) {
+        const missed = [...new Set(r.wrongTopics || [])].slice(0, 4);
+        lines.push(`- ${r.subject}${r.chapter ? ` (${r.chapter})` : ""}: ${r.score}/${r.total}, ${days(r.ts)} days ago${missed.length ? `; missed ${missed.join(", ")}` : ""}`);
+      }
+    } else {
+      lines.push("No mock tests yet.");
+    }
+    for (const [subj, list] of Object.entries(analyzeWeakTopics())) {
+      if (list.length) lines.push(`Weak topics in ${subj}: ${list.map((t) => t.topic).join(", ")}`);
+    }
+    const due = analyzeTopicRecency().slice(0, 6);
+    if (due.length) lines.push(`Due for revision: ${due.map((t) => `${t.subject} ${t.topic} (${t.daysSince} days)`).join(", ")}`);
+    return lines.join("\n").slice(0, 3900);
+  }
+
+  async function geniusCheckIn() {
+    setGenius({ status: "loading", text: "" });
+    try {
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ context: geniusContext() }),
+      });
+      if (await handleRefusal(res)) {
+        setGenius({ status: "idle", text: "" });
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.text) throw new Error(`assistant ${res.status}`);
+      setGenius({ status: "done", text: data.text });
+      if (geniusKey) localStorage.setItem(geniusKey, JSON.stringify({ date: new Date().toDateString(), text: data.text }));
+      spend("assistant");
+    } catch (e) {
+      console.error("Genius check-in failed:", e);
+      setGenius({ status: "error", text: "" });
+    }
   }
 
   // Free's daily bank questions are used up (plan.bankPracticePerDay).
@@ -2207,6 +2266,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 onUpgrade={isGuest ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
                 onGo={goTo}
                 onPrompt={(text) => setInput(text)}
+                genius={!isGuest && featureLimit(currentPlan, "assistant") > 0
+                  ? <GeniusCard state={genius} left={remainingOf("assistant")} onCheckIn={geniusCheckIn} />
+                  : null}
               />
             ) : (
               <>
@@ -2426,6 +2488,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               isGeneral={subject === "general"}
               exam={exam}
               onAsk={(text) => { startNewChat(); setInput(text); setView("doubt"); }}
+              lectureLeft={isGuest ? 0 : remainingOf("lecture")}
+              onRefusal={handleRefusal}
+              onUpgrade={() => openPlans("AI lectures are included from the Pro plan.")}
+              onLectureWritten={() => { spend("lecture"); refreshUsage(); }}
             />
           )}
 

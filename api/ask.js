@@ -7,6 +7,7 @@ import {
 } from "../lib/guestQuota.js";
 import { callModel } from "../lib/ai/callModel.js";
 import { gate, json, busy } from "../lib/ai/gate.js";
+import { transcribe, AUDIO_MIME_TYPES } from "../lib/ai/gemini.js";
 import { MAX_QUESTION_CHARS, UNMETERED } from "../lib/usage.js";
 
 export const config = { runtime: "edge" };
@@ -21,12 +22,14 @@ const MODES = {
 const LEGACY_MODE = { haiku: "spark", sonnet: "mind", ibuddie: "lite" };
 const MAX_SYSTEM_CHARS = 12000;
 const MAX_IMAGE_CHARS = 2_800_000; // base64 of a ~2 MB image; the app sends ≤1024 px JPEGs
+const MAX_AUDIO_CHARS = 2_800_000; // base64 of ~60 s of 16 kHz mono WAV, the most the app records
 
 export default async function handler(req, context) {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const body = await req.json().catch(() => ({}));
-  const { question = "", systemPrompt = "", image, history, kind } = body;
+  const { systemPrompt = "", image, audio, history, kind } = body;
+  let { question = "" } = body;
   const modeKey = MODES[body.mode] ? body.mode : LEGACY_MODE[body.model] || "spark";
   const mode = MODES[modeKey];
 
@@ -45,10 +48,31 @@ export default async function handler(req, context) {
   const viva = kind === "vivaTurn" || kind === "vivaFinish";
   const feature = viva && modeKey !== "lite" ? "viva" : mode.feature;
 
+  // A Viva turn may send the student's recorded answer instead of text: iBuddie Voice writes
+  // it down (vivaListen), then it's graded like a typed answer — one request, one gate check.
+  if (audio != null) {
+    if (kind !== "vivaTurn" || feature !== "viva") return json({ error: "bad_request" }, 400);
+    if (!AUDIO_MIME_TYPES.includes(audio.mimeType) || typeof audio.data !== "string" || !audio.data) return json({ error: "bad_request" }, 400);
+    if (audio.data.length > MAX_AUDIO_CHARS) {
+      return json({ error: "audio_too_large", message: "That answer was too long. Please keep each answer under a minute." }, 413);
+    }
+  }
+
   // Verifies the student's ID token, refuses over-limit / too-fast requests before any AI
   // tokens are spent, and handles guests' lifetime allowance.
   const g = await gate(req, feature, context);
   if (g.response) return g.response;
+
+  let transcript = null;
+  if (audio != null) {
+    const heard = await transcribe(audio);
+    if (!heard.ok) return busy(heard.status);
+    g.logUsage(heard.usage);
+    transcript = heard.text.slice(0, MAX_QUESTION_CHARS);
+    // Nothing was said: the app just listens again. Viva turns are never counted.
+    if (!transcript) return json({ transcript: "", heard: false });
+    question = transcript;
+  }
 
   // Viva runs on the vivaGrade route (Haiku, spec §1) whatever mode is picked. Every call's
   // tokens go to the cost log (spec §7) once the answer has streamed.
@@ -59,7 +83,12 @@ export default async function handler(req, context) {
 
   // Nothing is counted until this point, so a failed AI request is free.
   if (!response.ok) return busy(response.status);
-  if (kind === "vivaTurn") return response;
+  if (kind === "vivaTurn") {
+    if (transcript == null) return response;
+    const headers = new Headers(response.headers);
+    headers.set("X-Transcript", encodeURIComponent(transcript));
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
 
   const spent = await g.commit();
   const headers = new Headers(response.headers);

@@ -4,6 +4,7 @@ import { PhoneOff } from "lucide-react";
 import { AvatarKeyframes, INK, PAPER } from "./AvatarWidget.jsx";
 import HologramTutor from "./HologramTutor.jsx";
 import { authHeaders } from "./apiAuth.js";
+import { canRecordAnswers, openMic, recordAnswer } from "./voice/recordAnswer.js";
 import { T } from "./theme.js";
 
 const GREETINGS = {
@@ -159,6 +160,12 @@ export default function VoiceCallModal({
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const audioPlayerRef = useRef(null);
+  // Voice Viva records each answer and has iBuddie Voice write it down (works on every
+  // browser, and with Kanglish). Voice chat, iBuddie Lite and browsers without a recorder
+  // keep the browser's own speech recognition.
+  const useRecorderRef = useRef(false);
+  const micStreamRef = useRef(null);
+  const recorderRef = useRef(null);
 
   function updatePhase(next) {
     phaseRef.current = next;
@@ -175,6 +182,7 @@ export default function VoiceCallModal({
     setShowSummary(false);
     setVivaSummary(null);
     vivaEndedRef.current = false;
+    useRecorderRef.current = mode === "viva" && aiMode !== "lite" && canRecordAnswers();
     updatePhase("greeting");
     if (mode === "viva") {
       startViva(); // handles its own warm-up internally — see startViva()
@@ -218,6 +226,9 @@ export default function VoiceCallModal({
       audioPlayerRef.current?.pause();
     } catch {}
     window.speechSynthesis?.cancel();
+    recorderRef.current?.stop();
+    micStreamRef.current?.getTracks().forEach((t) => t.stop());
+    micStreamRef.current = null;
   }
 
   function handleEndCall() {
@@ -294,6 +305,43 @@ export default function VoiceCallModal({
     if (!stoppedRef.current) startListening();
   }
 
+  // The next answer: recorded (Viva) or heard by the browser (everything else).
+  function listen() {
+    if (useRecorderRef.current) startRecordingAnswer();
+    else startListening();
+  }
+
+  async function startRecordingAnswer() {
+    if (stoppedRef.current || vivaEndedRef.current) return;
+    setLastHeard("");
+    updatePhase("listening");
+    ensureAnalyser();
+    try {
+      if (!micStreamRef.current) micStreamRef.current = await openMic();
+    } catch (e) {
+      if (e?.name === "NotAllowedError") {
+        setErrorMsg("Microphone access was blocked. Please allow mic access and try again.");
+        updatePhase("error");
+        return;
+      }
+      console.error("Recorder unavailable, using the browser listener:", e);
+      useRecorderRef.current = false;
+      startListening();
+      return;
+    }
+    if (stoppedRef.current || vivaEndedRef.current) return;
+    const rec = recordAnswer(audioContextRef.current, micStreamRef.current, { silenceMs: SILENCE_MS, onSpeech: () => setLastHeard("…") });
+    recorderRef.current = rec;
+    const answer = await rec.done;
+    if (recorderRef.current === rec) recorderRef.current = null;
+    if (stoppedRef.current || vivaEndedRef.current) return;
+    if (!answer) {
+      startRecordingAnswer(); // nobody spoke — keep waiting
+      return;
+    }
+    askAndRespond(null, answer);
+  }
+
   // carryOverText: preserves anything already captured if the recognition engine
   // restarts on its own mid-turn (browser/OS session limits), instead of losing it.
   function startListening(carryOverText = "") {
@@ -354,7 +402,7 @@ export default function VoiceCallModal({
         updatePhase("error");
         return;
       }
-      if (!stoppedRef.current && !vivaEndedRef.current) startListening();
+      if (!stoppedRef.current && !vivaEndedRef.current) listen();
     };
 
     recognition.onend = () => {
@@ -406,13 +454,15 @@ export default function VoiceCallModal({
   // Streams a reply from /api/ask, synthesizing and speaking complete sentences as they
   // arrive (rather than waiting for the whole reply), and returns the full text once done.
   // Shared by the general chat flow and Voice Viva mode — only the prompt/history differ.
-  async function streamAndSpeak(question, systemPrompt, historyForRequest) {
+  // voiceAnswer: { audio, onTranscript } for a recorded Viva answer. Then it may return
+  // { noSpeech: true } (nothing was said) or { exit: true } (the student said "that's all").
+  async function streamAndSpeak(question, systemPrompt, historyForRequest, voiceAnswer = null) {
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await authHeaders()) },
       // A viva turn needs a viva left this month but isn't counted; the session is counted
       // once, by the closing feedback below. A voice-chat reply counts like a typed doubt.
-      body: JSON.stringify({ question, systemPrompt, mode: aiMode, history: historyForRequest, kind: mode === "viva" ? "vivaTurn" : undefined }),
+      body: JSON.stringify({ question: voiceAnswer ? "" : question, systemPrompt, mode: aiMode, history: historyForRequest, kind: mode === "viva" ? "vivaTurn" : undefined, audio: voiceAnswer?.audio }),
     });
     if (!response.ok || !response.body) {
       const refusal = await readRefusal(response);
@@ -420,6 +470,18 @@ export default function VoiceCallModal({
       if (refusal?.kind === "limit") err.spoken = "You've used this plan's allowance for now. Open the plans page to keep going.";
       else if (refusal?.kind === "rate") err.spoken = "One moment — please wait a few seconds and ask again.";
       throw err;
+    }
+    if (voiceAnswer) {
+      if ((response.headers.get("content-type") || "").includes("application/json")) {
+        await response.json().catch(() => {});
+        return { noSpeech: true };
+      }
+      const heard = decodeURIComponent(response.headers.get("X-Transcript") || "");
+      voiceAnswer.onTranscript(heard);
+      if (isExitPhrase(heard)) {
+        response.body.cancel().catch(() => {});
+        return { exit: true };
+      }
     }
 
     const reader = response.body.getReader();
@@ -506,7 +568,7 @@ export default function VoiceCallModal({
       setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText }]);
       await speakText(fallbackText);
     }
-    if (!stoppedRef.current && !vivaEndedRef.current) startListening();
+    if (!stoppedRef.current && !vivaEndedRef.current) listen();
   }
 
   // Wraps up Voice Viva mode: speaks a short closing line, then fetches a brief written
@@ -522,6 +584,7 @@ export default function VoiceCallModal({
     try {
       recognitionRef.current?.stop();
     } catch {}
+    recorderRef.current?.stop();
     await new Promise((resolve) => setTimeout(resolve, 50));
     stoppedRef.current = false;
 
@@ -554,7 +617,7 @@ export default function VoiceCallModal({
     }
   }
 
-  async function askAndRespond(question) {
+  async function askAndRespond(question, audio = null) {
     if (stoppedRef.current) return;
     recognitionRef.current?.stop();
     updatePhase("thinking");
@@ -572,11 +635,26 @@ export default function VoiceCallModal({
     const historyForRequest = mode === "viva"
       ? conversationHistory.map((entry) => ({ role: entry.role, content: entry.text }))
       : undefined;
-    setConversationHistory((prev) => [...prev, { role: "user", text: question }]);
+    if (!audio) setConversationHistory((prev) => [...prev, { role: "user", text: question }]);
 
     try {
-      const answerText = await streamAndSpeak(question, systemPrompt, historyForRequest);
+      const voiceAnswer = audio && {
+        audio,
+        onTranscript: (heard) => {
+          setLastHeard(heard);
+          setConversationHistory((prev) => [...prev, { role: "user", text: heard }]);
+        },
+      };
+      const answerText = await streamAndSpeak(question, systemPrompt, historyForRequest, voiceAnswer);
       if (stoppedRef.current || vivaEndedRef.current) return;
+      if (answerText?.noSpeech) {
+        listen();
+        return;
+      }
+      if (answerText?.exit) {
+        endViva();
+        return;
+      }
       setConversationHistory((prev) => [...prev, { role: "assistant", text: answerText }]);
       if (mode === "viva") setQuestionCount((n) => n + 1);
     } catch (e) {
@@ -586,7 +664,7 @@ export default function VoiceCallModal({
       setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText }]);
       await speakText(fallbackText);
     }
-    if (!stoppedRef.current && !vivaEndedRef.current) startListening();
+    if (!stoppedRef.current && !vivaEndedRef.current) listen();
   }
 
   if (!open) return null;

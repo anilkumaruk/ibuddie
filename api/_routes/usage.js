@@ -68,7 +68,7 @@ export default async function handler(req, res) {
       if (!Object.hasOwn(PRICES, body.model) || !Object.hasOwn(ROUTES, body.route)) return res.status(400).json({ error: "unknown_model" });
       const clamp = (v, max) => Math.min(Math.max(Math.floor(Number(v) || 0), 0), max);
       const t = body.tokens || {};
-      const tokens = { in: clamp(t.in, 2_000_000), out: clamp(t.out, 200_000), cacheRead: clamp(t.cacheRead, 2_000_000), cacheWrite: clamp(t.cacheWrite, 2_000_000) };
+      const tokens = { in: clamp(t.in, 2_000_000), out: clamp(t.out, 200_000), cacheRead: clamp(t.cacheRead, 2_000_000), cacheWrite: clamp(t.cacheWrite, 2_000_000), audioIn: clamp(t.audioIn, 200_000) };
       const plan = who.guest ? "guest" : String(body.plan || "free").slice(0, 20);
       const r = await recordCost(adminDb, (n) => FieldValue.increment(n), { uid: who.uid, plan, route: body.route, model: body.model, tokens });
       return res.status(200).json(r);
