@@ -1,4 +1,5 @@
 import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
 
 export const config = { runtime: "edge" };
 
@@ -25,8 +26,12 @@ export default async function handler(req) {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { weakTopics, exam, daysRemaining, model } = await req.json();
-  const deep = model === "sonnet";
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, "studyPlan");
+  if (g.response) return g.response;
+
+  const { weakTopics, exam, daysRemaining } = await req.json();
 
   const weakTopicsText = Object.entries(weakTopics)
     .map(([subject, topics]) => `${subject}: ${topics.map((t) => `${t.topic} (asked about ${t.count}x)`).join(", ")}`)
@@ -48,12 +53,9 @@ Critical formatting: output must be strictly valid JSON. Never use a double-quot
     const result = await callModel("studyPlan", {
       system: systemPrompt,
       messages: [{ role: "user", content: "Generate the study plan now." }],
-      deep,
     });
 
-    if (!result.ok) {
-      return new Response(result.errorText, { status: result.status });
-    }
+    if (!result.ok) return busy(result.status);
 
     const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -69,6 +71,7 @@ Critical formatting: output must be strictly valid JSON. Never use a double-quot
 
     if (!Array.isArray(plan) || plan.length === 0) throw new Error("Empty plan");
 
+    await g.commit();
     return new Response(JSON.stringify({ plan }), {
       headers: { "Content-Type": "application/json" },
     });

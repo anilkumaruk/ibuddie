@@ -1,6 +1,7 @@
 // Non-streaming — we need one complete, valid JSON payload before we can
 // render the quiz, unlike ask.js which streams prose as it arrives.
 import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
 export const config = { runtime: "edge" };
 
 export default async function handler(req) {
@@ -8,9 +9,13 @@ export default async function handler(req) {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { subject, exam, count, model, chapter } = await req.json();
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, "mockTestLive");
+  if (g.response) return g.response;
+
+  const { subject, exam, count, chapter } = await req.json();
   const n = Math.min(Math.max(parseInt(count, 10) || 5, 3), 15);
-  const deep = model === "sonnet";
 
   const scopeLine = chapter ? `Every question must come specifically from the chapter "${chapter}" — do not include questions from any other chapter.` : "";
 
@@ -33,16 +38,10 @@ correctIndex is the 0-based index (0-3) of the correct option in "options". Keep
     const result = await callModel("mockTest", {
       system: systemPrompt,
       messages: [{ role: "user", content: `Generate the ${n} questions now.` }],
-      deep,
       signal: controller.signal,
     });
 
-    if (!result.ok) {
-      return new Response(JSON.stringify({ error: `Question generation failed (${result.status}). Please try again.`, detail: (result.errorText || "").slice(0, 500) }), {
-        status: result.status,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+    if (!result.ok) return busy(result.status);
 
     const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -51,6 +50,7 @@ correctIndex is the 0-based index (0-3) of the correct option in "options". Keep
     const questions = JSON.parse(jsonMatch[0]);
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question set");
 
+    await g.commit();
     return new Response(JSON.stringify({ questions }), {
       headers: { "Content-Type": "application/json" },
     });

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Camera, Mic, Phone, ArrowUp, ChevronDown, X, Loader2 } from "lucide-react";
+import { Plus, Camera, Mic, Phone, ArrowUp, ChevronDown, X, Loader2, Lock } from "lucide-react";
 import { T } from "../theme.js";
 
 // The floating ask box (REDESIGN_SPEC.md §4). Row 1: the question. Row 2: attach, camera, mic,
 // voice-language toggle and live call on the left; the model pill and the send button on the
 // right. It only renders — sending, voice input and uploads stay in App.jsx.
 
-const MODEL_DOT = { haiku: T.gold, sonnet: T.plum, ibuddie: T.green };
+const MODEL_DOT = { spark: T.gold, mind: T.plum, lite: T.green };
 
-// options: [{ key, label, note, disabled? }] — note is a line under the name ("3/10 left today").
+// options: [{ key, label, note, locked? }] — note is a line under the name ("3/10 left today");
+// a locked option shows a lock, and choosing it is App's cue to open the upgrade sheet.
 export function ModelPill({ value, label, options, onSelect }) {
   const [open, setOpen] = useState(false);
   return (
@@ -42,10 +43,11 @@ export function ModelPill({ value, label, options, onSelect }) {
                 }}
               >
                 <span style={{ width: 8, height: 8, borderRadius: "50%", background: MODEL_DOT[o.key] || T.ink3, flexShrink: 0 }} />
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: T.ink }}>{o.label}</span>
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: o.locked ? T.ink3 : T.ink }}>{o.label}</span>
                   {o.note && <span style={{ display: "block", fontSize: 11, color: T.ink3 }}>{o.note}</span>}
                 </span>
+                {o.locked && <Lock size={13} color={T.ink3} style={{ flexShrink: 0 }} />}
               </button>
             ))}
           </div>

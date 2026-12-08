@@ -1,4 +1,6 @@
 import { callModel } from "../lib/ai/callModel.js";
+import { gate, busy } from "../lib/ai/gate.js";
+import { UNMETERED } from "../lib/usage.js";
 
 export const config = { runtime: "edge" };
 
@@ -26,8 +28,12 @@ export default async function handler(req) {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
   }
 
-  const { subject, exam, puc, model, chapter, year } = await req.json();
-  const deep = model === "sonnet";
+  // Signed-in (or guest) students only; refuses over-limit or too-fast requests before any
+  // AI tokens are spent. Counted below only once generation succeeded.
+  const g = await gate(req, UNMETERED);
+  if (g.response) return g.response;
+
+  const { subject, exam, puc, chapter, year } = await req.json();
   const pucLabel = puc === "1st" ? "1st PUC (Class 11 equivalent, Karnataka)" : "2nd PUC (Class 12 equivalent, Karnataka)";
 
   const scopeLine = chapter
@@ -49,12 +55,9 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
     const result = await callModel("pyq", {
       system: systemPrompt,
       messages: [{ role: "user", content: "Generate the practice questions now." }],
-      deep,
     });
 
-    if (!result.ok) {
-      return new Response(result.errorText, { status: result.status });
-    }
+    if (!result.ok) return busy(result.status);
 
     const text = result.text;
     const jsonMatch = text.match(/\[[\s\S]*\]/);
@@ -70,6 +73,7 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
 
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question list");
 
+    await g.commit();
     return new Response(JSON.stringify({ questions }), {
       headers: { "Content-Type": "application/json" },
     });

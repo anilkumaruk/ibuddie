@@ -23,6 +23,7 @@ const ROUTES = {
   "lesson-videos": () => import("./_routes/lesson-videos.js"),
   public: () => import("./_routes/public.js"),
   "send-otp": () => import("./_routes/send-otp.js"),
+  usage: () => import("./_routes/usage.js"),
   "verify-otp": () => import("./_routes/verify-otp.js"),
   "verify-subscription": () => import("./_routes/verify-subscription.js"),
 };

@@ -5,8 +5,9 @@
 // verifying and counting itself. The count is keyed by the anonymous user's Firebase uid
 // and lives server-side, so clearing localStorage or reloading doesn't reset it.
 //
-// Signed-in (Google / Email / Phone) users are verified and waved straight through — their
-// per-model free limits are unchanged and are still handled in the app itself.
+// Signed-in (Google / Email / Phone) users are verified and waved straight through here.
+// Every AI endpoint now enforces allowances — guests' included — through /api/usage
+// (lib/usage.js); this route remains for the "usage" cost log and older app versions.
 import crypto from "crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";

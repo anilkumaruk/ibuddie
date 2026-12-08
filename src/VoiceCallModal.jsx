@@ -1,3 +1,4 @@
+import { readRefusal } from "./useUsage.js";
 import { useEffect, useRef, useState } from "react";
 import { PhoneOff } from "lucide-react";
 import { AvatarKeyframes, INK, PAPER } from "./AvatarWidget.jsx";
@@ -132,7 +133,7 @@ const VIVA_PURPOSE_TEXT = {
 };
 
 export default function VoiceCallModal({
-  open, onClose, voiceLang, subject, exam, subjectLabel, activeModel,
+  open, onClose, voiceLang, subject, exam, subjectLabel, aiMode,
   mode = "chat", // "chat" | "viva"
   vivaSubjectLabel, vivaTopic, vivaPurpose,
 }) {
@@ -409,9 +410,17 @@ export default function VoiceCallModal({
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-      body: JSON.stringify({ question, systemPrompt, model: activeModel, history: historyForRequest }),
+      // A viva turn needs a viva left this month but isn't counted; the session is counted
+      // once, by the closing feedback below. A voice-chat reply counts like a typed doubt.
+      body: JSON.stringify({ question, systemPrompt, mode: aiMode, history: historyForRequest, kind: mode === "viva" ? "vivaTurn" : undefined }),
     });
-    if (!response.ok || !response.body) throw new Error("Stream failed");
+    if (!response.ok || !response.body) {
+      const refusal = await readRefusal(response);
+      const err = new Error("Stream failed");
+      if (refusal?.kind === "limit") err.spoken = "You've used this plan's allowance for now. Open the plans page to keep going.";
+      else if (refusal?.kind === "rate") err.spoken = "One moment — please wait a few seconds and ask again.";
+      throw err;
+    }
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -532,9 +541,11 @@ export default function VoiceCallModal({
         body: JSON.stringify({
           question: `Here is the transcript of the viva:\n\n${transcriptText}\n\nIn 2-3 sentences, summarize how the student performed overall and name one specific topic they should review.`,
           systemPrompt: "You are an oral examiner writing a short private note to a student after their viva. Be honest, specific, and encouraging. Plain text only, no markdown.",
-          model: activeModel,
+          mode: aiMode,
+          kind: "vivaFinish",
         }),
       });
+      if (!res.ok) throw new Error(`Viva summary returned ${res.status}`);
       const text = await res.text();
       setVivaSummary(text.trim() || "Good effort today — keep practicing out loud, it really helps for the real exam.");
     } catch (e) {
@@ -571,7 +582,7 @@ export default function VoiceCallModal({
     } catch (e) {
       console.error("Voice call ask/speak failed:", e);
       if (stoppedRef.current || vivaEndedRef.current) return;
-      const fallbackText = "Sorry, I couldn't reach the server just now. Could you try again?";
+      const fallbackText = e.spoken || "Sorry, I couldn't reach the server just now. Could you try again?";
       setConversationHistory((prev) => [...prev, { role: "assistant", text: fallbackText }]);
       await speakText(fallbackText);
     }

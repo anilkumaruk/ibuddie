@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, RotateCcw, Loader2 } from "lucide-react";
 import { TEXT, MUTED, BORDER, panel, input, sectionTitle, fmtDate } from "../college/theme.js";
 import { Button, ErrorNote, Field } from "../college/ui.jsx";
-import { PAID_PLAN_IDS, PLAN_TONES, cleanPlan } from "../../lib/plans.js";
+import { PAID_PLAN_IDS, PLAN_TONES, FEATURE_IDS, LIMIT_FEATURES, cleanPlan } from "../../lib/plans.js";
 import { PlanCard } from "../PlanCards.jsx";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Loading, Alert, Pill } from "./kit.jsx";
@@ -59,11 +59,11 @@ function PlanEditor({ plan, onChange, razorpay }) {
             <input type="checkbox" checked={plan.highlight} onChange={(e) => set("highlight", e.target.checked)} /> Highlight this card (coloured border)
           </label>
 
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: TEXT, margin: "6px 0 6px" }}>AI doubts per day</div>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: TEXT, margin: "6px 0 6px" }}>AI allowances (enforced by the server)</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            {[["haiku", "Haiku (fast)"], ["sonnet", "Sonnet (best)"]].map(([m, label]) => (
-              <Field key={m} label={label} hint={Number(plan.limits?.[m]) === 0 ? "0 = not included" : undefined}>
-                <input type="number" min={0} value={plan.limits?.[m] ?? 0} onChange={(e) => set("limits", { ...plan.limits, [m]: e.target.value === "" ? "" : Number(e.target.value) })} style={input} />
+            {FEATURE_IDS.map((k) => (
+              <Field key={k} label={`${LIMIT_FEATURES[k].many[0].toUpperCase()}${LIMIT_FEATURES[k].many.slice(1)} / ${LIMIT_FEATURES[k].period}`} hint={Number(plan.limits?.[k]) === 0 ? "0 = not included" : undefined}>
+                <input type="number" min={0} value={plan.limits?.[k] ?? 0} onChange={(e) => set("limits", { ...plan.limits, [k]: e.target.value === "" ? "" : Number(e.target.value) })} style={input} />
               </Field>
             ))}
           </div>
