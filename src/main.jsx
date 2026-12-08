@@ -7,6 +7,9 @@ import Login, { auth } from "./Login.jsx";
 import { ReactiveFace, AvatarKeyframes, INK } from "./AvatarWidget.jsx";
 import "./index.css";
 import "./firebase";
+import { registerServiceWorker } from "./registerSW.js";
+
+registerServiceWorker();
 
 function Root() {
   const [user, setUser] = useState(null);

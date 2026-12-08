@@ -1,0 +1,48 @@
+{
+  "packageId": "in.ibuddie.app",
+  "host": "ai.ibuddie.in",
+  "name": "iBuddie \u2014 AI study buddy",
+  "launcherName": "iBuddie",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#17140F",
+  "themeColorDark": "#17140F",
+  "navigationColor": "#17140F",
+  "navigationColorDark": "#17140F",
+  "navigationDividerColor": "#17140F",
+  "navigationDividerColorDark": "#17140F",
+  "backgroundColor": "#F2EFE7",
+  "enableNotifications": false,
+  "startUrl": "/?source=android",
+  "iconUrl": "https://ai.ibuddie.in/icons/icon-512.png",
+  "maskableIconUrl": "https://ai.ibuddie.in/icons/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "/Users/apple/ibuddie-keys/ibuddie-upload.keystore",
+    "alias": "ibuddie"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ai.ibuddie.in/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": false,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ai.ibuddie.in/",
+  "minSdkVersion": 24,
+  "fingerprints": [
+    {
+      "name": "upload key",
+      "value": "D8:2C:68:15:CB:3E:9F:6D:20:1B:15:28:20:FD:06:6F:1C:D1:21:44:58:CA:C8:80:20:1A:C1:40:5E:74:F9:E9"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

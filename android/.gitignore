@@ -1,0 +1,10 @@
+# Build output and local files. Never commit a keystore.
+.gradle/
+build/
+app/build/
+local.properties
+*.keystore
+*.jks
+*.aab
+*.apk
+*.idsig

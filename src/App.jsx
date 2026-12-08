@@ -26,6 +26,7 @@ import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
 import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
+import { IS_ANDROID_APP } from "./appMode.js";
 import usePlans from "./usePlans.js";
 import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
 import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
@@ -781,6 +782,13 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     const limit = body?.limit ?? featureLimit(currentPlan, feature);
     const better = body ? plans.find((p) => p.id === body.upgradeTo) || null : planForMore(plans, feature, limit);
     const when = PERIOD_WORD[meta.period];
+    // The Android app sells nothing (appMode.js): say when it resets, never point to plans.
+    if (IS_ANDROID_APP) {
+      alert(limit === 0
+        ? `${meta.many[0].toUpperCase()}${meta.many.slice(1)} aren't part of your ${currentPlan.name} plan.`
+        : `You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
+      return;
+    }
     if (!better) {
       alert(`You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
       return;
@@ -792,6 +800,10 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   }
 
   function openPlans(reason = "") {
+    if (IS_ANDROID_APP) {
+      if (reason) alert(`That isn't part of your ${currentPlan.name} plan.`);
+      return;
+    }
     setUpgradeReason(reason);
     setUpgradeOpen(true);
   }
@@ -894,7 +906,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   // Free's daily bank questions are used up (plan.bankPracticePerDay).
   function showBankLimit(limit) {
     const reason = `You've done today's ${limit || 10} free practice questions — more at midnight. Upgrade for unlimited practice and fresh AI mock tests.`;
-    if (isGuest) alert(reason);
+    if (isGuest || IS_ANDROID_APP) alert(IS_ANDROID_APP ? `You've done today's ${limit || 10} free practice questions — more at midnight.` : reason);
     else openPlans(reason);
   }
 
@@ -1903,7 +1915,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   // the old plan until its paid period ends, but the better plan applies right away).
   async function handleUpgrade(tier) {
     const plan = planById(plans, tier);
-    if (!plan || plan.price <= 0) return;
+    if (!plan || plan.price <= 0 || IS_ANDROID_APP) return;
     // A guest has no account for a subscription to attach to — send them to sign in first.
     if (isGuest) {
       setUpgradeOpen(false);
@@ -2247,7 +2259,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 onSubject={chooseSubject}
                 streak={streakData.current}
                 usage={usageCardFor(selectedModel)}
-                onUpgrade={isGuest ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
+                onUpgrade={isGuest || IS_ANDROID_APP ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
                 onGo={goTo}
                 onPrompt={(text) => setInput(text)}
                 genius={!isGuest && featureLimit(currentPlan, "assistant") > 0
@@ -2934,7 +2946,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Upgrade modal */}
-          {upgradeOpen && (
+          {upgradeOpen && !IS_ANDROID_APP && (
             <PlansModal
               plans={plans}
               currentPlanId={currentPlan.id}

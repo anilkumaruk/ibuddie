@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.ibuddie.app",
+      "sha256_cert_fingerprints": [
+        "D8:2C:68:15:CB:3E:9F:6D:20:1B:15:28:20:FD:06:6F:1C:D1:21:44:58:CA:C8:80:20:1A:C1:40:5E:74:F9:E9"
+      ]
+    }
+  }
+]
