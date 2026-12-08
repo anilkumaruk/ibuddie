@@ -29,7 +29,12 @@ function Root() {
       auth,
       (firebaseUser) => {
         clearTimeout(failSafe);
-        if (firebaseUser) {
+        if (firebaseUser?.isAnonymous) {
+          // Guest login was removed (2026-12-08). An old guest session on this device goes
+          // back to the login screen instead of a half-working guest app.
+          signOut(auth).catch(() => {});
+          setUser(null);
+        } else if (firebaseUser) {
           setUser({
             uid: firebaseUser.uid,
             // isAnonymous is Firebase's own flag for a signInAnonymously() session — the
