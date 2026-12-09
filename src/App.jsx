@@ -283,7 +283,7 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
     if (option?.locked) showLimitReached(MODES[key].feature);
     else setSelectedModel(key);
   }
-  // "3/5 Spark doubts left today · 8/10 Mind doubts left this month" for Settings.
+  // "2/3 Spark doubts left today · 8/10 Mind doubts left this month" for Settings.
   const usageLine = SELECTABLE_MODES.filter((k) => MODES[k].feature)
     .map((k) => ({ k, card: usageCardFor(k) }))
     .filter(({ card }) => card.limit > 0)
