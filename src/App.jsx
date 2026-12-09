@@ -198,7 +198,7 @@ function writePref(key, value) {
 }
 const STUDY_MINUTES = [15, 30, 45, 60];
 
-export default function App({ user: authUser, onLogout, onExitGuest }) {
+export default function App({ user: authUser, onLogout, onExitGuest, onNameChange }) {
   const isGuest = !!authUser?.isGuest;
   // A guest session is deliberately throwaway: nothing is written to, or read from, their
   // Firestore profile. Every persistence path in this file is already keyed off
@@ -2951,6 +2951,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               user={user}
               isGuest={isGuest}
               onExitGuest={onExitGuest}
+              onNameChange={onNameChange}
               currentPlan={currentPlan}
               isPaidPlan={isPaidPlan}
               plans={plans}

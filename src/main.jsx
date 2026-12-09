@@ -9,6 +9,7 @@ import { T } from "./theme.js";
 import "./index.css";
 import "./firebase";
 import { registerServiceWorker } from "./registerSW.js";
+import { cleanName } from "../lib/userName.js";
 
 registerServiceWorker();
 
@@ -44,7 +45,7 @@ function Root() {
             isGuest: firebaseUser.isAnonymous,
             name: firebaseUser.isAnonymous
               ? "Guest"
-              : firebaseUser.displayName || firebaseUser.phoneNumber || firebaseUser.email || "there",
+              : cleanName(firebaseUser.displayName), // never an email or phone number
           });
         } else {
           setUser(null);
@@ -114,8 +115,8 @@ function Root() {
   }
 
   return user
-    ? <App user={user} onLogout={handleLogout} onExitGuest={handleExitGuest} />
-    : <Login onLogin={setUser} initialMode={loginMode} />;
+    ? <App user={user} onLogout={handleLogout} onExitGuest={handleExitGuest} onNameChange={(name) => setUser((u) => (u ? { ...u, name } : u))} />
+    : <Login onLogin={(u) => setUser({ ...u, name: cleanName(u?.name) })} initialMode={loginMode} />;
 }
 
 // App.jsx owns the actual module -> URL mapping (see VIEW_TO_PATH/SEGMENT_TO_VIEW there) and

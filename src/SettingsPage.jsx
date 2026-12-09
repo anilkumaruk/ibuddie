@@ -4,7 +4,9 @@ import {
   ShieldCheck, CircleHelp, Sparkles, Sun, Moon, X, Crown, ChevronRight, Flame, Trophy, Zap, LogOut, Trash2,
   MessageSquareWarning, Inbox, Check, School,
 } from "lucide-react";
+import { updateProfile } from "firebase/auth";
 import { auth } from "./Login.jsx";
+import { cleanName, NAME_MAX } from "../lib/userName.js";
 import { NoticeCard } from "./NoticeBanner.jsx";
 import { callCollege } from "./collegeApi.js";
 import { IS_ANDROID_APP } from "./appMode.js";
@@ -276,12 +278,53 @@ function Overview({ c, go, currentPlan, streakData, xp, badges, usageLine, onAch
   );
 }
 
-function Profile({ c, user, isGuest, onExitGuest }) {
+// The student's name, saved as their Firebase Auth display name. Email and phone sign-ups
+// start without one, so this is where they add it (the app never greets them by email).
+function NameEditor({ c, user, onNameChange }) {
+  const [value, setValue] = useState(user?.name || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const next = cleanName(value);
+  const changed = next !== (user?.name || "");
+  async function save() {
+    const fb = auth.currentUser;
+    if (!fb || !next || !changed) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await updateProfile(fb, { displayName: next });
+      onNameChange?.(next);
+      setValue(next);
+      setMsg({ ok: true, text: "Saved." });
+    } catch (e) {
+      console.error("Name update failed:", e);
+      setMsg({ ok: false, text: "Couldn't save your name. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div style={{ padding: "12px 4px", borderTop: `1px solid ${c.border}` }}>
+      <div style={{ fontSize: 14, fontWeight: 600 }}>Name</div>
+      <div style={{ fontSize: 12, color: c.muted, marginTop: 2, marginBottom: 8 }}>{user?.name ? "What iBuddie calls you." : "Add your name so iBuddie can greet you."}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input value={value} onChange={(e) => { setValue(e.target.value); setMsg(null); }} placeholder="Your name" maxLength={NAME_MAX} disabled={busy} autoComplete="name"
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+          style={{ flex: "1 1 180px", padding: "11px 14px", borderRadius: 10, border: `1px solid ${c.border}`, background: c.inset, color: c.text, fontSize: 15, fontFamily: "inherit" }} />
+        <Btn c={c} onClick={save} disabled={busy || !next || !changed}>{busy ? "Saving…" : "Save"}</Btn>
+      </div>
+      {value.trim() && !next && <div style={{ fontSize: 12.5, color: c.danger, marginTop: 8 }}>Please enter your name, not an email or phone number.</div>}
+      {msg && <div style={{ fontSize: 12.5, color: msg.ok ? c.ok : c.danger, marginTop: 8 }}>{msg.text}</div>}
+    </div>
+  );
+}
+
+function Profile({ c, user, isGuest, onExitGuest, onNameChange }) {
   const fb = auth.currentUser;
   const provider = isGuest ? "Guest" : fb?.providerData?.[0]?.providerId === "google.com" ? "Google" : fb?.phoneNumber ? "Phone number" : fb?.email ? "Email" : "—";
   return (
-    <Card c={c} icon={User} title="Personal profile" desc={isGuest ? "You're using iBuddie as a guest. Sign in to keep your chats, streaks and plan." : "These come from your sign-in account."}>
-      <Row c={c} label="Name" hint={user?.name || "—"} />
+    <Card c={c} icon={User} title="Personal profile" desc={isGuest ? "You're using iBuddie as a guest. Sign in to keep your chats, streaks and plan." : "Your name, and how you sign in."}>
+      {isGuest ? <Row c={c} label="Name" hint={user?.name || "—"} /> : <NameEditor c={c} user={user} onNameChange={onNameChange} />}
       {fb?.email && <Row c={c} label="Email" hint={fb.email} />}
       {fb?.phoneNumber && <Row c={c} label="Phone" hint={fb.phoneNumber} />}
       <Row c={c} label="Signed in with" hint={provider} />
