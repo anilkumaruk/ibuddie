@@ -2,10 +2,11 @@ import { useState } from "react";
 import {
   LayoutGrid, User, GraduationCap, Palette, Bell, BrainCircuit, BookOpen, Target, AudioLines, CreditCard,
   ShieldCheck, CircleHelp, Sparkles, Sun, Moon, X, Crown, ChevronRight, Flame, Trophy, Zap, LogOut, Trash2,
-  MessageSquareWarning, Inbox, Check,
+  MessageSquareWarning, Inbox, Check, School,
 } from "lucide-react";
 import { auth } from "./Login.jsx";
 import { NoticeCard } from "./NoticeBanner.jsx";
+import { callCollege } from "./collegeApi.js";
 import { IS_ANDROID_APP } from "./appMode.js";
 
 // Full-screen Settings: a section list on the left, the chosen section on the right. Every
@@ -378,11 +379,15 @@ function Voice({ c, voiceLang, setVoiceLang, wakeWordEnabled, setWakeWordEnabled
   );
 }
 
-function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest }) {
-  const note = isPaidPlan
+function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest, collegePlan, onCollegePlan, collegeCode }) {
+  const fromCollege = collegePlan && collegePlan.planId === currentPlan.id && !subscription;
+  const note = fromCollege
+    ? `From ${collegePlan.collegeName || "your college"} · until ${fmtDate(collegePlan.expiresAt - 1000)}`
+    : isPaidPlan
     ? subscription?.expiresAt ? `${subscription.subscriptionId ? "Renews" : "Active until"} ${fmtDate(subscription.expiresAt)}` : "Active"
     : IS_ANDROID_APP ? "Free doubts reset every midnight." : "Explore premium learning features.";
   return (
+    <>
     <Card c={c} icon={CreditCard} title={IS_ANDROID_APP ? "Your plan" : "Subscription & Billing"} desc={IS_ANDROID_APP ? "Your plan belongs to your iBuddie account, so it's the same on every device." : "Manage your subscription & billing settings and preferences here."}>
       <PlanBox c={c} plan={currentPlan} note={note} />
       <div style={{ fontSize: 12.5, color: c.muted, marginBottom: 14 }}>
@@ -395,6 +400,64 @@ function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCanc
         </div>
       )}
       {isGuest && !IS_ANDROID_APP && <div style={{ fontSize: 12, color: c.muted, marginTop: 10 }}>Sign in first to subscribe. A plan needs an account to belong to.</div>}
+    </Card>
+    {!isGuest && (collegePlan || !IS_ANDROID_APP) && <CollegeCode c={c} collegePlan={collegePlan} onCollegePlan={onCollegePlan} initialCode={collegeCode} />}
+    </>
+  );
+}
+
+// A college that bought iBuddie seats for its students gives them a college code. Entering it
+// here gives the college's plan until its end date (checked and stored on the server, see
+// lib/collegeLicense.js). On the Android app the box is hidden (no buying or unlocking in the
+// app) but a college plan joined on the website still shows.
+function CollegeCode({ c, collegePlan, onCollegePlan, initialCode }) {
+  const [code, setCode] = useState(initialCode || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  async function redeem() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await callCollege("redeemLicense", { code });
+      onCollegePlan?.(r.subscription);
+      setMsg({ ok: true, text: r.already ? "You're already on this college plan." : `Done! You're on ${r.subscription.collegeName}'s plan now.` });
+      setCode("");
+    } catch (e) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function leave() {
+    if (!window.confirm(`Leave ${collegePlan.collegeName}'s plan? Your seat goes back to the college and you'll need the code again to rejoin.`)) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await callCollege("leaveLicense");
+      onCollegePlan?.(r.subscription);
+    } catch (e) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card c={c} icon={School} title="College code" desc={collegePlan ? null : "If your college bought iBuddie for its students, enter the code your college gave you."}>
+      {collegePlan ? (
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>{collegePlan.collegeName || "Your college"}</div>
+          <div style={{ fontSize: 13, color: c.muted, marginBottom: 12 }}>Your college gives you the {collegePlan.planId.charAt(0).toUpperCase() + collegePlan.planId.slice(1)} plan until {fmtDate(collegePlan.expiresAt - 1000)}.</div>
+          {!IS_ANDROID_APP && <Btn c={c} variant="secondary" onClick={leave} disabled={busy}>{busy ? "Leaving…" : "Leave college plan"}</Btn>}
+        </div>
+      ) : (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-2345" autoCapitalize="characters" maxLength={12} disabled={busy}
+            onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) redeem(); }}
+            style={{ flex: "1 1 160px", padding: "11px 14px", borderRadius: 10, border: `1px solid ${c.border}`, background: c.inset, color: c.text, fontSize: 15, fontFamily: "ui-monospace, monospace", letterSpacing: "0.12em" }} />
+          <Btn c={c} onClick={redeem} disabled={busy || !code.trim()}>{busy ? "Checking…" : "Join"}</Btn>
+        </div>
+      )}
+      {msg && <div style={{ fontSize: 12.5, color: msg.ok ? c.ok : c.danger, marginTop: 10 }}>{msg.text}</div>}
     </Card>
   );
 }

@@ -4,6 +4,7 @@ import {
   summarizeStudent, summarizeGroup,
 } from "../../lib/collegeStats.js";
 import { collegeStatus, collegeBlockReason } from "../../lib/adminOps.js";
+import { redeemCode, releaseSeat, seatStatus } from "../../lib/licenseStore.js";
 
 // College / teacher dashboards. One function with an `action` field (keeps the Vercel
 // function count down). Roles live ONLY in server-written collections — never on
@@ -612,8 +613,34 @@ async function dashboard(caller, membership) {
 }
 
 // Actions that need no existing membership.
+// College plans (seats a college paid for — lib/collegeLicense.js). Any signed-in student.
+async function licenseStatus(caller) {
+  return seatStatus(adminDb, caller.uid);
+}
+
+async function redeemLicense(caller, body) {
+  try {
+    const { sub, already } = await redeemCode(adminDb, {
+      uid: caller.uid, code: body.code, profile: { name: caller.name, email: caller.email, phone: caller.phone },
+    });
+    return { ok: true, already, subscription: sub };
+  } catch (e) {
+    if (e.status && e.status < 500) throw new HttpError(e.status, e.message);
+    throw e;
+  }
+}
+
+async function leaveLicense(caller) {
+  const freed = await releaseSeat(adminDb, caller.uid);
+  if (!freed) throw new HttpError(404, "You're not on a college plan.");
+  return { ok: true, subscription: { active: false, expiresAt: 0 } };
+}
+
 const OPEN_ACTIONS = {
   me,
+  licenseStatus,
+  redeemLicense,
+  leaveLicense,
   createCollege,
   join,
   acceptInvite: (caller, body) => respondInvite(caller, body, true),

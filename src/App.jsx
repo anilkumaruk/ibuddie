@@ -51,7 +51,7 @@ import ImportantTopics from "./topics/ImportantTopics.jsx";
 import FormulaBank from "./topics/FormulaBank.jsx";
 import Revision from "./topics/Revision.jsx";
 import StudyPlan from "./me/StudyPlan.jsx";
-import { activePlanId, activeSubscription, featureLimit, planById, planForMore, allowanceText, LIMIT_FEATURES, SUBSCRIPTION_KEYS } from "../lib/plans.js";
+import { activePlanId, activeSubscription, collegePlan as collegePlanOf, featureLimit, planById, planForMore, allowanceText, LIMIT_FEATURES, SUBSCRIPTION_KEYS } from "../lib/plans.js";
 import { MODES, SELECTABLE_MODES, PERIOD_WORD, useUsage, readRefusal, RATE_MESSAGE, shrinkImage } from "./useUsage.js";
 import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
@@ -214,6 +214,24 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 768 : false));
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState(null);
+  // ?collegecode=ABCD2345 (the link a college shares) — kept through sign-in, then Settings
+  // opens on the college code box with it filled in. Not in the Android app (no unlocking there).
+  const [collegeCode, setCollegeCode] = useState(() => {
+    if (IS_ANDROID_APP) return "";
+    try {
+      const url = new URL(window.location.href);
+      const fromUrl = url.searchParams.get("collegecode");
+      if (fromUrl) {
+        url.searchParams.delete("collegecode");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        sessionStorage.setItem("ibuddie-college-code", fromUrl.slice(0, 16));
+      }
+      return sessionStorage.getItem("ibuddie-college-code") || "";
+    } catch {
+      return "";
+    }
+  });
   const [reportOpen, setReportOpen] = useState(null); // null | "new" | "mine"
   const [supportUnread, setSupportUnread] = useState(false); // set by the admin panel when the team replies
   const notices = useNotices(exam);
@@ -477,6 +495,13 @@ export default function App({ user: authUser, onLogout, onExitGuest }) {
 
   // Load (or create) this user's profile + subscriptions from Firestore. (AI allowances come
   // from /api/usage — see useUsage.)
+  // Opened from a college's join link: show the college code box once the student is signed in.
+  useEffect(() => {
+    if (!user?.uid || isGuest || !collegeCode) return;
+    setSettingsSection("billing");
+    setSettingsOpen(true);
+  }, [user?.uid, isGuest, collegeCode]);
+
   useEffect(() => {
     if (!user?.uid) return;
     callCollege("me")
@@ -2919,7 +2944,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {settingsOpen && (
             <SettingsPage
-              onClose={() => setSettingsOpen(false)}
+              onClose={() => { setSettingsOpen(false); setSettingsSection(null); }}
               isMobile={isMobile}
               theme={theme}
               setTheme={setTheme}
@@ -2930,6 +2955,15 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               isPaidPlan={isPaidPlan}
               plans={plans}
               subscription={activeSubscription(subscriptions)}
+              initialSection={settingsSection}
+              collegePlan={collegePlanOf(subscriptions)}
+              collegeCode={collegeCode}
+              onCollegePlan={(sub) => {
+                setSubscriptions((prev) => ({ ...prev, college: sub }));
+                setCollegeCode("");
+                try { sessionStorage.removeItem("ibuddie-college-code"); } catch { /* private mode */ }
+                refreshUsage();
+              }}
               usageLine={usageLine}
               onOpenPlans={() => { setSettingsOpen(false); openPlans(); }}
               onCancelSubscription={handleCancelSubscription}
