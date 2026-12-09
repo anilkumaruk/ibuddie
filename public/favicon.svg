@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- iBuddie app icon: the tutor face from the loading screen. Full-bleed so it works as both
-       a regular and a maskable (Android adaptive) icon; the face sits inside the 80% safe zone. -->
-  <rect width="512" height="512" fill="#17140F"/>
-  <circle cx="256" cy="256" r="178" fill="#24201A"/>
-  <ellipse cx="196" cy="222" rx="24" ry="32" fill="#F2EFE7"/>
-  <ellipse cx="316" cy="222" rx="24" ry="32" fill="#F2EFE7"/>
-  <path d="M190 302 Q256 356 322 302" fill="none" stroke="#D4A017" stroke-width="22" stroke-linecap="round"/>
-</svg>

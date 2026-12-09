@@ -2,18 +2,15 @@ import { Crown, Plus, PanelLeftClose, Settings } from "lucide-react";
 import { NAV } from "../nav.js";
 import { T } from "../theme.js";
 import HistoryList from "./HistoryList.jsx";
+import { Wordmark } from "../brand.jsx";
 
 // Laptop sidebar (≥ 1024 px, REDESIGN_SPEC.md §3, page 12): logo + plan badge + collapse,
 // Doubt Desk pill, the grouped feature list, chat history with search, and the user row.
 
 const V = (name) => `var(--ibuddie-${name})`;
 
-export function Logo({ size = 20 }) {
-  return (
-    <span style={{ fontSize: size, fontWeight: 800, letterSpacing: "-0.02em", color: V("sidebar-text") }}>
-      i<span style={{ color: T.gold }}>Buddie</span>
-    </span>
-  );
+export function Logo({ height = 28 }) {
+  return <Wordmark height={height} />;
 }
 
 export function PlanBadge({ name, onClick }) {

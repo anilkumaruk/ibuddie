@@ -1,6 +1,7 @@
 import { Plus, X, PanelLeft, ChevronRight } from "lucide-react";
 import { NAV, groupOf } from "../nav.js";
 import { T } from "../theme.js";
+import { BrandIcon } from "../brand.jsx";
 import HistoryList from "./HistoryList.jsx";
 
 // Tablet navigation (640–1023 px, REDESIGN_SPEC.md §3, page 11): an icon rail with the five
@@ -13,7 +14,7 @@ export function Rail({ view, paneGroup, onGroup, invites, userName, onSettings, 
   const current = groupOf(view);
   return (
     <aside style={{ width: 76, flexShrink: 0, height: "100%", boxSizing: "border-box", background: V("nav-bg"), borderRight: `1px solid ${V("sidebar-border")}`, display: "flex", flexDirection: "column", alignItems: "center", padding: "16px 0 14px", gap: 6 }}>
-      <div style={{ fontSize: 19, fontWeight: 800, color: V("sidebar-text"), marginBottom: 10 }}>i<span style={{ color: T.gold }}>B</span></div>
+      <BrandIcon size={34} style={{ marginBottom: 10 }} />
       {NAV.map((g) => {
         const active = current === g.key;
         const open = paneGroup === g.key;

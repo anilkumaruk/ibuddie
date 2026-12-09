@@ -27,6 +27,7 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal } from "./PlanCards.jsx";
 import { IS_ANDROID_APP } from "./appMode.js";
+import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
 import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
 import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
@@ -2128,6 +2129,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           --ibuddie-nav-active-text: ${T.goldDark};
           --ibuddie-nav-pill-bg: ${T.ink};
           --ibuddie-nav-pill-text: ${T.paper};
+          --ibuddie-wordmark: url("/brand/ibuddie-wordmark-on-light.svg");
         }
         [data-ibuddie-theme="dark"] {
           --ibuddie-sidebar-bg: #201C15;
@@ -2141,6 +2143,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           --ibuddie-nav-active-text: #E0B24D;
           --ibuddie-nav-pill-bg: ${T.paper};
           --ibuddie-nav-pill-text: ${T.ink};
+          --ibuddie-wordmark: url("/brand/ibuddie-wordmark-on-dark.svg");
         }
         @media (max-width: 768px) {
           .ibuddie-main { padding-top: 12px !important; padding-left: 12px !important; padding-right: 12px !important; }
@@ -2196,7 +2199,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
               {bp === "mobile" && view === "doubt" ? (
-                <span style={{ fontSize: 21, fontWeight: 800, letterSpacing: "-0.02em", color: T.ink }}>i<span style={{ color: T.gold }}>Buddie</span></span>
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}><BrandIcon size={28} /><Wordmark height={24} /></span>
               ) : (
                 <span style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, color: T.ink3, letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {bp === "mobile" ? itemLabel(view) : `AI Mentor · ${itemLabel(view)}`}

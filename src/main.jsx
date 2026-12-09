@@ -4,7 +4,8 @@ import { BrowserRouter } from "react-router-dom";
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import App from "./App.jsx";
 import Login, { auth } from "./Login.jsx";
-import { ReactiveFace, AvatarKeyframes, INK } from "./AvatarWidget.jsx";
+import { Wordmark, BrandIcon } from "./brand.jsx";
+import { T } from "./theme.js";
 import "./index.css";
 import "./firebase";
 import { registerServiceWorker } from "./registerSW.js";
@@ -87,6 +88,7 @@ function Root() {
     setUser(null);
   }
 
+  // First-load screen in the T8 brand (iBuddie-Logo-Kit-T8): maroon, icon, wordmark, tagline.
   if (checkingSession) {
     return (
       <div
@@ -96,30 +98,17 @@ function Root() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          gap: 16,
-          background: "#F1F1EE",
+          gap: 18,
+          background: `linear-gradient(135deg, ${T.brand.maroonDeep}, ${T.brand.maroonBright})`,
           fontFamily: "system-ui, sans-serif",
-          color: "#8C7D6B",
-          fontSize: 14,
         }}
       >
-        <div
-          style={{
-            width: 84,
-            height: 84,
-            borderRadius: "50%",
-            background: INK,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: "0 10px 28px rgba(23,20,15,0.16)",
-            animation: "avatarBob 3.2s ease-in-out infinite",
-          }}
-        >
-          <ReactiveFace size={44} isSpeaking={false} />
+        <BrandIcon size={96} style={{ boxShadow: "0 12px 32px rgba(0,0,0,0.25)", animation: "brandPulse 2.4s ease-in-out infinite" }} />
+        <Wordmark height={40} onDark />
+        <div style={{ color: T.brand.cream, fontSize: 13, fontWeight: 600, letterSpacing: "0.08em", textAlign: "center", padding: "0 16px" }}>
+          ಕಲಿ · ಬೆಳೆ · ಗೆಲ್ಲು · LEARN · GROW · WIN
         </div>
-        <div>iBuddie is getting ready…</div>
-        <AvatarKeyframes />
+        <style>{"@keyframes brandPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }"}</style>
       </div>
     );
   }

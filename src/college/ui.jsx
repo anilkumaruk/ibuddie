@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { TriangleAlert, Clock, Copy, Check, RefreshCw, X } from "lucide-react";
+import { Wordmark } from "../brand.jsx";
 import { TEXT, MUTED, BORDER, PAPER, INK, GREEN, RED, RED_SOFT, RED_LINE, GOLD, BAR, card, fmtDate } from "./theme.js";
 
 // Shared building blocks for the student "My College" page and the staff portal.
@@ -7,7 +8,7 @@ import { TEXT, MUTED, BORDER, PAPER, INK, GREEN, RED, RED_SOFT, RED_LINE, GOLD, 
 export function BrandLogo({ size = 22, badge = "STAFF" }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      <span style={{ fontSize: size, fontWeight: 800, letterSpacing: "-0.02em", background: "linear-gradient(90deg, #F08A1C, #E8641B)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>iBuddie</span>
+      <Wordmark height={Math.round(size * 1.15)} />
       <span style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, border: `1px solid ${BORDER}`, background: "#FFFFFF", borderRadius: 6, padding: "2px 7px", letterSpacing: "0.06em" }}>{badge}</span>
     </span>
   );

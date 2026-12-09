@@ -1,8 +1,8 @@
 // iBuddie service worker. Deliberately small: it never caches the app or API responses (every
 // deploy must reach students at once). It only keeps an offline page, shown when a page load
 // fails because there's no connection. Required for the Android app (installable web app).
-const CACHE = "ibuddie-offline-v1";
-const OFFLINE = ["/offline.html", "/icons/icon-192.png"];
+const CACHE = "ibuddie-offline-v2";
+const OFFLINE = ["/offline.html", "/brand/pwa-icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE)).then(() => self.skipWaiting()));
