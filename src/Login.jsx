@@ -5,6 +5,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, signInAnonymously,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
 } from "firebase/auth";
+import { Wordmark, BrandIcon } from "./brand.jsx";
 
 // These values come from your Firebase project settings — see setup steps provided separately.
 const firebaseConfig = {
@@ -182,7 +183,8 @@ export default function Login({ onLogin, initialMode = "choice" }) {
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');`}</style>
       <div style={{ width: 380, background: "#FFFFFF", borderRadius: 20, padding: 32, boxShadow: "0 8px 30px rgba(30,20,80,0.08)" }}>
         <div style={{ textAlign: "center", marginBottom: 26 }}>
-          <span style={{ fontSize: 26, fontWeight: 800, color: "#211C42" }}>i<span style={{ color: ACCENT }}>Buddie</span></span>
+          <BrandIcon size={64} style={{ margin: "0 auto 12px" }} />
+          <Wordmark height={34} style={{ backgroundPosition: "center" }} />
           <div style={{ fontSize: 13, color: "#8B85AE", marginTop: 6 }}>Sign in to continue to your AI Mentor</div>
         </div>
 

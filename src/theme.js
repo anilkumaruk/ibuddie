@@ -18,6 +18,9 @@ export const T = {
     mono: "'IBM Plex Mono', ui-monospace, monospace",
   },
   shadow: { composer: "0 6px 24px rgba(23,20,15,.08)", device: "0 1px 2px rgba(0,0,0,.08)" },
+  // iBuddie T8 brand (iBuddie-Logo-Kit-T8). Maroon only for brand moments: the logo, the
+  // first-load screen, plan cards, the Pro badge and primary upgrade buttons.
+  brand: { maroon: "#7A1230", maroonDeep: "#4A0A1E", maroonBright: "#8E1537", cream: "#FFF3D6", gold: "#F5B800" },
 };
 
 // Subject tag colours: soft fill + strong text.

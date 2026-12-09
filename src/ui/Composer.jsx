@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, Camera, Mic, Phone, ArrowUp, ChevronDown, X, Loader2, Lock, Shapes } from "lucide-react";
 import { T } from "../theme.js";
+import { ModeBadge } from "../brand.jsx";
 
 // The floating ask box (REDESIGN_SPEC.md §4). Row 1: the question. Row 2: attach, camera, mic,
 // voice-language toggle and live call on the left; the model pill and the send button on the
 // right. It only renders — sending, voice input and uploads stay in App.jsx.
 
-const MODEL_DOT = { spark: T.gold, mind: T.plum };
 
 // options: [{ key, label, note, locked? }] — note is a line under the name ("3/10 left today");
 // a locked option shows a lock, and choosing it is App's cue to open the upgrade sheet.
@@ -23,7 +23,7 @@ export function ModelPill({ value, label, options, onSelect }) {
           background: T.card, border: `1px solid ${T.rule2}`, fontSize: 12, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
         }}
       >
-        <span style={{ width: 7, height: 7, borderRadius: "50%", background: MODEL_DOT[value] || T.ink3, flexShrink: 0 }} />
+        <ModeBadge mode={value} size={16} />
         <span style={{ maxWidth: 92, overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
         <ChevronDown size={13} color={T.ink3} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
       </button>
@@ -42,7 +42,7 @@ export function ModelPill({ value, label, options, onSelect }) {
                   background: o.key === value ? T.sunk : "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left",
                 }}
               >
-                <span style={{ width: 8, height: 8, borderRadius: "50%", background: MODEL_DOT[o.key] || T.ink3, flexShrink: 0 }} />
+                <ModeBadge mode={o.key} size={22} style={o.locked ? { opacity: 0.5 } : undefined} />
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: o.locked ? T.ink3 : T.ink }}>{o.label}</span>
                   {o.note && <span style={{ display: "block", fontSize: 11, color: T.ink3 }}>{o.note}</span>}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Crown, Check, X, Lock } from "lucide-react";
 import { planRank, FEATURE_IDS, allowanceText } from "../lib/plans.js";
 import { T } from "./theme.js";
+import { ModeBadge } from "./brand.jsx";
 import { BottomSheet, Button } from "./ui/kit.jsx";
 
 // Pricing cards for the student plans (lib/plans.js). Used by the app's upgrade screen and by
@@ -23,9 +24,12 @@ const TONES = {
 // limits the server enforces, ahead of the team-written features. Any not built yet go in
 // SOON_FEATURES and carry "Coming soon".
 const SOON_FEATURES = new Set();
+// iBuddie's named features get their brand badge instead of a tick.
+const FEATURE_BADGE = { fastDoubt: "spark", deepDoubt: "mind", viva: "voice", assistant: "genius" };
+
 function cardFeatures(plan) {
   const allowances = FEATURE_IDS.filter((k) => Number(plan.limits?.[k]) > 0)
-    .map((k) => ({ text: allowanceText(k, Number(plan.limits[k])), soon: SOON_FEATURES.has(k) }));
+    .map((k) => ({ text: allowanceText(k, Number(plan.limits[k])), soon: SOON_FEATURES.has(k), badge: FEATURE_BADGE[k] }));
   const [first, ...rest] = plan.features;
   // "Everything in Free" stays on top.
   return first && /^everything in /i.test(first.text) ? [first, ...allowances, ...rest] : [...allowances, ...plan.features];
@@ -49,7 +53,7 @@ export function PlanCard({ plan, action, compact }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1 }}>
         {cardFeatures(plan).map((f, i) => (
           <div key={i} style={{ display: "flex", gap: 7, fontSize: 12.5, color: f.soon ? MUTED : TEXT, lineHeight: 1.4 }}>
-            <Check size={13} color={f.soon ? "#C9C1B4" : tone.main} style={{ flexShrink: 0, marginTop: 2 }} />
+            {f.badge ? <ModeBadge mode={f.badge} size={15} style={{ marginTop: 1 }} /> : <Check size={13} color={f.soon ? "#C9C1B4" : tone.main} style={{ flexShrink: 0, marginTop: 2 }} />}
             <span>
               {f.text}
               {f.soon && <span style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 700, color: MUTED, border: `1px solid ${BORDER}`, borderRadius: 999, padding: "0 6px", whiteSpace: "nowrap" }}>Coming soon</span>}
@@ -117,7 +121,7 @@ function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClos
                   <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 10 }}>
                     {cardFeatures(p).filter((f) => !f.soon).slice(0, 4).map((f) => (
                       <div key={f.text} style={{ display: "flex", gap: 7, fontSize: 12.5, color: T.ink2 }}>
-                        <Check size={13} color={tone.main} style={{ flexShrink: 0, marginTop: 2 }} /> {f.text}
+                        {f.badge ? <ModeBadge mode={f.badge} size={15} style={{ marginTop: 1 }} /> : <Check size={13} color={tone.main} style={{ flexShrink: 0, marginTop: 2 }} />} {f.text}
                       </div>
                     ))}
                   </div>
