@@ -1,6 +1,7 @@
 import Razorpay from "razorpay";
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 import { r2DeletePrefix } from "../../lib/r2.js";
+import { releaseSeat } from "../../lib/licenseStore.js";
 
 // POST /api/account { action: "delete", confirm: "DELETE" } — a student deletes their own
 // iBuddie account (Settings → Privacy & Security). Google Play requires this in the app and
@@ -8,7 +9,8 @@ import { r2DeletePrefix } from "../../lib/r2.js";
 //   1. stops any Razorpay auto-renewal right away, so nothing is charged again,
 //   2. deletes everything stored for them: users/{uid} with its subcollections (chats,
 //      mock-test results, study plan, revision reviews), AI usage meters, practice history,
-//      their college membership (students only), their problem reports and the study
+//      their college membership (students only) and college-plan seat (given back to the
+//      college), their problem reports and the study
 //      diagrams they made (R2, studyImages/<uid>/),
 //   3. deletes the sign-in itself (Firebase Auth).
 // Staff of a college (admin/teacher) are refused: removing them would leave the college
@@ -72,10 +74,13 @@ async function deleteAccount(uid) {
     }
   }
 
+  // Give a college-plan seat back to the college (it paid for the seat, not the person).
+  await releaseSeat(adminDb, uid, { updateProfile: false });
+
   const reports = await adminDb.collection("feedback").where("uid", "==", uid).get();
   await Promise.all([
     adminDb.recursiveDelete(userRef),
-    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships"].map((c) => adminDb.collection(c).doc(uid).delete()),
+    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships", "licenseAttempts"].map((c) => adminDb.collection(c).doc(uid).delete()),
     ...reports.docs.map((d) => d.ref.delete()),
   ]);
 

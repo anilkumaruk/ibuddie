@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
   Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone,
-  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library,
+  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
@@ -19,6 +19,7 @@ import VideoStats from "./VideoStats.jsx";
 import Payments from "./Payments.jsx";
 import AiCosts from "./AiCosts.jsx";
 import Plans from "./Plans.jsx";
+import CollegePlans from "./CollegePlans.jsx";
 import ContentBank from "./ContentBank.jsx";
 
 // iBuddie admin panel (/admin/, served at admin.ibuddie.in). Google sign-in, then /api/admin
@@ -40,6 +41,7 @@ const PAGES = [
   { key: "overview", label: "Overview", icon: Home, component: Overview },
   { key: "users", label: "Users", icon: UsersIcon, component: Users },
   { key: "colleges", label: "Colleges", icon: School, component: Colleges, badge: "pendingColleges" },
+  { key: "college-plans", label: "College plans", icon: Ticket, component: CollegePlans },
   { key: "feedback", label: "Feedback", icon: Inbox, component: Feedback, badge: "openFeedback" },
   { key: "notices", label: "Notices", icon: Megaphone, component: Notices },
   { key: "content", label: "Content", icon: BookOpen, component: Content },

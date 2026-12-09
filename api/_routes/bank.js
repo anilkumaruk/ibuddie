@@ -17,6 +17,7 @@ import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
 import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
 import { usageKeyValid } from "../../lib/usageKey.js";
 import { mergePlans, planById, activePlanId } from "../../lib/plans.js";
+import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
 import {
   findChapter, indexDocId, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
@@ -68,7 +69,8 @@ async function serve(who, body) {
     const [seenSnap, userSnap] = await Promise.all([tx.get(seenRef), who.guest ? null : tx.get(adminDb.collection("users").doc(who.uid))]);
     const seenDoc = seenSnap.exists ? seenSnap.data() : {};
     const served = seenDoc.day?.key === today ? Number(seenDoc.day.served) || 0 : 0;
-    const plan = planById(plans, who.guest ? "free" : activePlanId(userSnap?.exists ? userSnap.data().subscriptions || {} : {}, now));
+    const subs = who.guest ? {} : await trustedSubscriptions(userSnap?.exists ? userSnap.data().subscriptions : {}, () => tx.get(adminDb.collection("licenseSeats").doc(who.uid)));
+    const plan = planById(plans, who.guest ? "free" : activePlanId(subs, now));
     const allowance = bankAllowance(plan, served);
     if (allowance === 0) return { status: 429, body: { code: "BANK_LIMIT", limit: plan.bankPracticePerDay, plan: plan.id } };
 
