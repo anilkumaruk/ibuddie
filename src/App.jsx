@@ -2495,6 +2495,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   label={MODES[selectedModel].label}
                   onSelect={selectMode}
                   options={modeOptions}
+                  compact={bp === "mobile"}
                 />
               }
             />

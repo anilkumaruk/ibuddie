@@ -10,7 +10,9 @@ import { ModeBadge } from "../brand.jsx";
 
 // options: [{ key, label, note, locked? }] — note is a line under the name ("3/10 left today");
 // a locked option shows a lock, and choosing it is App's cue to open the upgrade sheet.
-export function ModelPill({ value, label, options, onSelect }) {
+// compact (phones): logo + arrow only. The full pill doesn't fit next to the icons and the send
+// button on a ~360px screen and ended up covering the send button. The menu still shows names.
+export function ModelPill({ value, label, options, onSelect, compact }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ position: "relative" }}>
@@ -18,13 +20,15 @@ export function ModelPill({ value, label, options, onSelect }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={compact ? `Answer mode: ${label}` : undefined}
+        title={compact ? label : undefined}
         style={{
-          display: "inline-flex", alignItems: "center", gap: 6, height: 28, padding: "0 8px 0 10px", borderRadius: 999, maxWidth: "100%",
+          display: "inline-flex", alignItems: "center", gap: compact ? 3 : 6, height: compact ? 32 : 28, padding: compact ? "0 6px 0 8px" : "0 8px 0 10px", borderRadius: 999, maxWidth: "100%",
           background: T.card, border: `1px solid ${T.rule2}`, fontSize: 12, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
         }}
       >
         <ModeBadge mode={value} size={16} />
-        <span style={{ maxWidth: 92, overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+        {!compact && <span style={{ maxWidth: 92, overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>}
         <ChevronDown size={13} color={T.ink3} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
       </button>
       {open && (
