@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { signOut, onAuthStateChanged } from "firebase/auth";
+import { terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import App from "./App.jsx";
-import Login, { auth } from "./Login.jsx";
+import Login, { auth, db } from "./Login.jsx";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import { T } from "./theme.js";
 import "./index.css";
@@ -73,6 +74,16 @@ function Root() {
       console.error("Logout error:", e);
     }
     setUser(null);
+    // Remove this student's offline copy of their data (Login.jsx keeps one), so the next
+    // person to use this phone can't see it. The database can't be used after that, so the
+    // page reloads onto a fresh login screen.
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch (e) {
+      console.warn("Couldn't clear offline data:", e);
+    }
+    window.location.reload();
   }
 
   // A guest who ran out of free questions chose "Continue with Email" on the limit prompt.

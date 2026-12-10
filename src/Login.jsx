@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -19,7 +19,20 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// The student app keeps a copy of its Firestore data on the device, so past chats, the study
+// plan and progress still open offline. The admin and staff pages don't: they're often used on
+// shared college computers, where student data shouldn't stay behind.
+const keepOffline = typeof window !== "undefined" && !/^\/(admin|staff)(\/|$)/.test(window.location.pathname) && window.location.hostname !== "admin.ibuddie.in";
+function makeDb() {
+  if (!keepOffline) return getFirestore(app);
+  try {
+    return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (e) {
+    console.warn("Offline Firestore cache unavailable:", e);
+    return getFirestore(app);
+  }
+}
+export const db = makeDb();
 const ACCENT = "#6D5AE6";
 
 // The one and only Google sign-in path. Exported so the guest-limit prompt inside the app
