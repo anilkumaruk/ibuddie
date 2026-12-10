@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import { doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, deleteDoc, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { db, signInWithGooglePopup } from "./Login.jsx";
+import { useOnline } from "./useOnline.js";
+
+const OFFLINE_BAR = 22; // height of the "You're offline" bar; the app moves down by this much
 import { authHeaders } from "./apiAuth.js";
 import {
   GUEST_FREE_QUESTIONS, GUEST_LIMIT_TITLE, GUEST_LIMIT_SUBTITLE, GUEST_REMAINING_HEADER,
@@ -343,6 +346,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // Navigation shell (REDESIGN_SPEC.md §2–3). bp picks the shell: bottom tabs on mobile, an
   // icon rail + list pane on tablet, the grouped sidebar on laptop.
   const bp = useBreakpoint();
+  const online = useOnline();
   const viewport = useVisualViewport();
   const wideDesk = useMinWidth(1280); // Doubt Desk context panel (REDESIGN_SPEC.md §7)
   const keyboardUp = bp === "mobile" && viewport.keyboardOpen; // shrink above the keyboard, hide the tab bar
@@ -1542,7 +1546,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
 
   async function sendMessage(overrideQuestion, displayText) {
     const question = (overrideQuestion ?? input).trim();
-    if ((!question && !attachedImage) || loading) return;
+    if ((!question && !attachedImage) || loading || !online) return;
     if (question.length > MAX_QUESTION_CHARS) {
       alert(`Please keep your question under ${MAX_QUESTION_CHARS.toLocaleString("en-IN")} characters.`);
       return;
@@ -2133,7 +2137,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
   }
 
   return (
-    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ ...(keyboardUp ? { height: viewport.height } : null), width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
+    <div data-ibuddie-theme={theme} className="ibuddie-root" style={{ ...(keyboardUp ? { height: viewport.height } : null), ...(online ? null : { paddingTop: OFFLINE_BAR, boxSizing: "border-box" }), width: "100%", display: "flex", background: "var(--ibuddie-sidebar-bg)", backgroundImage: "linear-gradient(var(--ibuddie-sidebar-border) 1px, transparent 1px), linear-gradient(90deg, var(--ibuddie-sidebar-border) 1px, transparent 1px)", backgroundSize: "32px 32px", fontFamily: "'Inter', system-ui, sans-serif", overflow: "hidden" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         ::placeholder { color: ${T.ink3}; }
@@ -2215,6 +2219,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         </>
       )}
       {bp === "mobile" && !keyboardUp && <TabBar view={view} onTab={onTab} invites={collegeInvites} />}
+      {!online && (
+        <div role="status" style={{ position: "fixed", top: 0, left: 0, right: 0, height: OFFLINE_BAR, lineHeight: `${OFFLINE_BAR}px`, zIndex: 70, textAlign: "center", padding: "0 10px", background: T.ink, color: T.paper, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>
+          You're offline · Formulas and past chats still work
+        </div>
+      )}
       {bp === "mobile" && historyOpen && <HistorySheet onClose={() => setHistoryOpen(false)} history={historyProps} />}
 
       {/* Main */}
@@ -2472,9 +2481,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               value={input}
               onChange={setInput}
               onKeyDown={handleKeyDown}
-              placeholder={subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
+              placeholder={!online ? "You're offline. Connect to the internet to ask a doubt." : subject === "general" ? "Type any question…" : `Type your ${currentSubject.label.toLowerCase()} doubt here…`}
               onSend={() => sendMessage()}
-              canSend={!loading && Boolean(input.trim() || attachedImage)}
+              canSend={online && !loading && Boolean(input.trim() || attachedImage)}
               sending={loading}
               attachment={attachedImage}
               onRemoveAttachment={() => setAttachedImage(null)}

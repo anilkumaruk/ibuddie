@@ -1,5 +1,5 @@
-// The service worker (public/sw.js) only serves an offline page when there's no network; it
-// never caches the app or the API. Registered after load so it doesn't slow the first paint.
+// The service worker (public/sw.js) keeps a copy of the student app so it opens offline; page
+// loads stay network-first, so online visits always get the newest deploy. Registered after load.
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
   window.addEventListener("load", () => {
