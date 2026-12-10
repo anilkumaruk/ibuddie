@@ -1,16 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { initializeApp } from "firebase/app";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, signInWithCredential,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
 } from "firebase/auth";
 import { Wordmark, BrandIcon } from "./brand.jsx";
+import { startOneTap } from "./googleOneTap.js";
 
 // These values come from your Firebase project settings — see setup steps provided separately.
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  // On ai.ibuddie.in the Google sign-in page is served from our own domain (vercel.json
+  // proxies /__/auth/* to Firebase), so students never see ibuddie-f5585.firebaseapp.com.
+  authDomain: typeof window !== "undefined" && window.location.hostname === "ai.ibuddie.in"
+    ? "ai.ibuddie.in"
+    : import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
@@ -53,6 +58,28 @@ export default function Login({ onLogin, initialMode = "choice" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const onLoginRef = useRef(onLogin);
+  onLoginRef.current = onLogin;
+
+  // Google's in-app sign-in sheet, shown on the first login screen. The button below
+  // stays as the fallback (popup) if the sheet is closed or not available.
+  useEffect(() => {
+    if (mode !== "choice") return undefined;
+    return startOneTap(async (idToken) => {
+      setError("");
+      setBusy(true);
+      try {
+        const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+        onLoginRef.current({ name: result.user.displayName, uid: result.user.uid, method: "google" });
+      } catch (e) {
+        console.error("Google One Tap error:", e.code, e.message);
+        setError(`Google sign-in failed: ${e.code || e.message}`);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }, [mode]);
 
   async function handleGoogleLogin() {
     setError("");
