@@ -61,8 +61,10 @@ export default async function handler(req, context) {
 
   // Verifies the student's ID token, refuses over-limit / too-fast requests before any AI
   // tokens are spent, and handles guests' lifetime allowance.
+  const t0 = Date.now();
   const g = await gate(req, feature, context);
   if (g.response) return g.response;
+  const gateMs = Date.now() - t0;
 
   let transcript = null;
   if (audio != null) {
@@ -78,7 +80,11 @@ export default async function handler(req, context) {
   // Viva runs on the vivaGrade route (Haiku, spec §1) whatever mode is picked. Every call's
   // tokens go to the cost log (spec §7) once the answer has streamed.
   const route = viva ? "vivaGrade" : mode.route;
+  const t1 = Date.now();
   const response = await streamFromClaude(route, question, systemPrompt, image, history, g.logUsage);
+  // Time to the AI's response headers (its answer is streaming from here on). Visible in the
+  // browser's Network tab, so the wait can be measured on real doubts.
+  const timing = `gate;dur=${gateMs}, model;dur=${Date.now() - t1}`;
 
   // Nothing is counted until this point, so a failed AI request is free.
   if (!response.ok) return busy(response.status);
@@ -86,19 +92,29 @@ export default async function handler(req, context) {
     if (transcript == null) return response;
     const headers = new Headers(response.headers);
     headers.set("X-Transcript", encodeURIComponent(transcript));
+    headers.set("Server-Timing", timing);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
-  const spent = await g.commit();
   const headers = new Headers(response.headers);
+  headers.set("Server-Timing", timing);
   if (g.guest) {
+    // A guest's last free question is decided by the commit, so wait for it.
+    const spent = await g.commit();
     // Lost a race with a question sent at the same moment — the last one is already spent.
     if (!spent.granted) {
       response.body?.cancel().catch(() => {});
       return json({ error: GUEST_LIMIT_CODE, title: GUEST_LIMIT_TITLE, subtitle: GUEST_LIMIT_SUBTITLE, remaining: 0 }, 403);
     }
     headers.set(GUEST_REMAINING_HEADER, String(spent.remaining ?? 0));
-  } else if (feature !== UNMETERED && typeof g.remaining === "number") {
+  } else {
+    // Signed-in students: the answer starts streaming now and the use is recorded alongside
+    // it, instead of the student waiting for a second round trip to /api/usage first. commit()
+    // never throws, and a failed commit already served the answer (see lib/ai/gate.js).
+    const committing = g.commit();
+    if (context?.waitUntil) context.waitUntil(committing);
+  }
+  if (!g.guest && feature !== UNMETERED && typeof g.remaining === "number") {
     headers.set("X-Usage-Remaining", String(Math.max(0, g.remaining - 1)));
     headers.set("X-Usage-Feature", g.charge || feature);
   }
