@@ -48,7 +48,9 @@ export async function signInWithGooglePopup() {
   return signInWithPopup(auth, provider);
 }
 
-export default function Login({ onLogin, initialMode = "choice" }) {
+// `asSheet`: shown as a popup over the home page for a visitor who hasn't signed in yet
+// (main.jsx). `onClose` lets them dismiss it and look around first.
+export default function Login({ onLogin, initialMode = "choice", asSheet = false, onClose }) {
   const [mode, setMode] = useState(initialMode); // choice | phone | otp | email
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -61,6 +63,14 @@ export default function Login({ onLogin, initialMode = "choice" }) {
 
   const onLoginRef = useRef(onLogin);
   onLoginRef.current = onLogin;
+
+  // Esc closes the popup version.
+  useEffect(() => {
+    if (!asSheet || !onClose) return;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [asSheet, onClose]);
 
   // Google's in-app sign-in sheet, shown on the first login screen. The button below
   // stays as the fallback (popup) if the sheet is closed or not available.
@@ -197,9 +207,28 @@ export default function Login({ onLogin, initialMode = "choice" }) {
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#F4F5FA", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');`}</style>
-      <div style={{ width: 380, background: "#FFFFFF", borderRadius: 20, padding: 32, boxShadow: "0 8px 30px rgba(30,20,80,0.08)" }}>
+    <div
+      onClick={asSheet && onClose ? (e) => { if (e.target === e.currentTarget) onClose(); } : undefined}
+      style={asSheet
+        ? { position: "fixed", inset: 0, zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(20,16,40,0.45)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", fontFamily: "'Inter', system-ui, sans-serif", animation: "loginSheetIn 0.25s ease-out" }
+        : { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#F4F5FA", fontFamily: "'Inter', system-ui, sans-serif" }}
+    >
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'); @keyframes loginSheetIn { from { opacity: 0; } to { opacity: 1; } }`}</style>
+      <div
+        role={asSheet ? "dialog" : undefined}
+        aria-modal={asSheet ? "true" : undefined}
+        aria-label={asSheet ? "Sign in" : undefined}
+        style={{ position: "relative", width: 380, maxWidth: "100%", boxSizing: "border-box", maxHeight: asSheet ? "calc(100dvh - 32px)" : undefined, overflowY: asSheet ? "auto" : undefined, background: "#FFFFFF", borderRadius: 20, padding: 32, boxShadow: asSheet ? "0 16px 48px rgba(20,16,40,0.28)" : "0 8px 30px rgba(30,20,80,0.08)" }}
+      >
+        {asSheet && onClose && (
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            style={{ position: "absolute", top: 12, right: 12, width: 32, height: 32, borderRadius: 16, border: "none", background: "#F4F5FA", color: "#5C5680", fontSize: 18, lineHeight: "32px", cursor: "pointer", padding: 0 }}
+          >
+            ×
+          </button>
+        )}
         <div style={{ textAlign: "center", marginBottom: 26 }}>
           <BrandIcon size={64} style={{ margin: "0 auto 12px" }} />
           <Wordmark height={34} style={{ backgroundPosition: "center" }} />
