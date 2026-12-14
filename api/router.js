@@ -23,6 +23,7 @@ const ROUTES = {
   feedback: () => import("./_routes/feedback.js"),
   "guest-quota": () => import("./_routes/guest-quota.js"),
   "lesson-videos": () => import("./_routes/lesson-videos.js"),
+  ncert: () => import("./_routes/ncert.js"),
   public: () => import("./_routes/public.js"),
   "send-otp": () => import("./_routes/send-otp.js"),
   usage: () => import("./_routes/usage.js"),
