@@ -6,7 +6,8 @@ import {
   GUEST_REMAINING_HEADER,
 } from "../lib/guestQuota.js";
 import { callModel } from "../lib/ai/callModel.js";
-import { gate, json, busy } from "../lib/ai/gate.js";
+import { gate, json, busy, fetchNcert } from "../lib/ai/gate.js";
+import { formatSections, NCERT_INSTRUCTION, NCERT_SUBJECTS } from "../lib/ncert.js";
 import { transcribe, AUDIO_MIME_TYPES } from "../lib/ai/gemini.js";
 import { MAX_QUESTION_CHARS, UNMETERED } from "../lib/usage.js";
 
@@ -28,7 +29,7 @@ export default async function handler(req, context) {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const body = await req.json().catch(() => ({}));
-  const { systemPrompt = "", image, audio, kind } = body;
+  const { systemPrompt = "", image, audio, kind, subject } = body;
   const history = cleanHistory(body.history);
   let { question = "" } = body;
   const modeKey = MODES[body.mode] ? body.mode : LEGACY_MODE[body.mode] || LEGACY_MODE[body.model] || "spark";
@@ -62,9 +63,16 @@ export default async function handler(req, context) {
   // Verifies the student's ID token, refuses over-limit / too-fast requests before any AI
   // tokens are spent, and handles guests' lifetime allowance.
   const t0 = Date.now();
+  // NCERT grounding (lib/ncert.js), switched on with NCERT_GROUNDING. Looked up alongside the
+  // allowance check so it adds no wait of its own; skipped for viva turns and photo-only doubts.
+  const ncertOn = /^(1|true|on|yes)$/i.test(String(process.env.NCERT_GROUNDING || "").trim());
+  const wantNcert = ncertOn && !viva && NCERT_SUBJECTS.includes(subject) && question.trim().length >= 8 && Boolean(req.headers.get("authorization"));
+  const ncertLookup = wantNcert ? fetchNcert(req, { question, subject }) : Promise.resolve([]);
   const g = await gate(req, feature, context);
   if (g.response) return g.response;
   const gateMs = Date.now() - t0;
+  const ncert = await ncertLookup;
+  const ncertMs = Date.now() - t0;
 
   let transcript = null;
   if (audio != null) {
@@ -81,10 +89,18 @@ export default async function handler(req, context) {
   // tokens go to the cost log (spec §7) once the answer has streamed.
   const route = viva ? "vivaGrade" : mode.route;
   const t1 = Date.now();
-  const response = await streamFromClaude(route, question, systemPrompt, image, history, g.logUsage);
+  const reference = formatSections(ncert);
+  const response = await streamFromClaude(
+    route,
+    reference ? `${reference}\n\nStudent's doubt:\n${question}` : question,
+    wantNcert ? `${systemPrompt}\n\n${NCERT_INSTRUCTION}` : systemPrompt,
+    image,
+    history,
+    g.logUsage
+  );
   // Time to the AI's response headers (its answer is streaming from here on). Visible in the
   // browser's Network tab, so the wait can be measured on real doubts.
-  const timing = `gate;dur=${gateMs}, model;dur=${Date.now() - t1}`;
+  const timing = `gate;dur=${gateMs}, ncert;dur=${ncertMs};desc="${ncert.length} sections", model;dur=${Date.now() - t1}`;
 
   // Nothing is counted until this point, so a failed AI request is free.
   if (!response.ok) return busy(response.status);
