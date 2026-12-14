@@ -14,6 +14,43 @@ import { cleanName } from "../lib/userName.js";
 
 registerServiceWorker();
 
+// Someone who hasn't signed in sees the real home page first, and the login opens as a popup
+// over it a moment later. They can close it and look around, but every tap or text box in
+// the app needs an account, so it brings the login straight back. The visitor counts as a
+// guest inside App (uid null), which switches off every read and write of a profile.
+const VISITOR = { uid: null, isGuest: true, isVisitor: true, name: "" };
+const LOGIN_POPUP_DELAY_MS = 900;
+
+function VisitorHome({ loginMode, onLogin }) {
+  const [loginOpen, setLoginOpen] = useState(false);
+  // An explicit mode (a guest who chose "Continue with Email") opens the form at once.
+  useEffect(() => {
+    if (loginMode !== "choice") { setLoginOpen(true); return; }
+    const t = setTimeout(() => setLoginOpen(true), LOGIN_POPUP_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [loginMode]);
+
+  function askToSignIn(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "focus") e.target.blur?.();
+    setLoginOpen(true);
+  }
+
+  return (
+    <>
+      <div
+        aria-hidden={loginOpen ? "true" : undefined}
+        onClickCapture={askToSignIn}
+        onFocusCapture={(e) => { if (e.target.matches?.("input, textarea, select, [contenteditable='true']")) askToSignIn(e); }}
+      >
+        <App user={VISITOR} onLogout={() => setLoginOpen(true)} onExitGuest={() => setLoginOpen(true)} onNameChange={() => {}} />
+      </div>
+      {loginOpen && <Login asSheet onClose={() => setLoginOpen(false)} onLogin={onLogin} initialMode={loginMode} />}
+    </>
+  );
+}
+
 function Root() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -127,7 +164,7 @@ function Root() {
 
   return user
     ? <App user={user} onLogout={handleLogout} onExitGuest={handleExitGuest} onNameChange={(name) => setUser((u) => (u ? { ...u, name } : u))} />
-    : <Login onLogin={(u) => setUser({ ...u, name: cleanName(u?.name) })} initialMode={loginMode} />;
+    : <VisitorHome loginMode={loginMode} onLogin={(u) => setUser({ ...u, name: cleanName(u?.name) })} />;
 }
 
 // App.jsx owns the actual module -> URL mapping (see VIEW_TO_PATH/SEGMENT_TO_VIEW there) and

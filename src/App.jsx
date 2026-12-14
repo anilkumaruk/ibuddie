@@ -275,6 +275,14 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // mock / study plan allowance pays for one with a Spark doubt.
   const chargeOf = (feature) =>
     usage?.charges?.[feature] || ((feature === "mockTestLive" || feature === "studyPlan") && featureLimit(currentPlan, feature) === 0 ? "fastDoubt" : feature);
+  // Guest allowance. The server (api/ask.js + api/guest-quota.js) is the authority; this is
+  // only so the prompt appears instantly instead of after a wasted round trip. It's seeded
+  // optimistically and then corrected by the X-Guest-Remaining header on every answer.
+  // (Declared before usageCardFor, which reads guestRemaining while rendering.)
+  const [guestRemaining, setGuestRemaining] = useState(GUEST_FREE_QUESTIONS);
+  const [guestLimitOpen, setGuestLimitOpen] = useState(false);
+  const [guestGoogleBusy, setGuestGoogleBusy] = useState(false);
+  const [guestLimitError, setGuestLimitError] = useState("");
   const remainingOf = (feature) => {
     const m = meterFor(feature);
     return m ? m.remaining : featureLimit(currentPlan, feature);
@@ -282,7 +290,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // { remaining, limit, modelLabel, periodWord } for the usage cards on the Doubt Desk.
   const usageCardFor = (modeKey) => {
     const mode = MODES[modeKey] || MODES.spark;
-    if (isGuest) return { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free", periodWord: "" };
+    if (isGuest && !authUser?.isVisitor) return { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free", periodWord: "" };
     if (!mode.feature) return { remaining: Infinity, limit: Infinity, modelLabel: mode.label, periodWord: "" };
     const m = meterFor(mode.feature);
     const limit = m ? m.limit : featureLimit(currentPlan, mode.feature);
@@ -315,13 +323,6 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const [badges, setBadges] = useState([]); // array of earned badge ids
   const [newBadgeToast, setNewBadgeToast] = useState(null); // badge just earned, shown briefly
   const [achievementsOpen, setAchievementsOpen] = useState(false);
-  // Guest allowance. The server (api/ask.js + api/guest-quota.js) is the authority; this is
-  // only so the prompt appears instantly instead of after a wasted round trip. It's seeded
-  // optimistically and then corrected by the X-Guest-Remaining header on every answer.
-  const [guestRemaining, setGuestRemaining] = useState(GUEST_FREE_QUESTIONS);
-  const [guestLimitOpen, setGuestLimitOpen] = useState(false);
-  const [guestGoogleBusy, setGuestGoogleBusy] = useState(false);
-  const [guestLimitError, setGuestLimitError] = useState("");
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [drawing, setDrawing] = useState(false); // a study diagram is being made
   const [upgradeReason, setUpgradeReason] = useState(""); // why the plans screen opened, shown at its top
@@ -1444,7 +1445,8 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // what's actually left — a returning guest then sees the prompt straight away instead of
   // after one wasted question.
   useEffect(() => {
-    if (!isGuest) return;
+    // A visitor (not signed in at all, see main.jsx) has no session to ask about.
+    if (!isGuest || authUser?.isVisitor) return;
     let cancelled = false;
     (async () => {
       try {
