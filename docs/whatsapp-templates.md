@@ -8,7 +8,7 @@ Variables are written `{{1}}`, `{{2}}`…; Meta asks for a sample value for each
 
 ---
 
-## 1. `ibuddie_welcome` — Category: **Utility**
+## 1. `ibuddie_welcome` — Category: **Marketing** (Meta rejects Utility for this text)
 
 Sent once when a student turns on WhatsApp updates in Settings.
 
@@ -23,7 +23,7 @@ Reply STOP to stop these messages.
 ```
 Sample: `{{1}}` = Anil
 
-## 2. `ibuddie_parent_welcome` — Category: **Utility**
+## 2. `ibuddie_parent_welcome` — Category: **Marketing** (Meta rejects Utility for this text)
 
 Sent once to a parent when a student adds them for the weekly report.
 
@@ -36,7 +36,7 @@ Reply STOP to stop these messages.
 ```
 Sample: `{{1}}` = Anil
 
-## 3. `ibuddie_weekly_report` — Category: **Utility**
+## 3. `ibuddie_weekly_report` — Category: **Marketing** (Meta rejects Utility for this text)
 
 Sent every Sunday at 7 pm IST to parents (and from Admin → WhatsApp → Send now).
 
@@ -74,9 +74,9 @@ Sample: `{{1}}` = KCET 2027 registration is open. Watch the new Physics lessons 
 |---|---|
 | `WHATSAPP_TOKEN` | Permanent access token from Meta (System user → Generate token, with `whatsapp_business_messaging` permission). **Secret.** |
 | `CRON_SECRET` | Any long random text. Vercel sends it to the Sunday job so nobody else can trigger it. **Secret.** |
-| `WHATSAPP_PHONE_ID` | Optional — defaults to 1484403364760030. |
+| `WHATSAPP_PHONE_ID` | 1519891404542710 (set in Vercel). |
 
 ## Costs (Meta, India, approx.)
 
-Utility messages ≈ ₹0.12 each, marketing (announcements) ≈ ₹0.80 each. Meta bills the card
+All four templates are Marketing (Meta would not accept Utility), so each message ≈ ₹0.80. Meta bills the card
 on your WhatsApp Business account.
