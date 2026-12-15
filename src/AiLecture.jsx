@@ -25,13 +25,18 @@ const GREEN = T.green;
 
 const YEARS = [{ value: "2nd", label: "2nd PUC" }, { value: "1st", label: "1st PUC" }];
 
-export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral, onAsk }) {
+export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral, onAsk, onLocked }) {
   const [pucYear, setPucYear] = useState("2nd"); // matches the default used by Mock Test / PYQ Bank / Formula Bank
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(() => new Set()); // chapter numbers expanded by the student
   const [videoLessons, setVideoLessons] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [activeVideo, setActiveVideo] = useState(null); // lesson code being watched
+  // A guest gets one preview lesson per subject; the server sends the rest `locked`.
+  function play(code) {
+    if (videoLessons.find((l) => l.code === code)?.locked) onLocked?.();
+    else setActiveVideo(code);
+  }
 
   // Video lessons for this subject. Also called by the player when a presigned URL expires.
   async function loadVideoLessons() {
@@ -112,7 +117,7 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
           lessons={playlist}
           code={activeVideo}
           onBack={() => setActiveVideo(null)}
-          onSelect={setActiveVideo}
+          onSelect={play}
           onRefresh={loadVideoLessons}
           wide={bp === "laptop"}
           onAsk={onAsk}
@@ -184,7 +189,7 @@ export default function AiLecture({ bp, subject, subjects, onSubject, isGeneral,
 
                         {expanded && (
                           <div style={{ borderTop: `1px solid ${BORDER}` }}>
-                            {ch.topics.map((t) => <TopicRow key={t.code} chapterNo={ch.no} topic={t} loaded={loaded} onPlay={setActiveVideo} />)}
+                            {ch.topics.map((t) => <TopicRow key={t.code} chapterNo={ch.no} topic={t} loaded={loaded} onPlay={play} />)}
                           </div>
                         )}
                       </div>

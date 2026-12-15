@@ -26,7 +26,20 @@ export function PlanBadge({ name, onClick }) {
   );
 }
 
-export function UserRow({ user, onSettings }) {
+export function UserRow({ user, onSettings, onSignIn }) {
+  // Not signed in yet: no made-up profile, just a way in.
+  if (user.signedOut) {
+    return (
+      <div style={{ padding: "10px 6px 2px", borderTop: `1px solid ${V("sidebar-border")}` }}>
+        <button
+          onClick={onSignIn}
+          style={{ width: "100%", padding: "11px 0", borderRadius: 12, border: "none", background: T.ink, color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+        >
+          Sign in
+        </button>
+      </div>
+    );
+  }
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 6px 2px", borderTop: `1px solid ${V("sidebar-border")}` }}>
       <div style={{ width: 34, height: 34, borderRadius: "50%", background: T.goldSoft, color: T.goldDark, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>
@@ -64,7 +77,7 @@ function NavRow({ item, active, dot, onClick }) {
 
 const groupLabel = { fontFamily: T.font.mono, fontSize: 10, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: V("sidebar-muted"), padding: "12px 10px 4px" };
 
-export default function Sidebar({ view, onGo, onNewChat, onCollapse, plan, onPlan, invites, user, onSettings, history }) {
+export default function Sidebar({ view, onGo, onNewChat, onCollapse, plan, onPlan, invites, user, onSettings, onSignIn, history }) {
   const doubt = NAV[0].items[0];
   return (
     <aside style={{ width: 264, flexShrink: 0, height: "100%", boxSizing: "border-box", background: V("nav-bg"), borderRight: `1px solid ${V("sidebar-border")}`, display: "flex", flexDirection: "column", padding: "18px 12px 12px" }}>
@@ -108,7 +121,7 @@ export default function Sidebar({ view, onGo, onNewChat, onCollapse, plan, onPla
       </div>
       </div>
 
-      <UserRow user={user} onSettings={onSettings} />
+      <UserRow user={user} onSettings={onSettings} onSignIn={onSignIn} />
     </aside>
   );
 }

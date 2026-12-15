@@ -3,7 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, signInWithCredential,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, signInAnonymously,
 } from "firebase/auth";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import { startOneTap } from "./googleOneTap.js";
@@ -50,7 +50,9 @@ export async function signInWithGooglePopup() {
 
 // `asSheet`: shown as a popup over the home page for a visitor who hasn't signed in yet
 // (main.jsx). `onClose` lets them dismiss it and look around first.
-export default function Login({ onLogin, initialMode = "choice", asSheet = false, onClose }) {
+// `onTryFree`: offered to a visitor — start a guest session (Firebase anonymous) with the
+// guest allowance of free doubts instead of signing in now.
+export default function Login({ onLogin, initialMode = "choice", asSheet = false, onClose, onTryFree }) {
   const [mode, setMode] = useState(initialMode); // choice | phone | otp | email
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -267,7 +269,16 @@ export default function Login({ onLogin, initialMode = "choice", asSheet = false
             >
               Continue with Email
             </button>
-
+            {onTryFree && (
+              <button
+                type="button"
+                onClick={onTryFree}
+                disabled={busy}
+                style={{ width: "100%", marginTop: 14, background: "none", border: "none", padding: 4, fontFamily: "inherit", fontSize: 13.5, fontWeight: 600, color: "#5C5680", textDecoration: "underline", textUnderlineOffset: 3, cursor: busy ? "default" : "pointer" }}
+              >
+                Try 2 free doubts first
+              </button>
+            )}
           </>
         )}
 
@@ -362,4 +373,10 @@ export default function Login({ onLogin, initialMode = "choice", asSheet = false
       </div>
     </div>
   );
+}
+// A guest session for someone who wants to try iBuddie before signing up. The server holds
+// it to the guest allowance (lib/guestQuota.js), after which the app asks them to sign in.
+export async function startGuestSession() {
+  const result = await signInAnonymously(auth);
+  return { uid: result.user.uid, name: "Guest", isGuest: true, method: "guest" };
 }
