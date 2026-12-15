@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutGrid, User, GraduationCap, Palette, Bell, BrainCircuit, BookOpen, Target, AudioLines, CreditCard,
   ShieldCheck, CircleHelp, Sparkles, Sun, Moon, X, Crown, ChevronRight, Flame, Trophy, Zap, LogOut, Trash2,
-  MessageSquareWarning, Inbox, Check, School,
+  MessageSquareWarning, Inbox, Check, School, MessageCircle,
 } from "lucide-react";
 import { updateProfile } from "firebase/auth";
 import { auth } from "./Login.jsx";
@@ -10,6 +10,7 @@ import { cleanName, NAME_MAX } from "../lib/userName.js";
 import { NoticeCard } from "./NoticeBanner.jsx";
 import { callCollege } from "./collegeApi.js";
 import { IS_ANDROID_APP } from "./appMode.js";
+import { authHeaders } from "./apiAuth.js";
 
 // Full-screen Settings: a section list on the left, the chosen section on the right. Every
 // control here changes the real app setting straight away (there's no separate Save step).
@@ -357,9 +358,10 @@ function Appearance({ c, theme, setTheme }) {
   );
 }
 
-function Notifications({ c, notices, supportUnread, onReport }) {
+function Notifications({ c, notices, supportUnread, onReport, isGuest }) {
   return (
     <>
+      {!isGuest && <WhatsAppUpdates c={c} />}
       <Card c={c} icon={Bell} title="Announcements" desc={notices.length ? "What the iBuddie team is telling students right now." : "No announcements right now."}>
         {notices.map((n) => <div key={n.id} style={{ marginBottom: 8 }}><NoticeCard notice={n} compact /></div>)}
       </Card>
@@ -584,6 +586,69 @@ function Help({ c, onReport, supportUnread }) {
         {supportUnread && <span style={{ width: 8, height: 8, borderRadius: "50%", background: c.accent }} />}
         <ChevronRight size={16} color={c.muted} />
       </Row>
+    </Card>
+  );
+}
+
+// WhatsApp updates: the student's own number (welcome + announcements) and a parent's number
+// for the Sunday report. Saved server-side (api/_routes/whatsapp.js), only with consent ticked.
+async function callWhatsApp(body) {
+  const res = await fetch("/api/whatsapp", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeaders()) }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Couldn't reach iBuddie. Please try again.");
+  return data;
+}
+
+function WhatsAppUpdates({ c }) {
+  const [f, setF] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    callWhatsApp({ action: "get" })
+      .then((d) => { setF(d); setSaved(d); })
+      .catch(() => setF({ studentPhone: "", studentOptIn: false, parentPhone: "", parentOptIn: false }));
+  }, []);
+  if (!f) return null;
+  const changed = JSON.stringify(f) !== JSON.stringify(saved);
+  const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setMsg(null); };
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const d = await callWhatsApp({ action: "save", ...f });
+      setF(d);
+      setSaved(d);
+      setMsg({ ok: true, text: "Saved." });
+    } catch (e) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const field = { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: `1px solid ${c.border}`, background: c.bg || "transparent", color: "inherit", fontSize: 14, fontFamily: "inherit", marginTop: 6 };
+  return (
+    <Card c={c} icon={MessageCircle} title="WhatsApp updates" desc="Get iBuddie news on WhatsApp, and send your parent a short report every Sunday.">
+      <div style={{ padding: "10px 4px", borderTop: `1px solid ${c.border}` }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Your WhatsApp number</div>
+        <input value={f.studentPhone} onChange={(e) => set("studentPhone", e.target.value)} placeholder="10-digit mobile number" inputMode="tel" style={field} />
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, marginTop: 8, color: c.muted }}>
+          <input type="checkbox" checked={f.studentOptIn} onChange={(e) => set("studentOptIn", e.target.checked)} style={{ marginTop: 2 }} />
+          Send me iBuddie updates on WhatsApp. I can turn this off any time.
+        </label>
+      </div>
+      <div style={{ padding: "10px 4px", borderTop: `1px solid ${c.border}` }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Parent's WhatsApp number</div>
+        <input value={f.parentPhone} onChange={(e) => set("parentPhone", e.target.value)} placeholder="10-digit mobile number" inputMode="tel" style={field} />
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, marginTop: 8, color: c.muted }}>
+          <input type="checkbox" checked={f.parentOptIn} onChange={(e) => set("parentOptIn", e.target.checked)} style={{ marginTop: 2 }} />
+          My parent agrees to get a weekly WhatsApp report of my doubts, tests, scores and streak.
+        </label>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+        <Btn c={c} onClick={save} disabled={busy || !changed}>{busy ? "Saving…" : "Save"}</Btn>
+        {msg && <span style={{ fontSize: 12.5, color: msg.ok ? c.accent : "#C2410C" }}>{msg.text}</span>}
+      </div>
     </Card>
   );
 }

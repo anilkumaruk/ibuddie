@@ -28,6 +28,7 @@ const ROUTES = {
   "send-otp": () => import("./_routes/send-otp.js"),
   usage: () => import("./_routes/usage.js"),
   "verify-otp": () => import("./_routes/verify-otp.js"),
+  whatsapp: () => import("./_routes/whatsapp.js"),
   "verify-subscription": () => import("./_routes/verify-subscription.js"),
 };
 
