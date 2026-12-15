@@ -30,7 +30,7 @@ function Shortcut({ icon: Icon, tone, title, note, onClick }) {
 }
 
 // usage: { remaining, limit, modelLabel, periodWord } — limit Infinity means unlimited.
-export default function DoubtHome({ name, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact, genius }) {
+export default function DoubtHome({ name, tagline, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact, genius }) {
   const firstName = (name || "").trim().split(/\s+/)[0];
   const unlimited = usage.limit === Infinity;
   const prompts = TRY_ASKING[subject] || TRY_ASKING.general;
@@ -41,6 +41,7 @@ export default function DoubtHome({ name, exam, exams, onExam, subject, subjects
           {firstName ? `Hey, ${firstName}!` : "Hey there!"}
           <span style={{ display: "block", color: T.ink3 }}>What's the doubt today?</span>
         </h1>
+        {tagline && <div style={{ fontSize: 12.5, color: T.ink3, margin: "-8px 0 14px", fontWeight: 500 }}>{tagline}</div>}
 
         <Segmented options={exams} value={exam} onChange={onExam} style={{ marginBottom: 10 }} />
         <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, margin: "0 -2px", WebkitOverflowScrolling: "touch" }}>

@@ -21,6 +21,7 @@ import { FORMULA_BANK } from "./data/formulaBank.js";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
 import AvatarWidget from "./AvatarWidget.jsx";
 import VoiceCallModal from "./VoiceCallModal.jsx";
+import ProfileSetup from "./ProfileSetup.jsx";
 import AiLecture from "./AiLecture.jsx";
 import CollegeHub from "./CollegeHub.jsx";
 import Tricks from "./Tricks.jsx";
@@ -203,6 +204,8 @@ const STUDY_MINUTES = [15, 30, 45, 60];
 
 export default function App({ user: authUser, onLogout, onExitGuest, onNameChange }) {
   const isGuest = !!authUser?.isGuest;
+  // Not signed in at all (main.jsx shows the home page with a login popup): no profile to show.
+  const isVisitor = !!authUser?.isVisitor;
   // A guest session is deliberately throwaway: nothing is written to, or read from, their
   // Firestore profile. Every persistence path in this file is already keyed off
   // `user?.uid`, so withholding the uid from guests switches all of it off at once —
@@ -290,7 +293,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // { remaining, limit, modelLabel, periodWord } for the usage cards on the Doubt Desk.
   const usageCardFor = (modeKey) => {
     const mode = MODES[modeKey] || MODES.spark;
-    if (isGuest && !authUser?.isVisitor) return { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free", periodWord: "" };
+    if (isGuest && !isVisitor) return { remaining: guestRemaining, limit: GUEST_FREE_QUESTIONS, modelLabel: "free", periodWord: "" };
     if (!mode.feature) return { remaining: Infinity, limit: Infinity, modelLabel: mode.label, periodWord: "" };
     const m = meterFor(mode.feature);
     const limit = m ? m.limit : featureLimit(currentPlan, mode.feature);
@@ -472,6 +475,36 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   useEffect(() => writePref("ibuddie_voice_lang", voiceLang), [voiceLang]);
   useEffect(() => writePref("ibuddie_puc_year", pucYear), [pucYear]);
 
+  // Class / exam / college, asked once after sign-up (ProfileSetup) and kept on
+  // users/{uid}.profile so every device uses the same ones.
+  const [profileSetupOpen, setProfileSetupOpen] = useState(false);
+  const [collegeName, setCollegeName] = useState("");
+  const profileLoadedRef = useRef(false);
+  function applyProfile(p) {
+    if (["1st", "2nd"].includes(p?.pucYear)) setPucYear(p.pucYear);
+    if (EXAMS.includes(p?.exam)) setExam(p.exam);
+    setCollegeName(typeof p?.college === "string" ? p.college : "");
+    profileLoadedRef.current = true;
+  }
+  async function saveProfile(p, newName) {
+    applyProfile(p);
+    if (newName) onNameChange?.(newName);
+    setProfileSetupOpen(false);
+    if (user?.uid) {
+      await setDoc(doc(db, "users", user.uid), { profile: { ...p, at: Date.now() } }, { merge: true }).catch((e) =>
+        console.error("Failed to save profile:", e)
+      );
+    }
+  }
+  // Later changes (Settings, the exam tabs) follow the student to their other devices.
+  useEffect(() => {
+    if (!user?.uid || !profileLoadedRef.current) return;
+    const t = setTimeout(() => {
+      setDoc(doc(db, "users", user.uid), { profile: { pucYear, exam } }, { merge: true }).catch(() => {});
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [user?.uid, pucYear, exam]);
+
   // On (re)opening the app, file any leftover session from last time into Chat History,
   // then always start on a fresh chat instead of resuming where we left off.
   useEffect(() => {
@@ -482,8 +515,8 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         if (prevMessages.length > 0) {
           const firstUserMsg = prevMessages.find((m) => m.role === "user");
           const title = firstUserMsg ? firstUserMsg.content.slice(0, 60) : "Untitled chat";
-          const archived = { id: Date.now(), title, messages: prevMessages, subject: prevMessages[0]?.subject || "general", ts: Date.now() };
-          setConversations((prev) => [archived, ...prev].slice(0, 30));
+          const archived = { id: Number(localStorage.getItem("ibuddie_chat_id")) || Date.now(), title, messages: prevMessages, subject: prevMessages[0]?.subject || "general", ts: Date.now() };
+          setConversations((prev) => [archived, ...prev.filter((c) => c.id !== archived.id)].slice(0, 30));
           if (user?.uid) {
             setDoc(doc(db, "users", user.uid, "conversations", String(archived.id)), archived).catch((e) =>
               console.error("Failed to save leftover session to Firestore:", e)
@@ -492,6 +525,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         }
         localStorage.removeItem("ibuddie_messages");
       }
+      localStorage.removeItem("ibuddie_chat_id");
     } catch {
       // ignore malformed/missing storage
     }
@@ -532,11 +566,14 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         setStreakData(defaultStreak);
         setXp(0);
         setBadges([]);
+        setProfileSetupOpen(true);
         return;
       }
 
       const data = snap.data();
       setSupportUnread(Boolean(data.supportUnread));
+      if (data.profile?.pucYear && data.profile?.exam) applyProfile(data.profile);
+      else setProfileSetupOpen(true);
       let subs = { ...defaultSubs, ...(data.subscriptions || {}) };
 
       // Drop any subscription that's expired (plans, and the older per-model ones)
@@ -620,6 +657,29 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     migrateThenLoadConversations();
   }, [user?.uid]);
 
+  // Coming back to the app (e.g. after chatting on the phone) picks up chats saved from other
+  // devices. At most once every 5 minutes, to stay well inside Firestore's free daily reads.
+  useEffect(() => {
+    if (!user?.uid) return;
+    let last = Date.now();
+    async function refresh() {
+      if (document.visibilityState !== "visible" || Date.now() - last < 5 * 60 * 1000) return;
+      last = Date.now();
+      try {
+        const snap = await getDocs(query(collection(db, "users", user.uid, "conversations"), orderBy("ts", "desc"), limit(30)));
+        const fresh = snap.docs.map((d) => d.data());
+        setConversations((prev) => {
+          const ids = new Set(fresh.map((c) => c.id));
+          return [...fresh, ...prev.filter((c) => !ids.has(c.id))].sort((a, b) => b.ts - a.ts).slice(0, 60);
+        });
+      } catch (e) {
+        console.error("Failed to refresh conversations:", e);
+      }
+    }
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [user?.uid]);
+
   // Mark the data the current page needs; the loaders below run once per flag.
   useEffect(() => {
     const needs = VIEW_DATA[view];
@@ -695,45 +755,64 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     }
   }, [messages]);
 
-  function startNewChat() {
-    if (messages.length > 0) {
-      const firstUserMsg = messages.find((m) => m.role === "user");
-      const title = firstUserMsg ? firstUserMsg.content.slice(0, 60) : "Untitled chat";
-      const newConversation = { id: Date.now(), title, messages, subject, ts: Date.now() };
-      setConversations((prev) => [newConversation, ...prev].slice(0, 30));
-      if (user?.uid) {
-        setDoc(doc(db, "users", user.uid, "conversations", String(newConversation.id)), newConversation).catch((e) =>
-          console.error("Failed to save conversation to Firestore:", e)
-        );
-      }
+  // The open chat is saved to Firestore as it goes (a moment after each answer), under one id
+  // per chat, so the website and the Android app show the same Chat History. Before this,
+  // the open chat lived only in this device's localStorage until a new chat was started.
+  const chatIdRef = useRef(null);
+  const lastSavedChatRef = useRef("");
+  function saveCurrentChat(msgs = messages) {
+    if (!msgs.some((m) => m.role === "user")) return;
+    // Big pasted-photo previews would push the doc past Firestore's 1 MB limit; drop them.
+    const json = JSON.stringify(msgs, (k, v) => (k === "imagePreview" && typeof v === "string" && v.length > 150000 ? undefined : v));
+    if (json === lastSavedChatRef.current) return;
+    lastSavedChatRef.current = json;
+    if (!chatIdRef.current) {
+      chatIdRef.current = Date.now();
+      try { localStorage.setItem("ibuddie_chat_id", String(chatIdRef.current)); } catch { /* storage unavailable */ }
     }
+    const firstUserMsg = msgs.find((m) => m.role === "user");
+    const conv = {
+      id: chatIdRef.current,
+      title: firstUserMsg ? firstUserMsg.content.slice(0, 60) : "Untitled chat",
+      messages: JSON.parse(json),
+      subject,
+      ts: Date.now(),
+    };
+    setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)].slice(0, 30));
+    if (user?.uid) {
+      setDoc(doc(db, "users", user.uid, "conversations", String(conv.id)), conv).catch((e) =>
+        console.error("Failed to save conversation to Firestore:", e)
+      );
+    }
+  }
+  function setCurrentChatId(id) {
+    chatIdRef.current = id;
+    try {
+      if (id) localStorage.setItem("ibuddie_chat_id", String(id));
+      else localStorage.removeItem("ibuddie_chat_id");
+    } catch { /* storage unavailable */ }
+  }
+  // Save a moment after the chat stops changing (streamed answers change it many times).
+  useEffect(() => {
+    if (loading || !messages.some((m) => m.role === "user")) return;
+    const t = setTimeout(() => saveCurrentChat(messages), 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, loading]);
+
+  function startNewChat() {
+    saveCurrentChat();
+    setCurrentChatId(null);
+    lastSavedChatRef.current = "";
     setMessages([]);
     setAttachedImage(null);
     setInput("");
   }
 
   function openConversation(conv) {
-    if (messages.length > 0) {
-      const firstUserMsg = messages.find((m) => m.role === "user");
-      const title = firstUserMsg ? firstUserMsg.content.slice(0, 60) : "Untitled chat";
-      const current = { id: Date.now(), title, messages, subject, ts: Date.now() };
-      setConversations((prev) => [current, ...prev.filter((c) => c.id !== conv.id)].slice(0, 30));
-      if (user?.uid) {
-        setDoc(doc(db, "users", user.uid, "conversations", String(current.id)), current).catch((e) =>
-          console.error("Failed to save conversation to Firestore:", e)
-        );
-        deleteDoc(doc(db, "users", user.uid, "conversations", String(conv.id))).catch((e) =>
-          console.error("Failed to remove reopened conversation from Firestore:", e)
-        );
-      }
-    } else {
-      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
-      if (user?.uid) {
-        deleteDoc(doc(db, "users", user.uid, "conversations", String(conv.id))).catch((e) =>
-          console.error("Failed to remove reopened conversation from Firestore:", e)
-        );
-      }
-    }
+    saveCurrentChat();
+    setCurrentChatId(conv.id);
+    lastSavedChatRef.current = JSON.stringify(conv.messages || []);
     setMessages(conv.messages);
     setSubject(conv.subject || "general");
   }
@@ -1446,7 +1525,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   // after one wasted question.
   useEffect(() => {
     // A visitor (not signed in at all, see main.jsx) has no session to ask about.
-    if (!isGuest || authUser?.isVisitor) return;
+    if (!isGuest || isVisitor) return;
     let cancelled = false;
     (async () => {
       try {
@@ -2193,8 +2272,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           plan={{ paid: isPaidPlan, name: currentPlan.name }}
           onPlan={() => setSettingsOpen(true)}
           invites={collegeInvites}
-          user={{ name: user?.name, detail: [pucYear === "1st" ? "1st PUC" : "2nd PUC", exam, currentPlan.name].join(" · ") }}
+          user={{ name: user?.name, detail: [pucYear === "1st" ? "1st PUC" : "2nd PUC", exam, currentPlan.name].join(" · "), signedOut: isGuest }}
           onSettings={() => setSettingsOpen(true)}
+          onSignIn={() => onExitGuest("choice")}
           history={historyProps}
         />
       )}
@@ -2262,7 +2342,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 </button>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
-              {bp === "mobile" ? (
+              {isGuest ? (
+                <button
+                  onClick={() => onExitGuest("choice")}
+                  style={{ height: 36, padding: "0 16px", borderRadius: 999, border: "none", background: T.ink, color: "#fff", fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}
+                >
+                  Sign in
+                </button>
+              ) : bp === "mobile" ? (
                 <button
                   onClick={() => setProfileOpen((v) => !v)}
                   aria-label="Account menu"
@@ -2355,7 +2442,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             {messages.length === 0 ? (
               <DoubtHome
                 compact={bp === "mobile"}
-                name={user?.name}
+                name={isGuest ? "" : user?.name}
+                tagline={isGuest ? "" : [pucYear === "1st" ? "1st PUC" : "2nd PUC", exam, collegeName].filter(Boolean).join(" · ")}
                 exam={exam}
                 exams={EXAMS}
                 onExam={setExam}
@@ -2599,6 +2687,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               isGeneral={subject === "general"}
               exam={exam}
               onAsk={(text) => { startNewChat(); setInput(text); setView("doubt"); }}
+              onLocked={() => onExitGuest("choice")}
             />
           )}
 
@@ -3032,6 +3121,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* Guest limit prompt — shown once a guest's free Doubt Desk questions are gone.
               Not dismissable by clicking away: signing in is the only way on from here. */}
+          {profileSetupOpen && !isGuest && (
+            <ProfileSetup name={user?.name} exams={EXAMS} initial={{ pucYear, exam, college: collegeName }} onSave={saveProfile} />
+          )}
           {guestLimitOpen && isGuest && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
               <div style={{ background: T.card, borderRadius: 18, padding: 26, width: 360 }}>

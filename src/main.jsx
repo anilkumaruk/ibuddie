@@ -4,7 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import { terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import App from "./App.jsx";
-import Login, { auth, db } from "./Login.jsx";
+import Login, { auth, db, startGuestSession } from "./Login.jsx";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import { T } from "./theme.js";
 import "./index.css";
@@ -23,6 +23,21 @@ const LOGIN_POPUP_DELAY_MS = 900;
 
 function VisitorHome({ loginMode, onLogin }) {
   const [loginOpen, setLoginOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  // "Try 2 free doubts first", or closing the popup: carry on as a guest. The guest gets the
+  // free doubts and a lesson preview; after that the app asks them to sign in.
+  async function tryFree() {
+    if (starting) return;
+    setStarting(true);
+    try {
+      onLogin(await startGuestSession());
+    } catch (e) {
+      console.error("Guest session failed:", e);
+      setLoginOpen(false); // still let them look around; any tap brings the login back
+    } finally {
+      setStarting(false);
+    }
+  }
   // An explicit mode (a guest who chose "Continue with Email") opens the form at once.
   useEffect(() => {
     if (loginMode !== "choice") { setLoginOpen(true); return; }
@@ -46,7 +61,7 @@ function VisitorHome({ loginMode, onLogin }) {
       >
         <App user={VISITOR} onLogout={() => setLoginOpen(true)} onExitGuest={() => setLoginOpen(true)} onNameChange={() => {}} />
       </div>
-      {loginOpen && <Login asSheet onClose={() => setLoginOpen(false)} onLogin={onLogin} initialMode={loginMode} />}
+      {loginOpen && <Login asSheet onClose={tryFree} onTryFree={tryFree} onLogin={onLogin} initialMode={loginMode} />}
     </>
   );
 }
@@ -69,12 +84,7 @@ function Root() {
       auth,
       (firebaseUser) => {
         clearTimeout(failSafe);
-        if (firebaseUser?.isAnonymous) {
-          // Guest login was removed (2026-12-08). An old guest session on this device goes
-          // back to the login screen instead of a half-working guest app.
-          signOut(auth).catch(() => {});
-          setUser(null);
-        } else if (firebaseUser) {
+        if (firebaseUser) {
           setUser({
             uid: firebaseUser.uid,
             // isAnonymous is Firebase's own flag for a signInAnonymously() session — the
@@ -127,14 +137,11 @@ function Root() {
   // End the anonymous session and open the existing login page on its email form — the
   // email/password flow itself is untouched. (The prompt's Google button doesn't come
   // through here: it runs the same native Google popup in place, without leaving the app.)
-  async function handleExitGuest() {
-    setLoginMode("email");
-    try {
-      await signOut(auth);
-    } catch (e) {
-      console.error("Guest sign-out error:", e);
-    }
-    setUser(null);
+  // A guest who wants to sign in (the Sign in button, or "Continue with Email" on the limit
+  // prompt). The login opens as a popup over the app; signing in replaces the guest session.
+  const [guestLogin, setGuestLogin] = useState(null); // null | "choice" | "email"
+  function handleExitGuest(mode) {
+    setGuestLogin(mode === "choice" ? "choice" : "email");
   }
 
   // First-load screen in the T8 brand (iBuddie-Logo-Kit-T8): maroon, icon, wordmark, tagline.
@@ -162,9 +169,15 @@ function Root() {
     );
   }
 
+  const signIn = (u) => { setGuestLogin(null); setUser({ ...u, name: cleanName(u?.name) }); };
   return user
-    ? <App user={user} onLogout={handleLogout} onExitGuest={handleExitGuest} onNameChange={(name) => setUser((u) => (u ? { ...u, name } : u))} />
-    : <VisitorHome loginMode={loginMode} onLogin={(u) => setUser({ ...u, name: cleanName(u?.name) })} />;
+    ? (
+      <>
+        <App user={user} onLogout={handleLogout} onExitGuest={handleExitGuest} onNameChange={(name) => setUser((u) => (u ? { ...u, name } : u))} />
+        {user.isGuest && guestLogin && <Login asSheet onClose={() => setGuestLogin(null)} onLogin={signIn} initialMode={guestLogin} />}
+      </>
+    )
+    : <VisitorHome loginMode={loginMode} onLogin={signIn} />;
 }
 
 // App.jsx owns the actual module -> URL mapping (see VIEW_TO_PATH/SEGMENT_TO_VIEW there) and
