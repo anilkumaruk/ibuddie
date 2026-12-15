@@ -75,5 +75,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/whatsapp?action=weekly",
+      "schedule": "30 13 * * 0"
+    }
   ]
 }
