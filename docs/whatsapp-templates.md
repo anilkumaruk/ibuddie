@@ -75,6 +75,23 @@ Sample: `{{1}}` = KCET 2027 registration is open. Watch the new Physics lessons 
 | `WHATSAPP_TOKEN` | Permanent access token from Meta (System user → Generate token, with `whatsapp_business_messaging` permission). **Secret.** |
 | `CRON_SECRET` | Any long random text. Vercel sends it to the Sunday job so nobody else can trigger it. **Secret.** |
 | `WHATSAPP_PHONE_ID` | 1519891404542710 (set in Vercel). |
+| `WHATSAPP_WEBHOOK_SECRET` | Any long random text (letters and numbers only). Used in the webhook URL and as Meta's verify token. **Secret.** |
+
+## Delivery status webhook
+
+Meta only says "accepted" when a message is sent; whether it was delivered, read or failed
+(and why) comes later to a webhook. It also brings replies, and a reply of **STOP** turns
+WhatsApp off for that number. Admin → WhatsApp → **Delivery** shows the result per message.
+
+1. Add `WHATSAPP_WEBHOOK_SECRET` in Vercel (Production) and redeploy.
+2. developers.facebook.com → your app → WhatsApp → **Configuration** → Webhook → Edit:
+   - Callback URL: `https://ai.ibuddie.in/api/whatsapp?action=webhook&key=<the secret>`
+   - Verify token: `<the same secret>`
+   - Verify and save, then under Webhook fields **Subscribe** to `messages`.
+3. Send a test from Admin, wait a few seconds, press Refresh.
+
+If statuses never show up, the Meta app may still be in **Development** mode: switch it to
+**Live** (App settings → Basic needs the privacy policy URL `https://ai.ibuddie.in/privacy`).
 
 ## Costs (Meta, India, approx.)
 
