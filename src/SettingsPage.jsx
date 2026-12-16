@@ -11,6 +11,7 @@ import { NoticeCard } from "./NoticeBanner.jsx";
 import { callCollege } from "./collegeApi.js";
 import { IS_ANDROID_APP } from "./appMode.js";
 import { authHeaders } from "./apiAuth.js";
+import { contactVCard, SAY_HI_URL, SENDER } from "../lib/whatsapp.js";
 
 // Full-screen Settings: a section list on the left, the chosen section on the right. Every
 // control here changes the real app setting straight away (there's no separate Save step).
@@ -599,6 +600,27 @@ async function callWhatsApp(body) {
   return data;
 }
 
+// Download iBuddie's WhatsApp number as a contact (with the logo), so chats show "iBuddie".
+async function saveIBuddieContact() {
+  let photo = "";
+  try {
+    const buf = await (await fetch("/brand/pwa-maskable-192.png")).arrayBuffer();
+    let bin = "";
+    for (const b of new Uint8Array(buf)) bin += String.fromCharCode(b);
+    photo = btoa(bin);
+  } catch {
+    // No logo is fine; the name and number are what matter.
+  }
+  const url = URL.createObjectURL(new Blob([contactVCard(photo)], { type: "text/vcard" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "iBuddie.vcf";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 function WhatsAppUpdates({ c }) {
   const [f, setF] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -648,6 +670,16 @@ function WhatsAppUpdates({ c }) {
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
         <Btn c={c} onClick={save} disabled={busy || !changed}>{busy ? "Saving…" : "Save"}</Btn>
         {msg && <span style={{ fontSize: 12.5, color: msg.ok ? c.accent : "#C2410C" }}>{msg.text}</span>}
+      </div>
+      <div style={{ padding: "12px 4px 2px", borderTop: `1px solid ${c.border}`, marginTop: 12 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Save iBuddie on your phone</div>
+        <div style={{ fontSize: 12.5, color: c.muted, margin: "4px 0 10px", lineHeight: 1.45 }}>
+          Our messages come from {SENDER.display}. Save it as a contact so they show as iBuddie with our logo, and say hi once so our updates reach you.
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Btn c={c} variant="secondary" onClick={saveIBuddieContact}>Save iBuddie contact</Btn>
+          <Btn c={c} variant="secondary" onClick={() => window.open(SAY_HI_URL, "_blank", "noopener")}>Say hi on WhatsApp</Btn>
+        </div>
       </div>
     </Card>
   );
