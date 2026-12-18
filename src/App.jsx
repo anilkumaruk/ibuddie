@@ -271,6 +271,20 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const plans = usePlans();
   const currentPlan = planById(plans, activePlanId(subscriptions));
   const isPaidPlan = currentPlan.id !== "free";
+  // Email: the server sends the welcome email once, and a receipt when a plan starts or renews
+  // (it checks the payment with Razorpay itself). Runs after sign-in and when the plan changes.
+  const activeSubId = activeSubscription(subscriptions)?.subscriptionId || "";
+  useEffect(() => {
+    if (!user?.uid || isGuest) return;
+    const t = setTimeout(async () => {
+      fetch("/api/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ action: "sync" }),
+      }).catch(() => {});
+    }, activeSubId ? 8000 : 3000);
+    return () => clearTimeout(t);
+  }, [user?.uid, isGuest, activeSubId]);
   // AI allowance as the server counts it (lib/usage.js) — display only; /api enforces it.
   const { usage, refresh: refreshUsage, spend } = useUsage(Boolean(authUser), authUser?.uid);
   const meterFor = (feature) => usage?.features?.[feature] || null;

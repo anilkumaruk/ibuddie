@@ -80,6 +80,10 @@
     {
       "path": "/api/whatsapp?action=weekly",
       "schedule": "30 13 * * 0"
+    },
+    {
+      "path": "/api/email?action=daily",
+      "schedule": "30 4 * * *"
     }
   ]
 }

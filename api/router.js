@@ -20,6 +20,7 @@ const ROUTES = {
   "cancel-subscription": () => import("./_routes/cancel-subscription.js"),
   college: () => import("./_routes/college.js"),
   "create-subscription": () => import("./_routes/create-subscription.js"),
+  email: () => import("./_routes/email.js"),
   feedback: () => import("./_routes/feedback.js"),
   "guest-quota": () => import("./_routes/guest-quota.js"),
   "lesson-videos": () => import("./_routes/lesson-videos.js"),

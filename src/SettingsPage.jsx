@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid, User, GraduationCap, Palette, Bell, BrainCircuit, BookOpen, Target, AudioLines, CreditCard,
   ShieldCheck, CircleHelp, Sparkles, Sun, Moon, X, Crown, ChevronRight, Flame, Trophy, Zap, LogOut, Trash2,
-  MessageSquareWarning, Inbox, Check, School, MessageCircle,
+  MessageSquareWarning, Inbox, Check, School, MessageCircle, Mail,
 } from "lucide-react";
 import { updateProfile } from "firebase/auth";
 import { auth } from "./Login.jsx";
@@ -363,6 +363,7 @@ function Notifications({ c, notices, supportUnread, onReport, isGuest }) {
   return (
     <>
       {!isGuest && <WhatsAppUpdates c={c} />}
+      {!isGuest && <EmailUpdates c={c} />}
       <Card c={c} icon={Bell} title="Announcements" desc={notices.length ? "What the iBuddie team is telling students right now." : "No announcements right now."}>
         {notices.map((n) => <div key={n.id} style={{ marginBottom: 8 }}><NoticeCard notice={n} compact /></div>)}
       </Card>
@@ -593,6 +594,59 @@ function Help({ c, onReport, supportUnread }) {
 
 // WhatsApp updates: the student's own number (welcome + announcements) and a parent's number
 // for the Sunday report. Saved server-side (api/_routes/whatsapp.js), only with consent ticked.
+async function callEmail(body) {
+  const res = await fetch("/api/email", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeaders()) }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Couldn't reach iBuddie. Please try again.");
+  return data;
+}
+
+// Email preferences. Welcome, plan receipts and "plan ends soon" emails always go (they're
+// about the account); announcements and the Sunday summary can be turned off here.
+function EmailUpdates({ c }) {
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    callEmail({ action: "get" }).then(setF).catch(() => setF(null));
+  }, []);
+  if (!f || !f.email) return null;
+  async function toggle(key, value) {
+    const next = { ...f, [key]: value };
+    setF(next);
+    setBusy(true);
+    setMsg(null);
+    try {
+      setF(await callEmail({ action: "save", announcements: next.announcements, weekly: next.weekly }));
+      setMsg({ ok: true, text: "Saved." });
+    } catch (e) {
+      setF(f);
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const row = (key, label, hint) => (
+    <label style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 4px", borderTop: `1px solid ${c.border}`, cursor: "pointer" }}>
+      <input type="checkbox" checked={f[key]} disabled={busy} onChange={(e) => toggle(key, e.target.checked)} style={{ marginTop: 3 }} />
+      <span>
+        <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{label}</span>
+        <span style={{ display: "block", fontSize: 12.5, color: c.muted }}>{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <Card c={c} icon={Mail} title="Email updates" desc={`Sent to ${f.email}.`}>
+      {row("announcements", "News and announcements", "Exam dates, new lessons and features from the iBuddie team.")}
+      {row("weekly", "Weekly study summary", "Every Sunday: your doubts, mock tests, average score and streak.")}
+      <div style={{ fontSize: 12, color: c.muted, padding: "8px 4px 0", borderTop: `1px solid ${c.border}` }}>
+        Emails about your account (welcome, plan receipts, plan ending soon) always come.
+        {msg && <span style={{ marginLeft: 8, color: msg.ok ? c.accent : "#C2410C" }}>{msg.text}</span>}
+      </div>
+    </Card>
+  );
+}
+
 async function callWhatsApp(body) {
   const res = await fetch("/api/whatsapp", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeaders()) }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
