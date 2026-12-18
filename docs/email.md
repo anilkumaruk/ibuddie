@@ -20,7 +20,7 @@ one-click unsubscribe works too).
 
 ## Setup
 
-1. Sign up at resend.com (free) with work@ibuddie.in.
+1. Sign up at resend.com (free). Emails go out from hello@ibuddie.in, and student replies land in that inbox.
 2. **Domains → Add domain** → `ibuddie.in` → region Mumbai (ap-south-1) if offered.
 3. Add the DNS records Resend shows (a DKIM `TXT` like `resend._domainkey`, and an `MX` +
    `TXT` (SPF) on the `send` subdomain) at the place where ibuddie.in's DNS is managed.
@@ -32,7 +32,7 @@ one-click unsubscribe works too).
 |---|---|
 | `RESEND_API_KEY` | The key from step 4. **Secret.** |
 | `EMAIL_UNSUB_SECRET` | Any long random text (letters and numbers). Signs unsubscribe links. **Secret.** |
-| `EMAIL_FROM` | Optional. Default `iBuddie <updates@ibuddie.in>`. |
+| `EMAIL_FROM` | Optional. Default `iBuddie <hello@ibuddie.in>`. |
 | `EMAIL_DAILY_LIMIT` | Optional. Default 100. Raise it if you move to a paid Resend plan. |
 
    `CRON_SECRET` (already set for WhatsApp) also protects the daily email job.
