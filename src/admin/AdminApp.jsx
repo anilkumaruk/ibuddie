@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
-  Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone, MessageCircle,
+  Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone, MessageCircle, Mail,
   BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
@@ -15,6 +15,7 @@ import Colleges from "./Colleges.jsx";
 import Feedback from "./Feedback.jsx";
 import Notices from "./Notices.jsx";
 import WhatsApp from "./WhatsApp.jsx";
+import Email from "./Email.jsx";
 import Content from "./Content.jsx";
 import VideoStats from "./VideoStats.jsx";
 import Payments from "./Payments.jsx";
@@ -46,6 +47,7 @@ const PAGES = [
   { key: "feedback", label: "Feedback", icon: Inbox, component: Feedback, badge: "openFeedback" },
   { key: "notices", label: "Notices", icon: Megaphone, component: Notices },
   { key: "whatsapp", label: "WhatsApp", icon: MessageCircle, component: WhatsApp },
+  { key: "email", label: "Email", icon: Mail, component: Email },
   { key: "content", label: "Content", icon: BookOpen, component: Content },
   { key: "bank", label: "Content bank", icon: Library, component: ContentBank },
   { key: "videos", label: "Video lessons", icon: Film, component: VideoLibrary },

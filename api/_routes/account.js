@@ -80,7 +80,7 @@ async function deleteAccount(uid) {
   const reports = await adminDb.collection("feedback").where("uid", "==", uid).get();
   await Promise.all([
     adminDb.recursiveDelete(userRef),
-    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships", "licenseAttempts", "whatsappContacts"].map((c) => adminDb.collection(c).doc(uid).delete()),
+    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships", "licenseAttempts", "whatsappContacts", "emailPrefs"].map((c) => adminDb.collection(c).doc(uid).delete()),
     ...reports.docs.map((d) => d.ref.delete()),
   ]);
 

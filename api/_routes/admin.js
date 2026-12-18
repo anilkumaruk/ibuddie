@@ -16,6 +16,7 @@ import { PLAN_ACTIONS } from "../_admin/plans.js";
 import { BANK_ACTIONS } from "../_admin/bank.js";
 import { LICENSE_ACTIONS } from "../_admin/licenses.js";
 import { WHATSAPP_ACTIONS } from "../_admin/whatsapp.js";
+import { EMAIL_ACTIONS } from "../_admin/email.js";
 import { SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 
 // iBuddie admin panel (admin.ibuddie.in → /admin/). One function with an `action` field, like
@@ -174,6 +175,7 @@ const ACTIONS = {
   ...BANK_ACTIONS,
   ...LICENSE_ACTIONS,
   ...WHATSAPP_ACTIONS,
+  ...EMAIL_ACTIONS,
 
   async "video-delete"({ code, variant }) {
     const info = requireTopic(code);
