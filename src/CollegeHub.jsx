@@ -4,6 +4,7 @@ import { callCollege } from "./collegeApi.js";
 import { SPIN_CSS, timeAgo } from "./college/theme.js";
 import { T } from "./theme.js";
 import { Button, Card, EmptyState } from "./ui/kit.jsx";
+import { FocusCard } from "./focus/FocusMode.jsx";
 
 // Student-side "My College" view inside the main app: accept a teacher's invite or join
 // with a class code, then see the class and its announcements. Staff manage everything
@@ -14,7 +15,7 @@ import { Button, Card, EmptyState } from "./ui/kit.jsx";
 const label = { fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: T.ink3 };
 const h1 = { fontFamily: T.font.display, fontSize: 26, lineHeight: "30px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "2px 0 12px" };
 const fieldStyle = { width: "100%", boxSizing: "border-box", height: 46, padding: "0 14px", borderRadius: 12, border: `1px solid ${T.rule2}`, background: T.card, fontSize: 15, color: T.ink, fontFamily: "inherit" };
-const PRIVACY = "Your teachers can see your XP, streak, mock test scores, study minutes and weak topics — never your chat messages.";
+const PRIVACY = "Your teachers can see your XP, streak, mock test scores, study minutes and weak topics, and during focus mode when you leave the app and the reason you give — never your chat messages.";
 
 function readJoinParam() {
   try {
@@ -115,6 +116,8 @@ function StudentView({ data, onLeave }) {
             : <div style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>You're not in a class yet — ask your teacher to add you to one.</div>}
         </div>
       </Card>
+
+      {data.class && <FocusCard />}
 
       <div style={{ ...label, margin: "8px 2px 0" }}>From your teachers</div>
       {data.announcements.length === 0 ? (

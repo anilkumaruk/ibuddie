@@ -5,6 +5,10 @@ import {
 } from "../../lib/collegeStats.js";
 import { collegeStatus, collegeBlockReason } from "../../lib/adminOps.js";
 import { redeemCode, releaseSeat, seatStatus } from "../../lib/licenseStore.js";
+import {
+  cleanFocusHours, scheduledWindow, checkAwayEvent, summarizeSession, cleanReason, istParts,
+  SELF_MINUTES, MAX_EVENTS, REASON_MIN,
+} from "../../lib/focus.js";
 
 // College / teacher dashboards. One function with an `action` field (keeps the Vercel
 // function count down). Roles live ONLY in server-written collections — never on
@@ -16,6 +20,7 @@ import { redeemCode, releaseSeat, seatStatus } from "../../lib/licenseStore.js";
 //   memberships/{uid}                             { collegeId, role: "admin"|"teacher"|"student", classId, name, rollNo, email, joinedAt }
 //   joinCodes/{CODE}                              { collegeId, role: "teacher"|"student", classId }
 //   invites/{"phone:+91…"|"email:…"}              { collegeId, classId, name, rollNo, phone, email, invitedBy, createdAt }
+//   focusSessions/{id}                            focus-mode sessions of class students (lib/focus.js)
 //
 // Staff use the separate portal at /staff/; students use "My College" in the main app.
 // Invites are pending until the student accepts them, so a teacher can't see anyone's
@@ -319,6 +324,13 @@ async function updateClass(caller, membership, body) {
     update.name = name;
   }
   if (body.exam !== undefined && EXAMS.includes(body.exam)) update.exam = body.exam;
+  if (body.focusHours !== undefined) {
+    try {
+      update.focusHours = cleanFocusHours(body.focusHours);
+    } catch (e) {
+      throw new HttpError(400, e.message);
+    }
+  }
   if (body.teacherUid !== undefined) {
     requireRole(membership, "admin");
     Object.assign(update, await resolveTeacher(membership.collegeId, body.teacherUid));
@@ -566,7 +578,7 @@ async function dashboard(caller, membership) {
     return {
       role: "student",
       college: { name: college.name, city: college.city, status: collegeStatus(college) },
-      class: cls ? { name: cls.name, exam: cls.exam, teacherName: cls.teacherName } : null,
+      class: cls ? { name: cls.name, exam: cls.exam, teacherName: cls.teacherName, focusHours: cls.focusHours || null } : null,
       rollNo: membership.rollNo || "",
       announcements: announcements
         .filter((a) => !a.classId || a.classId === membership.classId)
@@ -587,7 +599,7 @@ async function dashboard(caller, membership) {
     college: { name: college.name, city: college.city, status: collegeStatus(college), statusNote: college.statusNote || "" },
     classes: visibleClasses.map((c) => ({
       id: c.id, name: c.name, exam: c.exam, teacherUid: c.teacherUid || null, teacherName: c.teacherName || null,
-      joinCode: c.joinCode, summary: summarizeGroup(students.filter((s) => s.classId === c.id)),
+      joinCode: c.joinCode, focusHours: c.focusHours || null, summary: summarizeGroup(students.filter((s) => s.classId === c.id)),
     })),
     students,
     invites: invites
@@ -610,6 +622,158 @@ async function dashboard(caller, membership) {
       }));
   }
   return payload;
+}
+
+// ---- focus mode ------------------------------------------------------------
+// Class students only. Study hours come from the teacher (class.focusHours); students can also
+// start their own sessions. The phone reports when the student leaves the app and comes back;
+// the server keeps those reports inside the session and their teacher sees them.
+
+const focusRef = (id) => adminDb.collection("focusSessions").doc(id);
+
+async function studentClass(caller, membership) {
+  if (!membership || membership.role !== "student" || !membership.classId) return null;
+  const snap = await collegeRef(membership.collegeId).collection("classes").doc(membership.classId).get();
+  return snap.exists ? { id: snap.id, ...snap.data() } : null;
+}
+
+function sessionForStudent(id, data) {
+  return {
+    id, kind: data.kind, startedAt: data.startedAt, plannedEnd: data.plannedEnd, endedAt: data.endedAt || null,
+    awayCount: data.awayCount || 0, awayMs: data.awayMs || 0,
+  };
+}
+
+// What the app needs on start: is this student in a class, the study hours, and any session
+// running now (or the scheduled one already finished today).
+async function focusStatus(caller) {
+  const membership = await getMembership(caller.uid);
+  const cls = await studentClass(caller, membership);
+  if (!cls) return { inClass: false };
+  const now = Date.now();
+  const out = { inClass: true, className: cls.name, teacherName: cls.teacherName || "", focusHours: cls.focusHours || null, active: null, scheduledDone: false };
+  const win = scheduledWindow(cls.focusHours, now);
+  if (win) {
+    const snap = await focusRef(`${caller.uid}_${win.key}`).get();
+    if (snap.exists) {
+      if (snap.data().endedAt) out.scheduledDone = true;
+      else out.active = sessionForStudent(snap.id, snap.data());
+    }
+  }
+  if (!out.active) {
+    const self = await adminDb.collection("focusSessions").where("uid", "==", caller.uid).where("endedAt", "==", null).limit(5).get();
+    const live = self.docs.find((d) => d.data().plannedEnd > now);
+    if (live) out.active = sessionForStudent(live.id, live.data());
+  }
+  out.window = win ? { start: win.start, end: win.end } : null;
+  return out;
+}
+
+async function focusStart(caller, membership, body) {
+  const cls = await studentClass(caller, membership);
+  if (!cls) throw new HttpError(403, "Focus mode is for students in a class.");
+  const now = Date.now();
+  const base = {
+    uid: caller.uid, collegeId: membership.collegeId, classId: cls.id, name: membership.name || caller.name, rollNo: membership.rollNo || "",
+    day: istParts(now).day, startedAt: now, endedAt: null, endReason: "", lastBeat: now, awayCount: 0, awayMs: 0, events: [],
+  };
+  if (body.kind === "scheduled") {
+    const win = scheduledWindow(cls.focusHours, now);
+    if (!win) throw new HttpError(400, "Study hours aren't on right now.");
+    const ref = focusRef(`${caller.uid}_${win.key}`);
+    // A session the student started on their own gives way to the study hours.
+    const own = await adminDb.collection("focusSessions").where("uid", "==", caller.uid).where("endedAt", "==", null).limit(5).get();
+    await Promise.all(own.docs.filter((d) => d.id !== ref.id && d.data().kind === "self")
+      .map((d) => d.ref.update({ endedAt: Math.max(d.data().startedAt, Math.min(now, d.data().plannedEnd)), endReason: "Study hours started", lastBeat: now })));
+    // One scheduled session per window: opening the app again picks the same one up.
+    const data = await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists) return snap.data();
+      const fresh = { ...base, kind: "scheduled", plannedEnd: win.end };
+      tx.set(ref, fresh);
+      return fresh;
+    });
+    return { session: sessionForStudent(ref.id, data) };
+  }
+  const minutes = Number(body.minutes);
+  if (!SELF_MINUTES.includes(minutes)) throw new HttpError(400, "Pick a length.");
+  const status = await focusStatus(caller);
+  if (status.active) return { session: status.active };
+  const ref = adminDb.collection("focusSessions").doc();
+  const data = { ...base, kind: "self", plannedEnd: now + minutes * 60000 };
+  await ref.set(data);
+  return { session: sessionForStudent(ref.id, data) };
+}
+
+async function ownSession(tx, caller, id) {
+  const ref = focusRef(String(id || ""));
+  const snap = await tx.get(ref);
+  if (!snap.exists || snap.data().uid !== caller.uid) throw new HttpError(404, "That focus session isn't yours.");
+  return { ref, data: snap.data() };
+}
+
+async function focusAway(caller, membership, body) {
+  return adminDb.runTransaction(async (tx) => {
+    const { ref, data } = await ownSession(tx, caller, body.sessionId);
+    let ev;
+    try {
+      ev = checkAwayEvent(data, body, Date.now());
+    } catch (e) {
+      throw new HttpError(400, e.message);
+    }
+    const update = { lastBeat: Date.now() };
+    if (ev) {
+      update.awayCount = (data.awayCount || 0) + 1;
+      update.awayMs = (data.awayMs || 0) + ev.ms;
+      update.events = [...(data.events || []), ev].slice(-MAX_EVENTS);
+    }
+    tx.update(ref, update);
+    return { ok: true, counted: Boolean(ev) };
+  });
+}
+
+async function focusBeat(caller, membership, body) {
+  return adminDb.runTransaction(async (tx) => {
+    const { ref, data } = await ownSession(tx, caller, body.sessionId);
+    if (!data.endedAt) tx.update(ref, { lastBeat: Date.now() });
+    return { ok: true };
+  });
+}
+
+async function focusEnd(caller, membership, body) {
+  return adminDb.runTransaction(async (tx) => {
+    const { ref, data } = await ownSession(tx, caller, body.sessionId);
+    if (data.endedAt) return { ok: true };
+    const now = Date.now();
+    const early = now < data.plannedEnd - 60000;
+    const reason = cleanReason(body.reason);
+    if (early && reason.length < REASON_MIN) throw new HttpError(400, "Tell your teacher why you're stopping early (a few words).");
+    tx.update(ref, { endedAt: Math.min(now, data.plannedEnd), endReason: early ? reason : "", lastBeat: now });
+    return { ok: true };
+  });
+}
+
+// Teacher / admin: one day's focus sessions for a class, with every student listed.
+async function focusReport(caller, membership, body) {
+  requireRole(membership, "admin", "teacher");
+  const { ref, data: cls } = await getManagedClass(caller, membership, body.classId);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.day || "")) ? body.day : istParts().day;
+  const [sessionsSnap, membersSnap] = await Promise.all([
+    adminDb.collection("focusSessions").where("classId", "==", ref.id).where("day", "==", day).get(),
+    adminDb.collection("memberships").where("collegeId", "==", membership.collegeId).where("classId", "==", ref.id).get(),
+  ]);
+  const now = Date.now();
+  const sessions = sessionsSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((s) => s.collegeId === membership.collegeId)
+    .map((s) => summarizeSession(s, now))
+    .sort((a, b) => a.startedAt - b.startedAt);
+  const students = membersSnap.docs
+    .map((d) => ({ uid: d.id, ...d.data() }))
+    .filter((m) => m.role === "student")
+    .map((m) => ({ uid: m.uid, name: m.name || "Student", rollNo: m.rollNo || "", sessions: sessions.filter((s) => s.uid === m.uid) }))
+    .sort((a, b) => String(a.rollNo || a.name).localeCompare(String(b.rollNo || b.name), undefined, { numeric: true }));
+  return { day, focusHours: cls.focusHours || null, students };
 }
 
 // Actions that need no existing membership.
@@ -645,15 +809,17 @@ const OPEN_ACTIONS = {
   join,
   acceptInvite: (caller, body) => respondInvite(caller, body, true),
   declineInvite: (caller, body) => respondInvite(caller, body, false),
+  focusStatus,
 };
 
 const MEMBER_ACTIONS = {
   dashboard, leave, createClass, updateClass, deleteClass, regenerateCode,
   addStudents, cancelInvite, updateStudent, removeMember, addTeacher, postAnnouncement, deleteAnnouncement,
+  focusStart, focusAway, focusBeat, focusEnd, focusReport,
 };
 
 // Staff actions still allowed while a college is suspended.
-const READ_ONLY_ACTIONS = new Set(["dashboard", "leave"]);
+const READ_ONLY_ACTIONS = new Set(["dashboard", "leave", "focusReport"]);
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });

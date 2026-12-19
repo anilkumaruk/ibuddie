@@ -59,6 +59,7 @@ import { activePlanId, activeSubscription, collegePlan as collegePlanOf, feature
 import { MODES, SELECTABLE_MODES, PERIOD_WORD, useUsage, readRefusal, RATE_MESSAGE, shrinkImage } from "./useUsage.js";
 import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
+import FocusMode from "./focus/FocusMode.jsx";
 
 // Doubt Desk memory: how much of the current chat goes with each question.
 const HISTORY_TURNS = 20; // messages (10 questions + 10 answers), same as HISTORY_TURNS in lib/ai/models.js
@@ -3047,6 +3048,9 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               </div>
             </div>
           )}
+
+          {/* Focus mode for class students: study hours, leaving the app, reasons (src/focus/) */}
+          <FocusMode enabled={Boolean(user?.uid) && !isGuest} />
 
           {/* New badge toast */}
           {newBadgeToast && (
