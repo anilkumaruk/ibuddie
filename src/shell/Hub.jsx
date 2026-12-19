@@ -3,6 +3,7 @@ import { NAV } from "../nav.js";
 import { T, SUBJECT } from "../theme.js";
 import { FORMULA_BANK } from "../data/formulaBank.js";
 import { renderFormula } from "../renderFormula.jsx";
+import { CountUp } from "../ui/fx.jsx";
 
 // The landing page of the Practice, Lectures, Topics and Me tabs (REDESIGN_SPEC.md §3, pages
 // 8–10): the group's features as tiles. No stats here yet — those come with each feature's
@@ -22,6 +23,7 @@ const label = { fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSp
 function Tile({ item, tone, note, dot, onClick }) {
   return (
     <button
+      className="ib-lift"
       onClick={onClick}
       style={{
         display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, padding: 16, minHeight: 124, borderRadius: T.radius.lg,
@@ -44,11 +46,12 @@ function Tile({ item, tone, note, dot, onClick }) {
 
 function Hero({ item, onClick }) {
   return (
-    <div style={{ background: T.ink, borderRadius: T.radius.xl, padding: 20, color: T.paper, marginBottom: 12 }}>
+    <div className="ib-hero" style={{ background: T.ink, borderRadius: T.radius.xl, padding: 20, color: T.paper, marginBottom: 12 }}>
       <div style={{ ...label, color: T.gold, marginBottom: 8 }}>{item.label}</div>
       <div style={{ fontSize: 20, lineHeight: "26px", fontWeight: 600, marginBottom: 4 }}>Today's mock test</div>
       <div style={{ fontSize: 13, color: "rgba(242,239,231,0.72)", marginBottom: 16 }}>Pick a subject and a number of questions, then beat the clock.</div>
       <button
+        className="ib-shine"
         onClick={onClick}
         style={{ width: "100%", minHeight: 44, borderRadius: T.radius.md, border: "none", background: T.gold, color: "#FFFFFF", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
       >
@@ -68,10 +71,10 @@ function WeekStats({ history }) {
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ ...label, marginBottom: 8 }}>This week</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+      <div className="ib-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
         {stats.map(([v, l]) => (
           <div key={l} style={{ background: T.card, border: `1px solid ${T.rule}`, borderRadius: T.radius.lg, padding: "12px 14px" }}>
-            <div style={{ fontSize: 22, lineHeight: "26px", fontWeight: 700, color: T.ink, fontFamily: T.font.display }}>{v}</div>
+            <div style={{ fontSize: 22, lineHeight: "26px", fontWeight: 700, color: T.ink, fontFamily: T.font.display }}><CountUp value={v} /></div>
             <div style={{ fontSize: 12, color: T.ink3 }}>{l}</div>
           </div>
         ))}
@@ -128,7 +131,7 @@ export default function Hub({ hubView, onGo, invites, planName, mockHistory, rev
         <h1 style={{ fontSize: 28, lineHeight: "32px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, margin: "6px 0 16px" }}>{group.label}</h1>
         {group.key === "practice" && <Hero item={group.items[0]} onClick={() => onGo(group.items[0].key)} />}
         {group.key === "practice" && <WeekStats history={mockHistory} />}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
+        <div className="ib-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
           {items.map((item) => (
             <Tile key={item.key} item={item} tone={tone} note={notes[item.key]} dot={item.key === "college" && invites > 0} onClick={() => onGo(item.key)} />
           ))}

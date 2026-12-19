@@ -29,7 +29,7 @@ export function Rail({ view, paneGroup, onGroup, invites, userName, onSettings, 
               background: active ? V("nav-pill-bg") : "transparent", color: active ? V("nav-pill-text") : V("sidebar-muted"),
             }}
           >
-            <g.icon size={20} />
+            <g.icon key={active ? "on" : "off"} className={active ? "ib-icon-pop" : undefined} size={20} />
             <span style={{ fontSize: 10.5, fontWeight: 600 }}>{g.label}</span>
             {g.key === "me" && invites > 0 && <span style={{ position: "absolute", top: 8, right: 14, width: 7, height: 7, borderRadius: "50%", background: "#D9720D" }} />}
           </button>

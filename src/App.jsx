@@ -59,6 +59,8 @@ import { activePlanId, activeSubscription, collegePlan as collegePlanOf, feature
 import { MODES, SELECTABLE_MODES, PERIOD_WORD, useUsage, readRefusal, RATE_MESSAGE, shrinkImage } from "./useUsage.js";
 import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
+import { useBackToClose } from "./useBackToClose.js";
+import { CountUp, Skeleton, confetti } from "./ui/fx.jsx";
 
 // Doubt Desk memory: how much of the current chat goes with each question.
 const HISTORY_TURNS = 20; // messages (10 questions + 10 answers), same as HISTORY_TURNS in lib/ai/models.js
@@ -376,6 +378,13 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     if (bp === "mobile") setPaneGroup(null);
     else setHistoryOpen(false);
   }, [bp]);
+  // The phone's Back button closes these popups instead of leaving the page (Settings does its own).
+  useBackToClose(upgradeOpen, () => setUpgradeOpen(false));
+  useBackToClose(achievementsOpen, () => setAchievementsOpen(false));
+  useBackToClose(historyOpen, () => setHistoryOpen(false));
+  useBackToClose(!!reportOpen, () => setReportOpen(null));
+  // Confetti for a new badge or a longer streak.
+  useEffect(() => { if (newBadgeToast) confetti(); }, [newBadgeToast]);
 
   // Every nav surface calls this with a NAV item key (a page, or an action like "plans").
   function goTo(key) {
@@ -1517,6 +1526,9 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         setBadges(updatedBadges);
         setNewBadgeToast(earnedNow[0]);
         setTimeout(() => setNewBadgeToast(null), 4000);
+      } else if (streakExtendedToday && newStreak.current >= 2) {
+        setNewBadgeToast({ emoji: "🔥", title: `${newStreak.current}-day streak!`, label: "+15 XP for keeping it going" });
+        setTimeout(() => setNewBadgeToast(null), 3500);
       }
       setStreakData(newStreak);
       setXp(newXp);
@@ -2326,7 +2338,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
       {/* Main */}
       <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: keyboardUp ? "14px 10px 8px" : bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: keyboardUp ? viewport.height : undefined, overflow: "hidden" }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+        <div className="ib-views" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Top bar */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -2351,8 +2363,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   style={{ display: "flex", alignItems: "center", gap: 6, height: bp === "mobile" ? 36 : undefined, background: T.card, padding: bp === "mobile" ? "0 10px" : "5px 12px", borderRadius: 999, border: bp === "mobile" ? `1px solid ${T.rule2}` : "none", boxShadow: bp === "mobile" ? "none" : "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer", fontFamily: "inherit" }}
                 >
                   <Flame size={15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>{streakData.current}</span>
-                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}>{xp} XP</span>}
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}><CountUp value={streakData.current} /></span>
+                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}><CountUp value={xp} /> XP</span>}
                 </button>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
@@ -2493,7 +2505,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   <div style={{ width: "100%", maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 22 }}>
                   {messages.map((m, i) =>
                     m.role === "user" ? (
-                      <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%" }}>
+                      <div key={i} className="ib-msg-user" style={{ alignSelf: "flex-end", maxWidth: "85%" }}>
                         <div style={{ background: T.ink, color: T.paper, padding: "11px 15px", borderRadius: "18px 18px 4px 18px", fontSize: bp === "mobile" ? 14 : 15, lineHeight: "22px", textAlign: "left", whiteSpace: "pre-wrap" }}>
                           {m.imagePreview && (
                             <img src={m.imagePreview} alt="Attached" style={{ width: "100%", maxWidth: 220, borderRadius: 10, marginBottom: 8, display: "block" }} />
@@ -2502,7 +2514,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         </div>
                       </div>
                     ) : (
-                      <div key={i} style={{ alignSelf: "stretch", minWidth: 0 }}>
+                      <div key={i} className="ib-msg-ai" style={{ alignSelf: "stretch", minWidth: 0 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, flexWrap: "wrap" }}>
                           <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
                             <Sparkles size={13} color={T.gold} />
@@ -2520,7 +2532,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                           </a>
                         )}
                         {m.imageRef && <div style={{ fontSize: 11.5, color: T.ink3, marginBottom: 8 }}>AI-drawn — check the labels with your textbook. Tap to open full size.</div>}
-                        <div style={{ fontSize: bp === "mobile" ? 14 : 15, lineHeight: "24px", color: T.ink, textAlign: "left" }}>
+                        <div className="ib-answer" style={{ fontSize: bp === "mobile" ? 14 : 15, lineHeight: "24px", color: T.ink, textAlign: "left" }}>
                           {parseMessageSegments(m.body).map((seg, si) =>
                             seg.type === "code" ? (
                               <div key={si} style={{ background: "#1E1E1E", borderRadius: 12, overflow: "hidden", margin: "8px 0" }}>
@@ -2566,11 +2578,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     )
                   )}
                   {loading && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.ink3 }}>
-                      <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <Sparkles size={13} color={T.gold} style={{ animation: "pulse 1.2s ease-in-out infinite" }} />
+                    <div className="ib-msg-ai" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.ink3 }}>
+                      <span className="ib-think-orb" style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <Sparkles size={13} color={T.gold} className="ib-think-spark" />
                       </span>
-                      {drawing ? "iBuddie is drawing your diagram…" : "iBuddie is thinking…"}
+                      <span className="ib-think-text">{drawing ? "iBuddie is drawing your diagram" : "iBuddie is thinking"}</span>
+                      <span className="ib-dots" aria-hidden="true"><i /><i /><i /></span>
                     </div>
                   )}
                   </div>
@@ -2951,7 +2964,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 <div style={{ display: "flex", gap: 10, marginBottom: 22 }}>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#FFF4E9" }}>
                     <Flame size={20} color="#D9720D" fill="#D9720D" style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{streakData.current}</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}><CountUp value={streakData.current} /></div>
                     <div style={{ fontSize: 10, color: T.ink3 }}>Day Streak</div>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: T.sunk }}>
@@ -2961,7 +2974,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   </div>
                   <div style={{ flex: 1, textAlign: "center", padding: "14px 8px", borderRadius: 12, background: "#EBF3EE" }}>
                     <Sparkles size={20} color={T.green} style={{ marginBottom: 4 }} />
-                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{xp}</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}><CountUp value={xp} /></div>
                     <div style={{ fontSize: 10, color: T.ink3 }}>Total XP</div>
                   </div>
                 </div>
@@ -2989,7 +3002,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             <div style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
               <div style={{ background: T.card, borderRadius: 18, padding: 24, width: 420, maxHeight: "85vh", overflowY: "auto" }}>
                 {recallCheck.status === "loading" ? (
-                  <div style={{ textAlign: "center", padding: "30px 0", color: T.ink3, fontSize: 13.5 }}>Building your recall check on {recallCheck.topic}…</div>
+                  <div style={{ padding: "18px 0", color: T.ink3, fontSize: 13.5 }}>
+                    <Skeleton lines={4} style={{ marginBottom: 16 }} />
+                    <div style={{ textAlign: "center" }}>Building your recall check on {recallCheck.topic}…</div>
+                  </div>
                 ) : recallCheck.status === "active" ? (
                   <div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
@@ -3050,10 +3066,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
           {/* New badge toast */}
           {newBadgeToast && (
-            <div style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: T.ink, color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
-              <span style={{ fontSize: 20 }}>{newBadgeToast.emoji}</span>
+            <div className="ib-toast" role="status" style={{ position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)", zIndex: 100, background: T.ink, color: "#fff", padding: "12px 22px", borderRadius: 999, display: "flex", alignItems: "center", gap: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.3)" }}>
+              <span className="ib-emoji-pop" style={{ fontSize: 20, display: "inline-block" }}>{newBadgeToast.emoji}</span>
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700 }}>Badge Earned!</div>
+                <div style={{ fontSize: 12, fontWeight: 700 }}>{newBadgeToast.title || "Badge Earned!"}</div>
                 <div style={{ fontSize: 11, color: "#D9C9AE" }}>{newBadgeToast.label}</div>
               </div>
             </div>

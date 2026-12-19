@@ -1,0 +1,148 @@
+/* Motion and polish for the whole app. Layout never changes here: no sizes, spacing or
+   positions of pages, menus or buttons — only movement, light, glow and shine on top.
+   All of it switches off for anyone who has "Reduce motion" turned on (end of file).
+   The helpers that go with it (count-up numbers, confetti, skeletons) are in src/ui/fx.jsx. */
+
+@property --ib-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+
+@keyframes ibPageIn { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes ibFadeUp { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ibFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ibPop { from { opacity: 0; transform: translateY(24px) scale(0.96); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes ibSlideLeft { from { opacity: 0; transform: translateX(18px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes ibSlideRight { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+@keyframes ibIconPop { 0% { transform: scale(0.6) rotate(-12deg); } 55% { transform: scale(1.22) rotate(4deg); } 100% { transform: none; } }
+@keyframes ibShine { 0%, 62% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(260%) skewX(-20deg); } }
+@keyframes ibSpin { to { --ib-angle: 360deg; } }
+@keyframes ibGlowDrift { 0% { transform: translate(-25%, -30%) scale(1); } 50% { transform: translate(35%, 10%) scale(1.25); } 100% { transform: translate(-25%, -30%) scale(1); } }
+@keyframes ibShimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes ibDot { 0%, 80%, 100% { transform: translateY(0); opacity: 0.35; } 40% { transform: translateY(-5px); opacity: 1; } }
+@keyframes ibOrb { 0%, 100% { box-shadow: 0 0 0 0 rgba(184, 134, 11, 0.45); } 50% { box-shadow: 0 0 0 7px rgba(184, 134, 11, 0); } }
+@keyframes ibSparkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(18deg); } }
+@keyframes ibTextShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes ibToastIn { 0% { opacity: 0; transform: translate(-50%, -40px) scale(0.8); } 60% { opacity: 1; transform: translate(-50%, 6px) scale(1.04); } 100% { transform: translate(-50%, 0) scale(1); } }
+@keyframes ibEmojiPop { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.4) rotate(10deg); } 100% { transform: none; } }
+
+/* ---------- Pages: each one rises in out of a soft blur ---------- */
+.ib-views > :not([style*="position: fixed"]):not(style) {
+  animation: ibPageIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* ---------- Popups: backdrop fades, box springs up ---------- */
+.ib-backdrop,
+.ib-views > [style*="position: fixed"][style*="inset"] {
+  animation: ibFade 0.22s ease-out backwards;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.ib-pop,
+.ib-views > [style*="position: fixed"][style*="inset"] > div {
+  animation: ibPop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+}
+
+/* ---------- Navigation ---------- */
+/* Laptop sidebar: the highlight glides to the item you open. */
+.ib-glide { transition: top 0.32s cubic-bezier(0.3, 0.9, 0.3, 1), height 0.32s ease, left 0.32s ease, width 0.32s ease; }
+.ib-navrow { transition: transform 0.18s ease, color 0.2s ease; }
+@media (hover: hover) {
+  .ib-navrow:not([data-active]):hover { transform: translateX(3px); }
+}
+/* Phone tab bar: the gold bar and glow slide between tabs. */
+.ib-tab-glide { transition: transform 0.38s cubic-bezier(0.3, 1.25, 0.4, 1); }
+/* The icon of the item you just opened pops. */
+.ib-icon-pop { animation: ibIconPop 0.45s cubic-bezier(0.3, 1.4, 0.4, 1) backwards; }
+
+/* ---------- Hero card: drifting glow and a turning gold edge ---------- */
+.ib-hero { position: relative; overflow: hidden; isolation: isolate; }
+.ib-hero::before {
+  content: ""; position: absolute; z-index: -1; width: 70%; height: 160%; top: -30%; left: 10%;
+  background: radial-gradient(closest-side, rgba(245, 184, 0, 0.28), rgba(142, 21, 55, 0.18) 55%, transparent);
+  animation: ibGlowDrift 9s ease-in-out infinite; pointer-events: none;
+}
+.ib-hero::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--ib-angle), transparent 0 70%, rgba(245, 184, 0, 0.9) 82%, transparent 94%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: ibSpin 5s linear infinite;
+}
+
+/* ---------- Main buttons: a shine sweeps across every few seconds ---------- */
+.ib-shine { position: relative; overflow: hidden; isolation: isolate; }
+.ib-shine::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: ibShine 3.6s ease-in-out infinite;
+}
+@media (hover: hover) {
+  .ib-shine:not(:disabled):hover { box-shadow: 0 8px 22px rgba(184, 134, 11, 0.35); filter: brightness(1.05); }
+}
+
+/* Highlighted plan card: a soft breathing glow. */
+.ib-glow-card { animation: ibOrb 2.8s ease-in-out infinite; }
+
+/* ---------- Cards ---------- */
+.ib-stagger > * { animation: ibFadeUp 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.ib-stagger > :nth-child(2) { animation-delay: 0.05s; }
+.ib-stagger > :nth-child(3) { animation-delay: 0.1s; }
+.ib-stagger > :nth-child(4) { animation-delay: 0.15s; }
+.ib-stagger > :nth-child(5) { animation-delay: 0.2s; }
+.ib-stagger > :nth-child(6) { animation-delay: 0.25s; }
+.ib-stagger > :nth-child(7) { animation-delay: 0.3s; }
+.ib-stagger > :nth-child(n + 8) { animation-delay: 0.35s; }
+
+.ib-lift { transition: transform 0.22s cubic-bezier(0.3, 0.9, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease; }
+@media (hover: hover) {
+  .ib-lift:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(40, 20, 10, 0.13); border-color: rgba(184, 134, 11, 0.45) !important; }
+  .ib-lift:hover > span:first-child svg { animation: ibIconPop 0.45s cubic-bezier(0.3, 1.4, 0.4, 1); }
+}
+
+/* ---------- Loading: shimmering placeholders ---------- */
+.ib-skeleton {
+  background: linear-gradient(90deg, rgba(133, 125, 110, 0.14) 25%, rgba(133, 125, 110, 0.3) 50%, rgba(133, 125, 110, 0.14) 75%);
+  background-size: 200% 100%;
+  animation: ibShimmer 1.3s linear infinite;
+}
+
+/* ---------- Chat ---------- */
+.ib-msg-user { animation: ibSlideLeft 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.ib-msg-ai { animation: ibSlideRight 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+/* Answer paragraphs fade in one after another. */
+.ib-answer > * { animation: ibFadeUp 0.4s ease-out backwards; }
+.ib-answer > :nth-child(2) { animation-delay: 0.06s; }
+.ib-answer > :nth-child(3) { animation-delay: 0.12s; }
+.ib-answer > :nth-child(4) { animation-delay: 0.18s; }
+.ib-answer > :nth-child(5) { animation-delay: 0.24s; }
+.ib-answer > :nth-child(n + 6) { animation-delay: 0.3s; }
+/* "iBuddie is thinking": glowing badge, twinkling spark, shimmering words, bouncing dots. */
+.ib-think-orb { animation: ibOrb 1.6s ease-out infinite; }
+.ib-think-spark { animation: ibSparkle 1.4s ease-in-out infinite; }
+.ib-think-text {
+  background: linear-gradient(90deg, #857D6E 0%, #857D6E 40%, #B8860B 50%, #857D6E 60%, #857D6E 100%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: ibTextShimmer 2.2s linear infinite;
+}
+.ib-dots { display: inline-flex; gap: 3px; margin-left: -4px; }
+.ib-dots i { width: 5px; height: 5px; border-radius: 50%; background: #B8860B; animation: ibDot 1.2s ease-in-out infinite; }
+.ib-dots i:nth-child(2) { animation-delay: 0.15s; }
+.ib-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+/* ---------- Celebrations ---------- */
+.ib-toast { animation: ibToastIn 0.6s cubic-bezier(0.3, 1.3, 0.4, 1) backwards; }
+.ib-emoji-pop { animation: ibEmojiPop 0.7s cubic-bezier(0.3, 1.5, 0.4, 1) 0.15s backwards; }
+
+/* ---------- Buttons press in when tapped ---------- */
+.ibuddie-root button,
+.ibuddie-root [role="button"] { transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease; }
+.ibuddie-root button:not(:disabled):active,
+.ibuddie-root [role="button"]:active { transform: scale(0.95); }
+
+/* ---------- Reduce motion: everything above stays still ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ib-views > *, .ib-views > * > div, .ib-backdrop, .ib-pop, .ib-msg-user, .ib-msg-ai, .ib-stagger > *, .ib-answer > *,
+  .ib-icon-pop, .ib-hero::before, .ib-hero::after, .ib-shine::after, .ib-glow-card, .ib-skeleton,
+  .ib-think-orb, .ib-think-spark, .ib-think-text, .ib-dots i, .ib-toast, .ib-emoji-pop, .ib-lift:hover svg { animation: none !important; }
+  .ib-glide, .ib-tab-glide, .ib-navrow, .ib-lift, .ibuddie-root button, .ibuddie-root [role="button"] { transition: none !important; }
+  .ib-lift:hover, .ib-navrow:hover, .ibuddie-root button:active, .ibuddie-root [role="button"]:active { transform: none !important; }
+  .ib-think-text { color: #857D6E; background: none; }
+}
