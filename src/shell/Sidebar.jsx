@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { Crown, Plus, PanelLeftClose, Settings } from "lucide-react";
+import { useSlidingHighlight } from "../ui/fx.jsx";
 import { NAV } from "../nav.js";
 import { T } from "../theme.js";
 import HistoryList from "./HistoryList.jsx";
@@ -32,6 +34,7 @@ export function UserRow({ user, onSettings, onSignIn }) {
     return (
       <div style={{ padding: "10px 6px 2px", borderTop: `1px solid ${V("sidebar-border")}` }}>
         <button
+          className="ib-shine"
           onClick={onSignIn}
           style={{ width: "100%", padding: "11px 0", borderRadius: 12, border: "none", background: T.ink, color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
         >
@@ -59,16 +62,18 @@ export function UserRow({ user, onSettings, onSignIn }) {
 function NavRow({ item, active, dot, onClick }) {
   return (
     <button
+      className="ib-navrow"
+      data-active={active ? "true" : undefined}
       onClick={onClick}
-      style={{
+      style={{ position: "relative", zIndex: 1,
         display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 32, padding: "0 10px", borderRadius: 9,
         border: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left",
-        background: active ? V("nav-active-bg") : "transparent",
+        background: "transparent", // the sliding highlight in Sidebar draws the active background
         color: active ? V("nav-active-text") : V("sidebar-text"),
         fontSize: 13, fontWeight: active ? 600 : 500,
       }}
     >
-      <item.icon size={16} style={{ flexShrink: 0, opacity: active ? 1 : 0.8 }} />
+      <item.icon key={active ? "on" : "off"} className={active ? "ib-icon-pop" : undefined} size={16} style={{ flexShrink: 0, opacity: active ? 1 : 0.8 }} />
       <span style={{ flex: 1 }}>{item.label}</span>
       {dot && <span title="You have a class invite" style={{ width: 8, height: 8, borderRadius: "50%", background: "#D9720D", flexShrink: 0 }} />}
     </button>
@@ -79,6 +84,8 @@ const groupLabel = { fontFamily: T.font.mono, fontSize: 10, fontWeight: 600, let
 
 export default function Sidebar({ view, onGo, onNewChat, onCollapse, plan, onPlan, invites, user, onSettings, onSignIn, history }) {
   const doubt = NAV[0].items[0];
+  const navRef = useRef(null);
+  const glide = useSlidingHighlight(navRef, [view]);
   return (
     <aside style={{ width: 264, flexShrink: 0, height: "100%", boxSizing: "border-box", background: V("nav-bg"), borderRight: `1px solid ${V("sidebar-border")}`, display: "flex", flexDirection: "column", padding: "18px 12px 12px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 6px 14px" }}>
@@ -104,7 +111,8 @@ export default function Sidebar({ view, onGo, onNewChat, onCollapse, plan, onPla
 
       {/* Features + history scroll together on short screens; the user row stays pinned. */}
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", margin: "0 -4px", padding: "0 4px" }}>
-      <nav style={{ flexShrink: 0 }}>
+      <nav ref={navRef} style={{ flexShrink: 0, position: "relative" }}>
+        {glide && <span className="ib-glide" aria-hidden="true" style={{ position: "absolute", left: glide.left, width: glide.width, top: glide.top, height: glide.height, borderRadius: 9, background: V("nav-active-bg") }} />}
         {NAV.slice(1).map((g) => (
           <div key={g.key}>
             <div style={groupLabel}>{g.label}</div>

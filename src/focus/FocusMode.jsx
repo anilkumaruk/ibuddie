@@ -3,6 +3,7 @@ import { Target, X, Loader2, Pin } from "lucide-react";
 import { callCollege } from "../collegeApi.js";
 import { T } from "../theme.js";
 import { Button } from "../ui/kit.jsx";
+import { confetti } from "../ui/fx.jsx";
 import { AWAY_REASON_AFTER_MS, BEAT_EVERY_MS, REASON_MIN, REASON_MAX, describeHours, fmtDuration, scheduledWindow } from "../../lib/focus.js";
 
 // Focus mode for class students (lib/focus.js has the rules, api/_routes/college.js stores it).
@@ -167,6 +168,7 @@ export default function FocusMode({ enabled }) {
     if (!finished) return;
     const pending = readLeft(); // came back just as the time ran out
     if (pending) report(pending, Date.now());
+    else confetti({ count: 140 }); // stayed till the end
     setSheet(false);
     setSession((s) => (s ? { ...s, endedAt: s.plannedEnd, celebrated: true } : s));
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
