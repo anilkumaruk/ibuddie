@@ -8,6 +8,7 @@ import HistoryList from "./HistoryList.jsx";
 
 export function TabBar({ view, onTab, invites }) {
   const current = groupOf(view);
+  const index = Math.max(0, NAV.findIndex((g) => g.key === current));
   return (
     <nav
       style={{
@@ -17,6 +18,11 @@ export function TabBar({ view, onTab, invites }) {
         backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", display: "flex",
       }}
     >
+      {/* The gold bar and soft glow slide to the active tab. */}
+      <span aria-hidden="true" className="ib-tab-glide" style={{ position: "absolute", top: 0, left: 0, width: `${100 / NAV.length}%`, height: TAB_BAR_HEIGHT, transform: `translateX(${index * 100}%)`, pointerEvents: "none" }}>
+        <span style={{ position: "absolute", top: 0, left: "50%", width: 28, height: 3, marginLeft: -14, borderRadius: "0 0 3px 3px", background: T.gold, boxShadow: `0 0 12px ${T.gold}` }} />
+        <span style={{ position: "absolute", top: 7, left: "50%", width: 54, height: 30, marginLeft: -27, borderRadius: 999, background: `${T.gold}1F` }} />
+      </span>
       {NAV.map((g) => {
         const active = current === g.key;
         return (
@@ -27,7 +33,7 @@ export function TabBar({ view, onTab, invites }) {
             aria-current={active ? "page" : undefined}
             style={{ flex: 1, minWidth: 0, height: TAB_BAR_HEIGHT, border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, position: "relative" }}
           >
-            <g.icon size={22} color={active ? T.gold : "var(--ibuddie-sidebar-muted)"} strokeWidth={1.8} />
+            <g.icon key={active ? "on" : "off"} className={active ? "ib-icon-pop" : undefined} size={22} color={active ? T.gold : "var(--ibuddie-sidebar-muted)"} strokeWidth={1.8} style={{ position: "relative" }} />
             <span style={{ fontSize: 11, fontWeight: active ? 700 : 500, color: active ? "var(--ibuddie-sidebar-text)" : "var(--ibuddie-sidebar-muted)" }}>{g.label}</span>
             {g.key === "me" && invites > 0 && <span style={{ position: "absolute", top: 8, left: "calc(50% + 8px)", width: 7, height: 7, borderRadius: "50%", background: "#D9720D" }} />}
           </button>

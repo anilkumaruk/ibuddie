@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CountUp, Skeleton, confetti } from "../ui/fx.jsx";
 import { X, Timer, Flag, ChevronLeft, ChevronRight, LayoutGrid, Calendar, RotateCcw, Share2, Sparkles, Loader2, ChevronDown, ListChecks } from "lucide-react";
 import { T } from "../theme.js";
 import { Button, Segmented, Card, Tag, ProgressBar, Option, BottomSheet, EmptyState } from "../ui/kit.jsx";
@@ -22,13 +23,16 @@ function fmtTime(s) {
 }
 
 function Ring({ value, size = 104, stroke = 10, color = T.green, children }) {
+  // Starts empty and fills to the score.
+  const [shown, setShown] = useState(0);
+  useEffect(() => { const id = requestAnimationFrame(() => setShown(value)); return () => cancelAnimationFrame(id); }, [value]);
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
     <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={T.sunk} strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - Math.max(0, Math.min(1, value)) * c} style={{ transition: "stroke-dashoffset .5s ease" }} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - Math.max(0, Math.min(1, shown)) * c} style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(0.2, 0.8, 0.2, 1)" }} />
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>{children}</div>
     </div>
@@ -313,6 +317,8 @@ function Results({ subjectLabel, exam, test, history, onAgain, onRetry, onPracti
   const n = test.questions.length;
   const marked = test.maxMarks != null;
   const pct = marked ? Math.max(0, test.marks) / test.maxMarks : n ? test.score / n : 0;
+  // A good score gets confetti; a perfect one gets more.
+  useEffect(() => { if (pct >= 0.5) setTimeout(() => confetti({ count: pct >= 1 ? 180 : 110 }), 500); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const answeredCount = Object.keys(test.answers).length;
   const wrongCount = answeredCount - test.score;
   const tone = pct >= 0.7 ? T.green : pct >= 0.4 ? T.gold : T.red;
@@ -348,8 +354,8 @@ function Results({ subjectLabel, exam, test, history, onAgain, onRetry, onPracti
     <div style={{ maxWidth: 620, margin: "0 auto", width: "100%" }}>
       <Card style={{ display: "flex", alignItems: "center", gap: 18, padding: 18, marginBottom: 18, flexWrap: "wrap" }}>
         <Ring value={pct} color={tone}>
-          <span style={{ fontSize: marked && String(test.maxMarks).length > 2 ? 21 : 26, fontWeight: 800, color: T.ink, letterSpacing: "-0.02em" }}>{marked ? test.marks : test.score}/{marked ? test.maxMarks : n}</span>
-          <span style={{ fontSize: 11, color: T.ink3 }}>{marked ? "marks" : `${Math.round(pct * 100)}%`}</span>
+          <span style={{ fontSize: marked && String(test.maxMarks).length > 2 ? 21 : 26, fontWeight: 800, color: T.ink, letterSpacing: "-0.02em" }}><CountUp value={marked ? test.marks : test.score} />/{marked ? test.maxMarks : n}</span>
+          <span style={{ fontSize: 11, color: T.ink3 }}>{marked ? "marks" : <CountUp value={`${Math.round(pct * 100)}%`} />}</span>
         </Ring>
         <div style={{ flex: 1, minWidth: 160 }}>
           <div style={{ fontSize: 20, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{headline}</div>
@@ -447,8 +453,11 @@ export default function MockTest(props) {
   const testExam = test.exam || exam;
   if (test.status === "loading") {
     return (
-      <div style={{ margin: "auto", display: "flex", alignItems: "center", gap: 10, color: T.ink3, fontSize: 14 }}>
-        <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> Building your {test.kind === "chapter" ? `${test.chapter} test` : `${subjectLabel} test`}…
+      <div style={{ margin: "auto", width: "100%", maxWidth: 620, display: "flex", flexDirection: "column", gap: 18 }}>
+        <Card style={{ padding: 18 }}><Skeleton lines={4} /></Card>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: T.ink3, fontSize: 14 }}>
+          <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} /> Building your {test.kind === "chapter" ? `${test.chapter} test` : `${subjectLabel} test`}…
+        </div>
       </div>
     );
   }

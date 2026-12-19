@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { BrandIcon, Wordmark } from "./brand.jsx";
+import { useBackToClose } from "./useBackToClose.js";
 import {
   LayoutGrid, User, GraduationCap, Palette, Bell, BrainCircuit, BookOpen, Target, AudioLines, CreditCard,
   ShieldCheck, CircleHelp, Sparkles, Sun, Moon, X, Crown, ChevronRight, Flame, Trophy, Zap, LogOut, Trash2,
@@ -69,23 +71,23 @@ const SUBTITLES = {
 export default function SettingsPage(props) {
   const { theme, setTheme, user, isGuest, onClose, isMobile } = props;
   const [section, setSection] = useState(props.initialSection || "overview");
+  useBackToClose(true, onClose); // the phone's Back button closes Settings
   const c = PALETTES[theme === "dark" ? "dark" : "light"];
   const current = ALL.find((s) => s.key === section) || ALL[0];
   const Body = BODIES[current.key];
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,10,14,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: isMobile ? 0 : 20 }} onClick={onClose}>
+    <div className="ib-backdrop" style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,10,14,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: isMobile ? 0 : 20 }} onClick={onClose}>
       <style>{`.ib-set-nav:hover { background: ${c.inset}; } .ib-set-row:hover { background: ${c.inset}; }`}</style>
       <div
+        className="ib-pop"
         onClick={(e) => e.stopPropagation()}
         style={{ width: "min(1060px, 100%)", height: isMobile ? "100%" : "min(760px, 100%)", background: c.bg, color: c.text, borderRadius: isMobile ? 0 : 22, border: isMobile ? "none" : `1px solid ${c.border}`, display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: "'Inter', system-ui, sans-serif", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}
       >
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 18px", borderBottom: `1px solid ${c.border}`, background: c.side }}>
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: c.accent, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <GraduationCap size={18} color="#FFFFFF" />
-          </div>
-          <span style={{ fontSize: 17, fontWeight: 700 }}>iBuddie</span>
+          <BrandIcon size={34} />
+          <Wordmark height={22} onDark={theme === "dark"} />
           <span style={{ fontSize: 12, fontWeight: 600, color: c.accentText, background: c.accentSoft, borderRadius: 999, padding: "3px 10px" }}>AI Learning</span>
           <div style={{ flex: 1 }} />
           {!isMobile && <span style={{ fontSize: 12.5, color: c.muted }}>Student workspace</span>}

@@ -8,6 +8,7 @@ import Login, { auth, db, startGuestSession } from "./Login.jsx";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import { T } from "./theme.js";
 import "./index.css";
+import "./motion.css";
 import "./firebase";
 import { registerServiceWorker } from "./registerSW.js";
 import { cleanName } from "../lib/userName.js";
