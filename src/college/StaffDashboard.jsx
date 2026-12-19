@@ -11,6 +11,7 @@ import { INK, TEXT, MUTED, BORDER, PAPER, GREEN, GOLD, EXAMS, card, panel, input
 import { Button, Field, ErrorNote, Modal, StatTile, BarList, StatusTag, CodeBox, AnnouncementItem } from "./ui.jsx";
 import { Sidebar, TopBar } from "./StaffChrome.jsx";
 import ReportProblem from "../ReportProblem.jsx";
+import FocusPanel from "./FocusReport.jsx";
 import {
   StatCards, TrendCard, SubjectCard, ActivityCard, AttentionCard, QuickActions,
   ClassOverviewCard, TeacherOverviewCard, AnnouncementsCard,
@@ -506,7 +507,7 @@ function PendingInvites({ invites, act }) {
   );
 }
 
-function ClassDetail({ cls, data, isAdmin, act, onBack, onOpenStudent, openModal, classNameById }) {
+function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, openModal, classNameById }) {
   const students = data.students.filter((s) => s.classId === cls.id);
   const invites = data.invites.filter((i) => i.classId === cls.id);
   const announcements = data.announcements.filter((a) => a.classId === cls.id);
@@ -546,6 +547,7 @@ function ClassDetail({ cls, data, isAdmin, act, onBack, onOpenStudent, openModal
       />
       <StatCards summary={summary} students={students} />
       <InsightsRow summary={summary} />
+      <FocusPanel cls={cls} reload={reload} />
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
           <div style={{ ...sectionTitle, marginBottom: 0, flex: 1 }}>Students ({students.length})</div>
@@ -733,6 +735,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
         data={data}
         isAdmin={isAdmin}
         act={act}
+        reload={reload}
         onBack={() => setOpenClassId(null)}
         onOpenStudent={setOpenStudentUid}
         openModal={setModal}
