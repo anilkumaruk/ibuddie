@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CountUp, Skeleton, confetti } from "../ui/fx.jsx";
 import { X, Timer, Flag, ChevronLeft, ChevronRight, LayoutGrid, Calendar, RotateCcw, Share2, Sparkles, Loader2, ChevronDown, ListChecks } from "lucide-react";
 import { T } from "../theme.js";
@@ -29,7 +29,7 @@ function Ring({ value, size = 104, stroke = 10, color = T.green, children }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
-    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+    <div className="ib-depth-pop" style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={T.sunk} strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - Math.max(0, Math.min(1, shown)) * c} style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(0.2, 0.8, 0.2, 1)" }} />
@@ -226,6 +226,13 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
   const urgent = test.timeLeft <= 30;
   const wide = bp !== "mobile";
   const grid = wide && q.options.every((o) => String(o).length <= 40);
+  // Which way the question card turns: forwards for Next, backwards for Previous.
+  const prevIndex = useRef(test.currentIndex);
+  const turn = useRef("ib-qflip");
+  if (prevIndex.current !== test.currentIndex) {
+    turn.current = test.currentIndex < prevIndex.current ? "ib-qflip-back" : "ib-qflip";
+    prevIndex.current = test.currentIndex;
+  }
   const toggleFlag = () => setFlagged((prev) => {
     const next = new Set(prev);
     if (next.has(test.currentIndex)) next.delete(test.currentIndex);
@@ -265,7 +272,7 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
           ))}
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
+        <div key={test.currentIndex} className={turn.current} style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
             <Tag subject={subjectLabel}>{subjectLabel}{q.topic ? ` · ${q.topic}` : ""}</Tag>
             {q.difficulty && <Tag>{q.difficulty}</Tag>}
@@ -273,7 +280,7 @@ function Active({ bp, subjectLabel, exam, test, onSelect, onJump, onSubmit, onQu
           <div style={{ fontFamily: T.font.display, fontSize: q.question.length > 220 ? 16.5 : 19, lineHeight: q.question.length > 220 ? "25px" : "27px", fontWeight: 600, color: T.ink, marginBottom: 18, ...textBlock }}>{q.question}</div>
           <div style={{ display: "grid", gridTemplateColumns: grid ? "1fr 1fr" : "1fr", gap: 9 }}>
             {q.options.map((opt, oi) => (
-              <Option key={oi} letter={LETTERS[oi]} state={test.answers[test.currentIndex] === oi ? "selected" : undefined} onClick={() => onSelect(test.currentIndex, oi)}>
+              <Option key={oi} letter={LETTERS[oi]} state={test.answers[test.currentIndex] === oi ? "selected" : undefined} className={test.answers[test.currentIndex] === oi ? "ib-pick" : undefined} onClick={() => onSelect(test.currentIndex, oi)}>
                 <span style={textBlock}>{opt}</span>
               </Option>
             ))}
@@ -352,7 +359,7 @@ function Results({ subjectLabel, exam, test, history, onAgain, onRetry, onPracti
 
   return (
     <div style={{ maxWidth: 620, margin: "0 auto", width: "100%" }}>
-      <Card style={{ display: "flex", alignItems: "center", gap: 18, padding: 18, marginBottom: 18, flexWrap: "wrap" }}>
+      <Card className="ib-tilt" style={{ position: "relative", display: "flex", alignItems: "center", gap: 18, padding: 18, marginBottom: 18, flexWrap: "wrap" }}>
         <Ring value={pct} color={tone}>
           <span style={{ fontSize: marked && String(test.maxMarks).length > 2 ? 21 : 26, fontWeight: 800, color: T.ink, letterSpacing: "-0.02em" }}><CountUp value={marked ? test.marks : test.score} />/{marked ? test.maxMarks : n}</span>
           <span style={{ fontSize: 11, color: T.ink3 }}>{marked ? "marks" : <CountUp value={`${Math.round(pct * 100)}%`} />}</span>

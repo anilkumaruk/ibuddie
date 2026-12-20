@@ -39,7 +39,7 @@ function cardFeatures(plan) {
 export function PlanCard({ plan, action, compact }) {
   const tone = TONES[plan.tone] || TONES.gold;
   return (
-    <div className={plan.highlight ? "ib-glow-card ib-lift" : "ib-lift"} style={{ border: plan.highlight ? `2px solid ${tone.main}` : `1px solid ${BORDER}`, borderRadius: 16, padding: compact ? 16 : 20, background: T.card, display: "flex", flexDirection: "column", minWidth: 0 }}>
+    <div className={plan.highlight ? "ib-glow-card ib-lift ib-tilt" : "ib-lift ib-tilt"} style={{ position: "relative", border: plan.highlight ? `2px solid ${tone.main}` : `1px solid ${BORDER}`, borderRadius: 16, padding: compact ? 16 : 20, background: T.card, display: "flex", flexDirection: "column", minWidth: 0 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <span style={{ fontSize: 13, fontWeight: 800, color: TEXT, letterSpacing: "0.04em", textTransform: "uppercase" }}>{plan.name}</span>
         {plan.badge && <span style={{ fontSize: 10.5, fontWeight: 700, color: tone.main, background: tone.soft, borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>{plan.badge}</span>}

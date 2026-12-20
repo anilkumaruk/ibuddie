@@ -11,9 +11,11 @@ import "./index.css";
 import "./motion.css";
 import "./firebase";
 import { registerServiceWorker } from "./registerSW.js";
+import { initDepth } from "./ui/depth.jsx";
 import { cleanName } from "../lib/userName.js";
 
 registerServiceWorker();
+initDepth(); // 3D card tilt + Back-aware page turns (src/ui/depth.jsx)
 
 // Someone who hasn't signed in sees the real home page first, and the login opens as a popup
 // over it a moment later. They can close it and look around, but every tap or text box in

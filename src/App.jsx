@@ -34,7 +34,7 @@ import { IS_ANDROID_APP } from "./appMode.js";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
 import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
-import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
+import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT, groupOf } from "./nav.js";
 import Sidebar from "./shell/Sidebar.jsx";
 import { Rail, RailPane } from "./shell/Rail.jsx";
 import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
@@ -61,6 +61,8 @@ import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
 import { useBackToClose } from "./useBackToClose.js";
 import { CountUp, Skeleton, confetti } from "./ui/fx.jsx";
+import { Pop3D, cubeTurn } from "./ui/depth.jsx";
+import Scene3D from "./ui/Scene3D.jsx";
 import FocusMode from "./focus/FocusMode.jsx";
 
 // Doubt Desk memory: how much of the current chat goes with each question.
@@ -361,7 +363,12 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const view = SEGMENT_TO_VIEW[location.pathname.split("/")[1] || ""] ?? "doubt";
   function setView(key) {
     const path = VIEW_TO_PATH[key];
-    if (path && path !== location.pathname) navigate(path);
+    if (!path || path === location.pathname) return;
+    // Moving to another tab (Ask, Practice, Lectures, Topics, Me) turns the screen like a cube.
+    const from = NAV.findIndex((g) => g.key === groupOf(view));
+    const to = NAV.findIndex((g) => g.key === groupOf(key));
+    if (from >= 0 && to >= 0 && from !== to) cubeTurn(to > from ? "next" : "prev");
+    navigate(path);
   }
 
   // Navigation shell (REDESIGN_SPEC.md §2–3). bp picks the shell: bottom tabs on mobile, an
@@ -2339,9 +2346,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
 
       {/* Main */}
       <div className="ibuddie-main" style={{ flex: 1, display: "flex", padding: keyboardUp ? "14px 10px 8px" : bp === "mobile" ? `14px 10px calc(${TAB_BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))` : isMobile ? "14px 10px 22px" : "8px 10px 22px", boxSizing: "border-box", gap: 20, minWidth: 0, height: keyboardUp ? viewport.height : undefined, overflow: "hidden" }}>
-        <div className="ib-views" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+        <div className="ib-views" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, position: "relative", isolation: "isolate" }}>
+          {/* Live 3D world behind every page (src/ui/Scene3D.jsx) */}
+          <Scene3D className="ib-bg3d" dark={theme === "dark"} />
           {/* Top bar */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
+          <div className="ib-topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isMobile ? 10 : 3, gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
               {bp === "mobile" && view === "doubt" ? (
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}><BrandIcon size={28} /><Wordmark height={24} /></span>
@@ -2364,8 +2373,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   style={{ display: "flex", alignItems: "center", gap: 6, height: bp === "mobile" ? 36 : undefined, background: T.card, padding: bp === "mobile" ? "0 10px" : "5px 12px", borderRadius: 999, border: bp === "mobile" ? `1px solid ${T.rule2}` : "none", boxShadow: bp === "mobile" ? "none" : "0 1px 4px rgba(20,15,5,0.25)", cursor: "pointer", fontFamily: "inherit" }}
                 >
                   <Flame size={15} color={streakData.current > 0 ? "#D9720D" : T.ink3} fill={streakData.current > 0 ? "#D9720D" : "none"} />
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}><CountUp value={streakData.current} /></span>
-                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}><CountUp value={xp} /> XP</span>}
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}><Pop3D value={streakData.current}><CountUp value={streakData.current} /></Pop3D></span>
+                  {bp !== "mobile" && <span style={{ fontSize: 11, color: T.ink3, borderLeft: `1px solid ${T.rule}`, paddingLeft: 8, marginLeft: 1 }}><Pop3D value={xp}><CountUp value={xp} /></Pop3D> XP</span>}
                 </button>
               )}
               <NoticeBell notices={notices} isMobile={isMobile} unreadReplies={supportUnread ? 1 : 0} onOpenReports={() => setReportOpen("mine")} />
@@ -2444,7 +2453,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
             />
           )}
 
-          {HUB_VIEWS.includes(view) && <Hub hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory}
+          {HUB_VIEWS.includes(view) && <Hub key={view} hubView={view} onGo={goTo} invites={collegeInvites} planName={currentPlan.name} mockHistory={mockTestHistory}
             revisionDue={view === "topicshub" ? analyzeTopicRecency().length : 0}
             formulaCount={view === "topicshub" ? Object.values(FORMULA_BANK).reduce((n, ys) => n + Object.values(ys).reduce((m, chs) => m + Object.values(chs).reduce((k, l) => k + l.length, 0), 0), 0) : 0}
             onFormulaOpen={(subjLabel, year, chapter) => {
@@ -2984,11 +2993,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                   Badges ({badges.length}/{BADGE_DEFS.length})
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  {BADGE_DEFS.map((b) => {
+                  {BADGE_DEFS.map((b, bi) => {
                     const earned = badges.includes(b.id);
                     return (
-                      <div key={b.id} style={{ padding: "12px 10px", borderRadius: 10, border: `1px solid ${T.rule}`, background: earned ? `${T.gold}0D` : T.paper, textAlign: "center", opacity: earned ? 1 : 0.5 }}>
-                        <div style={{ fontSize: 22, marginBottom: 4, filter: earned ? "none" : "grayscale(1)" }}>{b.emoji}</div>
+                      <div key={b.id} className={earned ? "ib-coin" : undefined} style={{ animationDelay: `${0.15 + bi * 0.06}s`, padding: "12px 10px", borderRadius: 10, border: `1px solid ${T.rule}`, background: earned ? `${T.gold}0D` : T.paper, textAlign: "center", opacity: earned ? 1 : 0.5 }}>
+                        <div style={{ display: "inline-block", fontSize: 22, marginBottom: 4, filter: earned ? "none" : "grayscale(1)" }}>{b.emoji}</div>
                         <div style={{ fontSize: 11, fontWeight: 700, color: T.ink }}>{b.label}</div>
                       </div>
                     );

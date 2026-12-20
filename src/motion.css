@@ -6,12 +6,12 @@
 @property --ib-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
 
 @keyframes ibPageIn { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
-@keyframes ibFadeUp { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ibFadeUp { from { opacity: 0; transform: perspective(800px) translate3d(0, 14px, -40px) rotateX(-22deg); } to { opacity: 1; transform: none; } }
 @keyframes ibFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ibPop { from { opacity: 0; transform: translateY(24px) scale(0.96); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
-@keyframes ibSlideLeft { from { opacity: 0; transform: translateX(18px) scale(0.97); } to { opacity: 1; transform: none; } }
-@keyframes ibSlideRight { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@keyframes ibIconPop { 0% { transform: scale(0.6) rotate(-12deg); } 55% { transform: scale(1.22) rotate(4deg); } 100% { transform: none; } }
+@keyframes ibSlideLeft { from { opacity: 0; transform: perspective(900px) translate3d(30px, 0, -80px) rotateY(-38deg); } 70% { opacity: 1; transform: perspective(900px) rotateY(4deg); } to { opacity: 1; transform: none; } }
+@keyframes ibSlideRight { from { opacity: 0; transform: perspective(900px) translate3d(-24px, 0, -80px) rotateY(30deg); } 70% { opacity: 1; transform: perspective(900px) rotateY(-3deg); } to { opacity: 1; transform: none; } }
+@keyframes ibIconPop { 0% { transform: perspective(200px) rotateY(-200deg) scale(0.6); } 60% { transform: perspective(200px) rotateY(20deg) scale(1.25); } 100% { transform: none; } }
 @keyframes ibShine { 0%, 62% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(260%) skewX(-20deg); } }
 @keyframes ibSpin { to { --ib-angle: 360deg; } }
 @keyframes ibGlowDrift { 0% { transform: translate(-25%, -30%) scale(1); } 50% { transform: translate(35%, 10%) scale(1.25); } 100% { transform: translate(-25%, -30%) scale(1); } }
@@ -20,15 +20,38 @@
 @keyframes ibOrb { 0%, 100% { box-shadow: 0 0 0 0 rgba(184, 134, 11, 0.45); } 50% { box-shadow: 0 0 0 7px rgba(184, 134, 11, 0); } }
 @keyframes ibSparkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(18deg); } }
 @keyframes ibTextShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@keyframes ibToastIn { 0% { opacity: 0; transform: translate(-50%, -40px) scale(0.8); } 60% { opacity: 1; transform: translate(-50%, 6px) scale(1.04); } 100% { transform: translate(-50%, 0) scale(1); } }
-@keyframes ibEmojiPop { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.4) rotate(10deg); } 100% { transform: none; } }
+@keyframes ibToastIn { 0% { opacity: 0; transform: translate(-50%, -30px) perspective(600px) rotateX(-85deg) scale(0.8); } 60% { opacity: 1; transform: translate(-50%, 6px) perspective(600px) rotateX(12deg) scale(1.04); } 100% { transform: translate(-50%, 0) perspective(600px) rotateX(0) scale(1); } }
+@keyframes ibEmojiPop { 0% { transform: perspective(300px) scale(0) rotateY(-540deg); } 65% { transform: perspective(300px) scale(1.45) rotateY(20deg); } 100% { transform: none; } }
 
-/* ---------- Pages: each one rises in out of a soft blur ---------- */
-.ib-views > :not([style*="position: fixed"]):not(style) {
-  animation: ibPageIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+/* 3D: pages swing in from depth, popups flip forward, cards and numbers turn over. */
+@keyframes ib3dPage { from { opacity: 0; transform: perspective(1400px) translate3d(0, 26px, -180px) rotateX(9deg) rotateY(-16deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes ib3dPageBack { from { opacity: 0; transform: perspective(1400px) translate3d(0, 26px, -180px) rotateX(9deg) rotateY(16deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes ib3dPop { 0% { opacity: 0; transform: perspective(1100px) translate3d(0, 50px, -280px) rotateX(-32deg); } 60% { opacity: 1; transform: perspective(1100px) translate3d(0, -4px, 24px) rotateX(5deg); } 100% { opacity: 1; transform: none; } }
+@keyframes ib3dRise { 0% { opacity: 0; transform: perspective(900px) translate3d(0, 30px, -120px) rotateX(-24deg); } 70% { opacity: 1; transform: perspective(900px) translate3d(0, -3px, 10px) rotateX(4deg); } 100% { opacity: 1; transform: none; } }
+@keyframes ib3dCardIn { from { opacity: 0; transform: perspective(1200px) translateZ(-90px) rotateY(-72deg); } 70% { opacity: 1; transform: perspective(1200px) rotateY(6deg); } to { opacity: 1; transform: none; } }
+@keyframes ib3dCardInBack { from { opacity: 0; transform: perspective(1200px) translateZ(-90px) rotateY(72deg); } 70% { opacity: 1; transform: perspective(1200px) rotateY(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes ib3dPick { 0% { transform: none; } 35% { transform: perspective(500px) translateZ(-34px) rotateX(10deg); } 75% { transform: perspective(500px) translateZ(10px) rotateX(-3deg); } 100% { transform: none; } }
+@keyframes ib3dCoin { from { opacity: 0; transform: perspective(600px) rotateY(-200deg) scale(0.5); } 70% { opacity: 1; transform: perspective(600px) rotateY(18deg) scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes ib3dSpin { from { transform: perspective(300px) rotateY(0); } to { transform: perspective(300px) rotateY(360deg); } }
+@keyframes ib3dDepthPop { 0% { opacity: 0; transform: perspective(700px) translateZ(-320px) rotateX(55deg) rotateZ(-35deg); } 65% { opacity: 1; transform: perspective(700px) translateZ(46px) rotateX(-8deg) rotateZ(3deg); } 100% { opacity: 1; transform: none; } }
+@keyframes ib3dFlipNum { 0% { transform: perspective(240px) rotateX(0) translateZ(0); } 45% { transform: perspective(240px) rotateX(-200deg) translateZ(14px); color: #B8860B; } 100% { transform: perspective(240px) rotateX(-360deg) translateZ(0); } }
+
+/* ---------- Pages: each one swings in out of the depth (from the other side after Back) ---------- */
+.ib-views > :not([style*="position: fixed"]):not(style):not(.ib-bg3d) {
+  animation: ib3dPage 0.62s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transform-origin: 50% 20%;
 }
+.ib-views > .ib-enter-back:not(.ib-bg3d):not(.ib-topbar) { animation-name: ib3dPageBack; }
 
-/* ---------- Popups: backdrop fades, box springs up ---------- */
+/* Cube turn between tabs: the new page rotates in after the old one (src/ui/depth.jsx cubeTurn). */
+@keyframes ib3dCubeInNext { from { opacity: 0.2; transform: perspective(1300px) translateX(100%) rotateY(90deg); } to { opacity: 1; transform: none; } }
+@keyframes ib3dCubeInPrev { from { opacity: 0.2; transform: perspective(1300px) translateX(-100%) rotateY(-90deg); } to { opacity: 1; transform: none; } }
+[data-ib-cube] .ib-views { overflow: hidden; }
+.ib-views > .ib-enter-next:not(.ib-bg3d):not(.ib-topbar) { animation: ib3dCubeInNext 0.65s cubic-bezier(0.45, 0, 0.25, 1) backwards; transform-origin: 0% 50%; }
+.ib-views > .ib-enter-prev:not(.ib-bg3d):not(.ib-topbar) { animation: ib3dCubeInPrev 0.65s cubic-bezier(0.45, 0, 0.25, 1) backwards; transform-origin: 100% 50%; }
+.ib-cube-ghost * { animation: none !important; transition: none !important; }
+
+/* ---------- Popups: backdrop fades, box flips forward out of the depth ---------- */
 .ib-backdrop,
 .ib-views > [style*="position: fixed"][style*="inset"] {
   animation: ibFade 0.22s ease-out backwards;
@@ -37,7 +60,8 @@
 }
 .ib-pop,
 .ib-views > [style*="position: fixed"][style*="inset"] > div {
-  animation: ibPop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.1) backwards;
+  animation: ib3dPop 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  transform-origin: 50% 100%;
 }
 
 /* ---------- Navigation ---------- */
@@ -50,7 +74,7 @@
 /* Phone tab bar: the gold bar and glow slide between tabs. */
 .ib-tab-glide { transition: transform 0.38s cubic-bezier(0.3, 1.25, 0.4, 1); }
 /* The icon of the item you just opened pops. */
-.ib-icon-pop { animation: ibIconPop 0.45s cubic-bezier(0.3, 1.4, 0.4, 1) backwards; }
+.ib-icon-pop { animation: ibIconPop 0.6s cubic-bezier(0.3, 1.2, 0.4, 1) backwards; }
 
 /* ---------- Hero card: drifting glow and a turning gold edge ---------- */
 .ib-hero { position: relative; overflow: hidden; isolation: isolate; }
@@ -105,8 +129,8 @@
 }
 
 /* ---------- Chat ---------- */
-.ib-msg-user { animation: ibSlideLeft 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-.ib-msg-ai { animation: ibSlideRight 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.ib-msg-user { animation: ibSlideLeft 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 100% 50%; }
+.ib-msg-ai { animation: ibSlideRight 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 0% 50%; }
 /* Answer paragraphs fade in one after another. */
 .ib-answer > * { animation: ibFadeUp 0.4s ease-out backwards; }
 .ib-answer > :nth-child(2) { animation-delay: 0.06s; }
@@ -137,11 +161,151 @@
 .ibuddie-root button:not(:disabled):active,
 .ibuddie-root [role="button"]:active { transform: scale(0.95); }
 
+/* ---------- 3D tilt cards (src/ui/depth.jsx sets the angles) ---------- */
+/* The card turns toward the pointer or finger and leans as the phone is tilted; a glare
+   follows the pointer, the shadow moves away from it, and .ib-z1 / .ib-z2 parts float up. */
+.ib-tilt,
+.ib-tilt.ib-lift:hover,
+.ibuddie-root .ib-tilt.ib-tilt:active {
+  transform: perspective(900px) rotateX(calc(var(--rx, 0deg) + var(--drx, 0deg))) rotateY(calc(var(--ry, 0deg) + var(--dry, 0deg))) translateY(var(--lift, 0px)) scale(var(--grow, 1));
+}
+.ib-tilt { transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease, border-color 0.22s ease; }
+.ib-tilt.ib-tilting { transition: transform 0.12s ease-out, box-shadow 0.2s ease, border-color 0.22s ease; box-shadow: calc(var(--px, 0) * -16px) calc(var(--py, 0) * -16px + 20px) 38px rgba(40, 20, 10, 0.2); }
+.ibuddie-root .ib-tilt.ib-tilt:active { --grow: 0.97; }
+@media (hover: hover) {
+  .ib-tilt.ib-lift:hover { --lift: -6px; --grow: 1.03; }
+}
+/* Glare: a soft light that follows the pointer. Cards that use ::after for something else
+   carry an .ib-glare child instead. */
+.ib-tilt:not(.ib-hero)::after,
+.ib-glare {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), var(--glare, rgba(245, 184, 0, 0.2)), transparent 58%);
+  opacity: 0; transition: opacity 0.35s ease;
+}
+.ib-tilt.ib-tilting::after, .ib-tilting > .ib-glare { opacity: 1; }
+/* Parts that float above the card while it turns. */
+.ib-z1, .ib-z2 { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ib-tilting .ib-z1 { transform: translateZ(26px); }
+.ib-tilting .ib-z2 { transform: translateZ(44px) scale(1.06); }
+
+/* ---------- 3D details ---------- */
+/* Mock test: the question card turns like a page (backwards for Previous). */
+.ib-qflip { animation: ib3dCardIn 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 0% 50%; }
+.ib-qflip-back { animation: ib3dCardInBack 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 100% 50%; }
+/* An answer you pick presses into the screen and springs back. */
+.ib-pick { animation: ib3dPick 0.45s cubic-bezier(0.3, 1.2, 0.4, 1); }
+/* Score ring flies out of the depth. */
+.ib-depth-pop { animation: ib3dDepthPop 0.9s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+/* Badges flip in like coins; an earned one spins when you point at it. */
+.ib-coin { animation: ib3dCoin 0.75s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+@media (hover: hover) {
+  .ib-coin:hover > :first-child { animation: ib3dSpin 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+}
+/* XP and streak numbers flip over when they change. */
+.ib-flip-num { animation: ib3dFlipNum 0.8s cubic-bezier(0.3, 0.8, 0.3, 1); }
+/* The 3D atom lifts a little when you point at it. */
+.ib-atom { transition: transform 0.4s cubic-bezier(0.3, 1.3, 0.4, 1), filter 0.4s ease; }
+@media (hover: hover) {
+  .ib-atom:hover { transform: scale(1.08); filter: drop-shadow(0 6px 18px rgba(245, 184, 0, 0.35)); }
+}
+/* Cards on the home pages rise in with a 3D tip instead of a flat fade. */
+.ib-stagger3d > * { animation: ib3dRise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 50% 100%; }
+.ib-stagger3d > .ib-tilt, .ib-stagger3d > .ib-card3d { animation: ib3dRise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards, ibFloat 7s ease-in-out infinite; }
+.ib-stagger3d > :nth-child(2) { animation-delay: 0.06s; }
+.ib-stagger3d > :nth-child(3) { animation-delay: 0.12s; }
+.ib-stagger3d > :nth-child(4) { animation-delay: 0.18s; }
+.ib-stagger3d > :nth-child(5) { animation-delay: 0.24s; }
+.ib-stagger3d > :nth-child(6) { animation-delay: 0.3s; }
+.ib-stagger3d > :nth-child(n + 7) { animation-delay: 0.36s; }
+
+/* Home greeting: each line flips up into place. */
+@keyframes ib3dLine { from { opacity: 0; transform: perspective(600px) translateY(12px) rotateX(-85deg); } 70% { opacity: 1; transform: perspective(600px) rotateX(8deg); } to { opacity: 1; transform: none; } }
+.ib-line { animation: ib3dLine 0.75s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 50% 100%; }
+.ib-line + .ib-line { animation-delay: 0.14s; }
+/* Streak flame: turns in 3D like a real flame. */
+@keyframes ib3dFlame { 0%, 100% { transform: perspective(200px) rotateY(-28deg) scale(1); } 50% { transform: perspective(200px) rotateY(28deg) scale(1.12) translateY(-1px); } }
+.ib-flame { animation: ib3dFlame 2.2s ease-in-out infinite; transform-origin: 50% 90%; }
+
+/* ---------- The whole app in 3D (src/ui/depth.jsx picks what turns) ---------- */
+/* Every button, tab, menu item, link button and card turns toward the mouse and lifts off the
+   page; pressing dips it toward your finger. (.ib-tilt cards have their own rules above.) */
+.ibuddie-root a[href], .ib-card3d { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease; }
+.ibuddie-root :is(button, [role="button"], [role="tab"], a[href], .ib-card3d).ib-tilting:not(.ib-tilt) {
+  transform: perspective(520px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 8px));
+  transition: transform 0.12s ease-out, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+.ibuddie-root :is(button, [role="button"], [role="tab"], a[href], .ib-card3d).ib-tilting.ib-pressing:not(.ib-tilt) { --tz: -18px; }
+.ibuddie-root .ib-tilt.ib-tilting.ib-pressing { --grow: 0.96; }
+.ib-card3d.ib-tilting:not(.ib-tilt) { box-shadow: calc(var(--px, 0) * -12px) calc(var(--py, 0) * -12px + 16px) 30px rgba(40, 20, 10, 0.16); }
+
+/* Cards everywhere tip up into place when they appear. */
+.ib-card3d { animation: ib3dRise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 50% 100%; }
+
+/* Tabs and switches: the one you pick flips over to face you. */
+@keyframes ib3dFlipOn { 0% { transform: perspective(300px) rotateX(-110deg); } 65% { transform: perspective(300px) rotateX(14deg); } 100% { transform: none; } }
+@keyframes ib3dChipOn { 0% { transform: perspective(300px) rotateY(-180deg) scale(0.85); } 65% { transform: perspective(300px) rotateY(12deg) scale(1.06); } 100% { transform: none; } }
+.ib-seg-on { animation: ib3dFlipOn 0.55s cubic-bezier(0.3, 1.1, 0.4, 1); }
+.ib-chip-on { animation: ib3dChipOn 0.6s cubic-bezier(0.3, 1.1, 0.4, 1); }
+
+/* Phone tab bar: the tab you open rises out of the bar; the glow slides with a 3D swing. */
+@keyframes ib3dTabOn { 0% { transform: perspective(260px) translateY(8px) rotateX(-75deg); } 60% { transform: perspective(260px) translateY(-3px) rotateX(12deg); } 100% { transform: none; } }
+.ib-tab-on > span { animation: ib3dTabOn 0.55s cubic-bezier(0.3, 1.1, 0.4, 1) 0.05s backwards; display: inline-block; }
+
+/* Laptop sidebar and rail: the item you open swings in like a door. */
+@keyframes ib3dNavOn { 0% { transform: perspective(500px) rotateY(-35deg) translateZ(-20px); } 65% { transform: perspective(500px) rotateY(5deg); } 100% { transform: none; } }
+.ib-nav-on { animation: ib3dNavOn 0.55s cubic-bezier(0.3, 1.1, 0.4, 1); transform-origin: 0% 50%; }
+
+/* Bottom sheets swing up from below the screen. */
+.ib-sheet { animation: ib3dSheet 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; transform-origin: 50% 100%; }
+@keyframes ib3dSheet { 0% { opacity: 0.4; transform: perspective(1000px) translateY(140px) rotateX(38deg); } 65% { opacity: 1; transform: perspective(1000px) translateY(-6px) rotateX(-3deg); } 100% { opacity: 1; transform: none; } }
+
+/* ---------- Always 3D: raised panels that float ---------- */
+/* Cards look like thick raised slabs (an edge underneath plus layered shadows) and float
+   gently all the time. The float moves the separate `translate` property, so it adds to the
+   tilt and press instead of fighting them. Cards holding a form don't float. */
+@keyframes ibFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+.ib-card3d, .ib-tilt:not(.ib-hero) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 0 rgba(120, 100, 60, 0.13), 0 12px 26px -10px rgba(40, 20, 10, 0.28);
+}
+.ib-hero { box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 18px 36px -12px rgba(40, 20, 10, 0.5); }
+.ib-tilt { animation: ibFloat 7s ease-in-out infinite; }
+.ib-card3d { animation: ib3dRise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards, ibFloat 7s ease-in-out 0.6s infinite; }
+.ib-glow-card.ib-tilt { animation: ibOrb 2.8s ease-in-out infinite, ibFloat 7s ease-in-out infinite; }
+.ib-card3d:has(input, textarea, select) { animation: ib3dRise 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+/* Different cards float out of step, so the page feels alive rather than bouncing together. */
+.ib-stagger3d > :nth-child(3n + 2).ib-tilt, .ib-stagger3d > :nth-child(3n + 2).ib-card3d { animation-delay: 0.06s, -2.3s; }
+.ib-stagger3d > :nth-child(3n).ib-tilt, .ib-stagger3d > :nth-child(3n).ib-card3d { animation-delay: 0.12s, -4.6s; }
+
+/* Buttons are raised keys: a solid edge underneath that squashes when pressed. */
+.ib-btn3d { box-shadow: 0 4px 0 rgba(0, 0, 0, 0.32), 0 10px 18px -8px rgba(0, 0, 0, 0.35); }
+.ibuddie-root .ib-btn3d { transition: transform 0.12s ease-out, translate 0.1s ease, box-shadow 0.1s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease; }
+.ib-btn3d.ib-btn3d-ghost { box-shadow: 0 3px 0 rgba(120, 100, 60, 0.22), 0 8px 14px -8px rgba(40, 20, 10, 0.25); }
+.ib-btn3d:not(:disabled):active, .ib-btn3d.ib-pressing { translate: 0 3px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.32), 0 3px 8px -4px rgba(0, 0, 0, 0.3); }
+
+/* Phone tab bar: a raised deck; the open tab's icon floats above it with a glow. */
+.ib-bar3d { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.5), 0 -10px 28px -6px rgba(40, 20, 10, 0.18); }
+@keyframes ibIconFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+.ib-tab-on > svg { animation: ibIconPop 0.6s cubic-bezier(0.3, 1.2, 0.4, 1) backwards, ibIconFloat 2.6s ease-in-out 0.6s infinite; filter: drop-shadow(0 4px 6px rgba(184, 134, 11, 0.45)); }
+/* Laptop sidebar: the highlight is a raised tile. */
+.ib-glide { box-shadow: 0 3px 0 rgba(120, 100, 60, 0.16), 0 8px 18px -8px rgba(40, 20, 10, 0.3); }
+/* Exam switch: the picked option is a raised tile. */
+.ib-seg-on { box-shadow: 0 3px 0 rgba(120, 100, 60, 0.18), 0 6px 12px -6px rgba(40, 20, 10, 0.3) !important; }
+/* The 3D background sits behind the page and never takes taps. */
+.ib-bg3d { pointer-events: none; }
+
 /* ---------- Reduce motion: everything above stays still ---------- */
 @media (prefers-reduced-motion: reduce) {
   .ib-views > *, .ib-views > * > div, .ib-backdrop, .ib-pop, .ib-msg-user, .ib-msg-ai, .ib-stagger > *, .ib-answer > *,
   .ib-icon-pop, .ib-hero::before, .ib-hero::after, .ib-shine::after, .ib-glow-card, .ib-skeleton,
-  .ib-think-orb, .ib-think-spark, .ib-think-text, .ib-dots i, .ib-toast, .ib-emoji-pop, .ib-lift:hover svg { animation: none !important; }
+  .ib-think-orb, .ib-think-spark, .ib-think-text, .ib-dots i, .ib-toast, .ib-emoji-pop, .ib-lift:hover svg,
+  .ib-qflip, .ib-qflip-back, .ib-pick, .ib-depth-pop, .ib-coin, .ib-coin:hover > *, .ib-flip-num, .ib-stagger3d > *, .ib-line, .ib-flame,
+  .ib-card3d, .ib-seg-on, .ib-chip-on, .ib-tab-on > span, .ib-nav-on, .ib-sheet { animation: none !important; }
+  .ibuddie-root .ib-tilting { transform: none !important; }
+  .ib-tilt, .ib-tab-on > svg, .ib-stagger3d > .ib-tilt, .ib-stagger3d > .ib-card3d { animation: none !important; }
+  .ib-btn3d:active, .ib-btn3d.ib-pressing { translate: none; }
+  .ib-tilt, .ib-tilt.ib-lift:hover, .ibuddie-root .ib-tilt.ib-tilt:active, .ib-tilting .ib-z1, .ib-tilting .ib-z2, .ib-atom:hover { transform: none !important; }
+  .ib-tilt::after, .ib-glare { display: none; }
   .ib-glide, .ib-tab-glide, .ib-navrow, .ib-lift, .ibuddie-root button, .ibuddie-root [role="button"] { transition: none !important; }
   .ib-lift:hover, .ib-navrow:hover, .ibuddie-root button:active, .ibuddie-root [role="button"]:active { transform: none !important; }
   .ib-think-text { color: #857D6E; background: none; }
