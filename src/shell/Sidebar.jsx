@@ -62,7 +62,7 @@ export function UserRow({ user, onSettings, onSignIn }) {
 function NavRow({ item, active, dot, onClick }) {
   return (
     <button
-      className="ib-navrow"
+      className={active ? "ib-navrow ib-nav-on" : "ib-navrow"}
       data-active={active ? "true" : undefined}
       onClick={onClick}
       style={{ position: "relative", zIndex: 1,

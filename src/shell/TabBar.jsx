@@ -11,6 +11,7 @@ export function TabBar({ view, onTab, invites }) {
   const index = Math.max(0, NAV.findIndex((g) => g.key === current));
   return (
     <nav
+      className="ib-bar3d"
       style={{
         position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40,
         height: `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))`, paddingBottom: "env(safe-area-inset-bottom)", boxSizing: "border-box",
@@ -31,6 +32,7 @@ export function TabBar({ view, onTab, invites }) {
             onClick={() => onTab(g.key)}
             aria-label={g.label}
             aria-current={active ? "page" : undefined}
+            className={active ? "ib-tab-on" : undefined}
             style={{ flex: 1, minWidth: 0, height: TAB_BAR_HEIGHT, border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, position: "relative" }}
           >
             <g.icon key={active ? "on" : "off"} className={active ? "ib-icon-pop" : undefined} size={22} color={active ? T.gold : "var(--ibuddie-sidebar-muted)"} strokeWidth={1.8} style={{ position: "relative" }} />

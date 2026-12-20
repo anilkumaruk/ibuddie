@@ -13,11 +13,14 @@ const BUTTON = {
   gold: { background: T.gold, color: "#FFFFFF", border: "none" },
 };
 
-export function Button({ variant = "primary", full, disabled, style, children, ...rest }) {
+export function Button({ variant = "primary", full, disabled, style, children, className, ...rest }) {
+  // Raised 3D keys (src/motion.css .ib-btn3d); ghost buttons get a lighter edge.
+  const raised = variant === "ghost" ? "ib-btn3d ib-btn3d-ghost" : "ib-btn3d";
   return (
     <button
       disabled={disabled}
       {...rest}
+      className={className ? `${raised} ${className}` : raised}
       style={{
         display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
         height: 44, padding: "0 18px", borderRadius: T.radius.md, fontWeight: 600, fontSize: 14, fontFamily: font,
@@ -31,7 +34,7 @@ export function Button({ variant = "primary", full, disabled, style, children, .
 }
 
 // variant: undefined | "on" | "gold"
-export function Chip({ variant, style, children, ...rest }) {
+export function Chip({ variant, style, children, className, ...rest }) {
   const v = variant === "on"
     ? { background: T.ink, color: T.paper, borderColor: T.ink }
     : variant === "gold"
@@ -40,6 +43,7 @@ export function Chip({ variant, style, children, ...rest }) {
   return (
     <button
       {...rest}
+      className={[variant === "on" ? "ib-chip-on" : "", className].filter(Boolean).join(" ") || undefined}
       style={{
         display: "inline-flex", alignItems: "center", gap: 5, height: 30, padding: "0 12px", borderRadius: T.radius.pill,
         border: "1px solid", fontSize: 12.5, fontWeight: 500, whiteSpace: "nowrap", cursor: "pointer", fontFamily: font, flexShrink: 0,
@@ -63,6 +67,7 @@ export function Segmented({ options, value, onChange, style, size = "md" }) {
             key={o.value}
             role="tab"
             aria-selected={on}
+            className={on ? "ib-seg-on" : undefined}
             onClick={() => onChange(o.value)}
             style={{
               flex: 1, minWidth: 0, textAlign: "center", fontSize: 12.5, fontWeight: 600, padding: size === "sm" ? "6px 12px" : "8px 14px", borderRadius: 9,
@@ -79,9 +84,10 @@ export function Segmented({ options, value, onChange, style, size = "md" }) {
   );
 }
 
-export function Card({ style, children, ...rest }) {
+// Every card tips up in 3D when it appears and turns toward the pointer (src/ui/depth.jsx).
+export function Card({ style, children, className, ...rest }) {
   return (
-    <div {...rest} style={{ background: T.card, border: `1px solid ${T.rule}`, borderRadius: T.radius.lg, ...style }}>
+    <div {...rest} className={className ? `ib-card3d ${className}` : "ib-card3d"} style={{ background: T.card, border: `1px solid ${T.rule}`, borderRadius: T.radius.lg, ...style }}>
       {children}
     </div>
   );
@@ -108,7 +114,7 @@ export function ProgressBar({ value, color = T.gold, style }) {
 }
 
 // MCQ option. state: undefined | "selected" | "correct" | "wrong"
-export function Option({ letter, state, onClick, disabled, children, style }) {
+export function Option({ letter, state, onClick, disabled, children, style, className }) {
   const s = {
     selected: { box: { border: `1.5px solid ${T.ink}`, boxShadow: "0 0 0 3px rgba(23,20,15,.06)" }, key: { background: T.ink, color: T.paper, borderColor: T.ink } },
     correct: { box: { borderColor: T.green, background: T.greenSoft }, key: { background: T.green, color: "#FFFFFF", borderColor: T.green } },
@@ -118,6 +124,7 @@ export function Option({ letter, state, onClick, disabled, children, style }) {
     <button
       onClick={onClick}
       disabled={disabled}
+      className={className}
       style={{
         display: "flex", alignItems: "center", gap: 11, width: "100%", minHeight: 48, padding: "13px 14px", borderRadius: 14,
         background: T.card, border: `1px solid ${T.rule}`, fontSize: 14, color: T.ink, textAlign: "left", fontFamily: font,
@@ -147,13 +154,13 @@ export function BottomSheet({ onClose, children, maxWidth = 640, style }) {
         aria-modal="true"
         style={{
           width: "100%", maxWidth, maxHeight: "92dvh", overflowY: "auto", boxSizing: "border-box", background: T.paper,
-          borderRadius: "28px 28px 0 0", padding: "10px 18px calc(18px + env(safe-area-inset-bottom))", animation: "ibuddieSheetUp .22s ease-out", ...style,
+          borderRadius: "28px 28px 0 0", padding: "10px 18px calc(18px + env(safe-area-inset-bottom))", ...style,
         }}
+        className="ib-sheet"
       >
         <div style={{ width: 40, height: 5, borderRadius: 3, background: T.rule2, margin: "0 auto 14px" }} />
         {children}
       </div>
-      <style>{"@keyframes ibuddieSheetUp { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }"}</style>
     </div>
   );
 }

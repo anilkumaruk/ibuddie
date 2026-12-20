@@ -23,6 +23,7 @@ export function Rail({ view, paneGroup, onGroup, invites, userName, onSettings, 
             key={g.key}
             onClick={() => onGroup(g.key)}
             aria-label={g.label}
+            className={active ? "ib-tab-on" : undefined}
             style={{
               width: 60, minHeight: 54, borderRadius: 12, border: open && !active ? `1px solid ${V("sidebar-border")}` : "1px solid transparent", cursor: "pointer", fontFamily: "inherit",
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, position: "relative",
