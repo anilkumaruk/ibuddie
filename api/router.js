@@ -17,6 +17,7 @@ const ROUTES = {
   account: () => import("./_routes/account.js"),
   admin: () => import("./_routes/admin.js"),
   bank: () => import("./_routes/bank.js"),
+  battle: () => import("./_routes/battle.js"),
   "cancel-subscription": () => import("./_routes/cancel-subscription.js"),
   college: () => import("./_routes/college.js"),
   "create-subscription": () => import("./_routes/create-subscription.js"),

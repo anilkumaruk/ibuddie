@@ -50,6 +50,7 @@ import { examPattern, scoreTest } from "../lib/examPatterns.js";
 import PyqBank from "./practice/PyqBank.jsx";
 import VoiceViva from "./practice/VoiceViva.jsx";
 import RankPredictor from "./practice/RankPredictor.jsx";
+import BattlePage from "./battle/BattlePage.jsx";
 import StudyWithMe from "./lectures/StudyWithMe.jsx";
 import ImportantTopics from "./topics/ImportantTopics.jsx";
 import FormulaBank from "./topics/FormulaBank.jsx";
@@ -114,6 +115,8 @@ const BADGE_DEFS = [
   { id: "first_study_session", label: "First Focus Session", emoji: "📚", check: (s) => s.totalStudyMinutes >= 1 },
   { id: "focus_5hr", label: "5 Hours Focused", emoji: "📚", check: (s) => s.totalStudyMinutes >= 300 },
   { id: "focus_20hr", label: "20 Hours Focused", emoji: "🏆", check: (s) => s.totalStudyMinutes >= 1200 },
+  { id: "first_battle_win", label: "First Battle Win", emoji: "⚔️", check: (s) => s.battleWins >= 1 },
+  { id: "battle_wins_10", label: "10 Battle Wins", emoji: "🏅", check: (s) => s.battleWins >= 10 },
 ];
 const ACCENT = T.ink; // landing page's "ink" // landing page's checkmark green
 
@@ -147,6 +150,7 @@ const VIEW_TO_PATH = {
   formulas: "/formula-bank",
   tricks: "/tricks",
   rankpredictor: "/rank-predictor",
+  battle: "/battle", // shared battle links land here as /battle?code=CODE
   revision: "/revision-reminders",
   college: "/my-college", // class invite links land here as /my-college?join=CODE
   // Tab hubs (mobile landing pages for each bottom tab; reachable on every screen size)
@@ -1501,6 +1505,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     if (type === "doubt") xpGain = 10;
     if (type === "test") xpGain = 25 + Math.round((meta.score / meta.total) * 25);
     if (type === "study") xpGain = Math.round((meta.minutes || 0) * (5 / 3)); // 30 focused minutes ≈ +50 XP
+    if (type === "battle") xpGain = { win: 40, draw: 25 }[meta.result] || 15;
     if (streakExtendedToday) xpGain += 15;
     const newXp = xp + xpGain;
 
@@ -1512,6 +1517,10 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
       if (meta.score === meta.total && meta.total > 0) update.hasPerfectScore = true;
     }
     if (type === "study") update.totalStudyMinutes = increment(meta.minutes || 0);
+    if (type === "battle") {
+      update.totalBattles = increment(1);
+      if (meta.result === "win") update.battleWins = increment(1);
+    }
 
     // Badge checking needs the up-to-date lifetime totals, which increment() applies
     // server-side — so re-read after the update rather than trusting stale local counts.
@@ -1525,6 +1534,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         totalTests: freshData.totalTestsCompleted || 0,
         hasPerfectScore: !!freshData.hasPerfectScore,
         totalStudyMinutes: freshData.totalStudyMinutes || 0,
+        battleWins: freshData.battleWins || 0,
       };
       const currentBadges = freshData.badges || [];
       const earnedNow = BADGE_DEFS.filter((b) => !currentBadges.includes(b.id) && b.check(statsForBadges));
@@ -2857,6 +2867,12 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 chapter={formulaChapter}
                 onChapter={setFormulaChapter}
               />
+            </div>
+          )}
+
+          {view === "battle" && (
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8, paddingTop: bp === "mobile" ? 0 : 8 }}>
+              <BattlePage exam={exam} isGuest={isGuest} onSignIn={() => onExitGuest("choice")} onResult={(r) => recordActivity("battle", r)} />
             </div>
           )}
 

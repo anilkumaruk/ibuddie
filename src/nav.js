@@ -1,7 +1,7 @@
 import {
   MessageSquare, Clipboard, SquarePlay, Book, User,
   ClipboardCheck, History, Calendar, ListChecks, FileQuestion, Mic, TrendingUp, Presentation, Timer,
-  BookMarked, Sigma, Zap, Brain, Target, School, Crown, Settings,
+  BookMarked, Sigma, Zap, Brain, Target, School, Crown, Settings, Swords,
 } from "lucide-react";
 import { IS_ANDROID_APP } from "./appMode.js";
 
@@ -25,6 +25,7 @@ const ALL_NAV = [
     items: [
       { key: "mocktest", label: "Daily Mock Test", icon: Calendar, desc: "A timed full-syllabus test, marked like your exam" },
       { key: "chaptertest", label: "Chapter Tests", icon: ListChecks, desc: "Exam-level tests on one chapter at a time" },
+      { key: "battle", label: "Battles", icon: Swords, desc: "Quiz a friend or your class, live" },
       { key: "pyq", label: "PYQ Bank", icon: FileQuestion, desc: "Previous years' papers, solved" },
       { key: "voiceviva", label: "Voice Viva", icon: Mic, desc: "Speak your answers, get feedback" },
       { key: "rankpredictor", label: "Rank Predictor", icon: TrendingUp, desc: "Estimate your rank from a score" },
