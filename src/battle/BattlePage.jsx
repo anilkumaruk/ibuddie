@@ -6,6 +6,7 @@ import { confetti } from "../ui/fx.jsx";
 import { auth } from "../Login.jsx";
 import { callBattle, serverTime, useLiveBattle, useTicker } from "./battleApi.js";
 import { TopFive, Podium } from "./Board.jsx";
+import MonthBoard from "./MonthBoard.jsx";
 import "./battle.css";
 import { BATTLE_SUBJECTS, BOT_AFTER_MS, battleDeadline, questionStart, normalizeBattleCode } from "../../lib/battle.js";
 
@@ -172,6 +173,7 @@ function Home({ userExam, onOpen, initialCode, onCodeUsed }) {
         </div>
       </Card>
       <ErrorLine text={error} />
+      <MonthBoard />
     </Wrap>
   );
 }

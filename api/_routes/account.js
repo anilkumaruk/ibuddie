@@ -2,6 +2,8 @@ import Razorpay from "razorpay";
 import { adminDb, adminAuth } from "../../lib/firebaseadmin.js";
 import { r2DeletePrefix } from "../../lib/r2.js";
 import { releaseSeat } from "../../lib/licenseStore.js";
+import { monthKey } from "../../lib/usage.js";
+import { prevMonth } from "../../lib/battle.js";
 
 // POST /api/account { action: "delete", confirm: "DELETE" } — a student deletes their own
 // iBuddie account (Settings → Privacy & Security). Google Play requires this in the app and
@@ -81,9 +83,11 @@ async function deleteAccount(uid) {
   const focus = await adminDb.collection("focusSessions").where("uid", "==", uid).get();
   await Promise.all([
     adminDb.recursiveDelete(userRef),
-    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships", "licenseAttempts", "whatsappContacts", "emailPrefs", "battleUsage"].map((c) => adminDb.collection(c).doc(uid).delete()),
+    ...["aiUsage", "guestUsage", "bankSeen", "feedbackLimits", "memberships", "licenseAttempts", "whatsappContacts", "emailPrefs", "battleUsage", "battleBoardHidden"].map((c) => adminDb.collection(c).doc(uid).delete()),
     ...reports.docs.map((d) => d.ref.delete()),
     ...focus.docs.map((d) => d.ref.delete()),
+    // Off the battle leaderboards students can see (this month and last).
+    ...[monthKey(Date.now()), prevMonth(monthKey(Date.now()))].map((m) => adminDb.collection("battleBoard").doc(m).collection("players").doc(uid).delete()),
   ]);
 
   try {
