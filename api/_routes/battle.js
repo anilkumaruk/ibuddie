@@ -3,20 +3,23 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
 import { activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
-import { dayKey } from "../../lib/usage.js";
+import { dayKey, monthKey } from "../../lib/usage.js";
 import { pickIds, indexDocId, publicQuestion, cleanQuestion, parseJsonArray, EXAM_SUBJECTS, STATUS } from "../../lib/bank.js";
 import { mockSystem, planBatches, batchPrompt, looksUnsure } from "../../lib/mockWriter.js";
 import { callModel } from "../../lib/ai/callModel.js";
 import { recordCost } from "../../lib/costs.js";
+import { readBoard } from "../../lib/battleBoard.js";
 import {
   BATTLE_EXAMS, ONE_V_ONE, CLASS_COUNTS, CLASS_SECONDS, GRACE_MS, START_DELAY_MS, QUEUE_FRESH_MS, BOT_AFTER_MS,
   BOT_UID, BOT_NAME, CLASS_MAX_PLAYERS, newCode, normalizeBattleCode, judgeAnswer, battleDeadline, botPlan, botTotals,
   decideWinner, optionCounts, leaderboard, freshPlayer, battlesLeft, answerPoints,
+  boardChanges, firstName, prevMonth, BOARD_SIZE,
 } from "../../lib/battle.js";
 
 // Quiz battles (lib/battle.js has the rules and the collections). POST { action, ... }:
 //
 // Students (signed in, not guests):
+//   board                         → this month's leaderboard + last month's top 3
 //   quota                         → { left, limit }            Free's battles left today (null = no cap)
 //   create { exam, subject }      → { id, code }               1v1 with a friend: share the code
 //   find   { exam, subject }      → { id, matched }            1v1 random: joins someone searching, or waits
@@ -287,7 +290,23 @@ function finalizeUpdate(b, keys) {
     update[`players.${uid}.score`] = p.score; update[`players.${uid}.correct`] = p.correct;
     update[`players.${uid}.done`] = p.done; update[`players.${uid}.finished`] = true;
   }
-  return update;
+  return { update, changes: boardChanges(players, result) };
+}
+
+// Ends a 1v1 inside the transaction and adds the result to this month's leaderboard. The
+// battle's status flips to "done" in the same transaction, so a result is never counted twice.
+function finalize(tx, ref, b, keys) {
+  const { update, changes } = finalizeUpdate(b, keys);
+  tx.update(ref, update);
+  const month = monthKey(update.endAt);
+  const inc = (n) => FieldValue.increment(n);
+  for (const c of changes) {
+    tx.set(adminDb.collection("battleBoard").doc(month).collection("players").doc(c.uid), {
+      uid: c.uid, name: c.name, updatedAt: update.endAt,
+      points: inc(c.points), battles: inc(1),
+      wins: inc(c.outcome === "win" ? 1 : 0), draws: inc(c.outcome === "draw" ? 1 : 0), losses: inc(c.outcome === "loss" ? 1 : 0),
+    }, { merge: true });
+  }
 }
 
 async function answer(caller, body) {
@@ -323,7 +342,9 @@ async function answer(caller, body) {
       const othersDone = Object.entries(b.players).every(([uid, o]) => uid === caller.uid || o.bot || o.finished);
       if (othersDone) {
         const merged = { ...b, players: { ...b.players, [caller.uid]: { ...player, score: update[`${p}.score`], correct: update[`${p}.correct`], done, finished } } };
-        Object.assign(update, finalizeUpdate(merged, keySnap.data()));
+        tx.update(ref, update);
+        finalize(tx, ref, merged, keySnap.data());
+        return { ok: j.ok, correctIndex: key[q], points: j.points, finished, at: now };
       }
     }
     tx.update(ref, update);
@@ -341,7 +362,7 @@ async function finish(caller, body) {
     if (b.mode === "class" || b.status !== "live") return { status: b.status };
     const humansDone = Object.values(b.players).every((p) => p.bot || p.finished);
     if (!humansDone && Date.now() < battleDeadline(b)) return { status: "live" };
-    tx.update(ref, finalizeUpdate(b, keySnap.data()));
+    finalize(tx, ref, b, keySnap.data());
     return { status: "done" };
   });
 }
@@ -482,7 +503,35 @@ async function classList(caller, body) {
   return { battles: list };
 }
 
-const ACTIONS = { quota, create, find, bot, join, cancel, answer, finish, get, classCreate, classNext, classReveal, classStatus, classEnd, classList };
+// ---------------------------------------------------------------- monthly leaderboard
+// Top players (first names only), the admin's prize text, your own place, and last month's top 3.
+const publicRow = (r) => ({ rank: r.rank, name: firstName(r.name), points: r.points || 0, wins: r.wins || 0, battles: r.battles || 0 });
+
+async function board(caller) {
+  const month = monthKey(Date.now());
+  const [cur, last, mineSnap] = await Promise.all([
+    readBoard(month),
+    readBoard(prevMonth(month), { limit: 3 }),
+    adminDb.collection("battleBoard").doc(month).collection("players").doc(caller.uid).get(),
+  ]);
+  let me = null;
+  if (mineSnap.exists && !cur.hide.has(caller.uid)) {
+    const mine = mineSnap.data();
+    const listed = cur.rows.find((r) => r.uid === caller.uid);
+    const rank = listed ? listed.rank
+      : (await cur.ref.collection("players").where("points", ">", mine.points || 0).count().get()).data().count + 1;
+    me = { ...publicRow({ ...mine, rank }), listed: !!listed && listed.rank <= BOARD_SIZE };
+  }
+  return {
+    month,
+    prize: cur.meta.prize || "",
+    top: cur.rows.slice(0, BOARD_SIZE).map((r) => ({ ...publicRow(r), me: r.uid === caller.uid })),
+    me,
+    last: { month: prevMonth(month), top: last.rows.slice(0, 3).map(publicRow) },
+  };
+}
+
+const ACTIONS = { board, quota, create, find, bot, join, cancel, answer, finish, get, classCreate, classNext, classReveal, classStatus, classEnd, classList };
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
