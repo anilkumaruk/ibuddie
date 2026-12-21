@@ -12,6 +12,7 @@ import { Button, Field, ErrorNote, Modal, StatTile, BarList, StatusTag, CodeBox,
 import { Sidebar, TopBar } from "./StaffChrome.jsx";
 import ReportProblem from "../ReportProblem.jsx";
 import FocusPanel from "./FocusReport.jsx";
+import BattlePanel from "../battle/HostBattle.jsx";
 import {
   StatCards, TrendCard, SubjectCard, ActivityCard, AttentionCard, QuickActions,
   ClassOverviewCard, TeacherOverviewCard, AnnouncementsCard,
@@ -548,6 +549,7 @@ function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, o
       <StatCards summary={summary} students={students} />
       <InsightsRow summary={summary} />
       <FocusPanel cls={cls} reload={reload} />
+      <BattlePanel cls={cls} />
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
           <div style={{ ...sectionTitle, marginBottom: 0, flex: 1 }}>Students ({students.length})</div>
