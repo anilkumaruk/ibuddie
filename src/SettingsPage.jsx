@@ -428,10 +428,13 @@ function Voice({ c, voiceLang, setVoiceLang, wakeWordEnabled, setWakeWordEnabled
   );
 }
 
-function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest, collegePlan, onCollegePlan, collegeCode }) {
+function Billing({ c, currentPlan, isPaidPlan, subscription, onOpenPlans, onCancelSubscription, cancelBusy, usageLine, isGuest, collegePlan, onCollegePlan, collegeCode, seasonPass }) {
   const fromCollege = collegePlan && collegePlan.planId === currentPlan.id && !subscription;
+  const fromSeason = seasonPass && seasonPass.planId === currentPlan.id && !subscription && !fromCollege;
   const note = fromCollege
     ? `From ${collegePlan.collegeName || "your college"} · until ${fmtDate(collegePlan.expiresAt - 1000)}`
+    : fromSeason
+    ? `Exam Season Pass · until ${fmtDate(seasonPass.expiresAt)} · no auto-renewal`
     : isPaidPlan
     ? subscription?.expiresAt ? `${subscription.subscriptionId ? "Renews" : "Active until"} ${fmtDate(subscription.expiresAt)}` : "Active"
     : IS_ANDROID_APP ? "Free doubts reset every midnight." : "Explore premium learning features.";

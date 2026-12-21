@@ -87,7 +87,8 @@ export default async function handler(req, context) {
 
   // Viva runs on the vivaGrade route (Haiku, spec §1) whatever mode is picked. Every call's
   // tokens go to the cost log (spec §7) once the answer has streamed.
-  const route = viva ? "vivaGrade" : mode.route;
+  // Over the plan's monthly cost cap, a Mind doubt is answered by Spark (lib/usage.js decide).
+  const route = viva ? "vivaGrade" : g.downgrade === "fastDoubt" ? "fastDoubt" : mode.route;
   const t1 = Date.now();
   const reference = formatSections(ncert);
   const response = await streamFromClaude(

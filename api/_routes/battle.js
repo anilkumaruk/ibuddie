@@ -66,7 +66,7 @@ async function displayName(caller) {
 async function planOf(uid, tx) {
   const get = (ref) => (tx ? tx.get(ref) : ref.get());
   const user = await get(adminDb.collection("users").doc(uid));
-  const subs = await trustedSubscriptions(user.exists ? user.data().subscriptions : {}, () => get(adminDb.collection("licenseSeats").doc(uid)));
+  const subs = await trustedSubscriptions(user.exists ? user.data().subscriptions : {}, () => get(adminDb.collection("licenseSeats").doc(uid)), () => get(adminDb.collection("seasonPasses").doc(uid)));
   return activePlanId(subs, Date.now());
 }
 

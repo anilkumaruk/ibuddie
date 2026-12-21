@@ -29,7 +29,8 @@ import { callCollege } from "./collegeApi.js";
 import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
 import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
-import { PlansModal } from "./PlanCards.jsx";
+import { PlansModal, SeasonCard } from "./PlanCards.jsx";
+import { useSeasonPass, buySeasonPass, syncSeasonPass } from "./seasonPass.js";
 import { IS_ANDROID_APP } from "./appMode.js";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
@@ -278,6 +279,8 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const [copiedCodeKey, setCopiedCodeKey] = useState(null); // "messageIndex-segmentIndex" of the code block just copied
   const [subscriptions, setSubscriptions] = useState({});
   const plans = usePlans();
+  const seasonSale = useSeasonPass(); // null unless the Exam Season Pass is on sale
+  const [seasonBusy, setSeasonBusy] = useState(false);
   const currentPlan = planById(plans, activePlanId(subscriptions));
   const isPaidPlan = currentPlan.id !== "free";
   // Email: the server sends the welcome email once, and a receipt when a plan starts or renews
@@ -645,6 +648,12 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
       }
 
       setSubscriptions(subs);
+      // A Season Pass checkout that closed before it was confirmed: the server checks it.
+      if (!IS_ANDROID_APP) syncSeasonPass().then(async (granted) => {
+        if (!granted) return;
+        const fresh = await getDoc(ref);
+        if (fresh.exists()) setSubscriptions((prev) => ({ ...prev, season: fresh.data().subscriptions?.season }));
+      });
       setStreakData(streak);
       setXp(data.xp || 0);
       setBadges(data.badges || []);
@@ -930,6 +939,11 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     }
     const meta = LIMIT_FEATURES[feature];
     if (!meta) return;
+    // Over the plan's fair-use line for the month (lib/usage.js): diagrams pause until the 1st.
+    if (body?.paused) {
+      alert(`You've made a lot of ${meta.many} this month, so they're paused until the 1st. Everything else keeps working.`);
+      return;
+    }
     const limit = body?.limit ?? featureLimit(currentPlan, feature);
     const better = body ? plans.find((p) => p.id === body.upgradeTo) || null : planForMore(plans, feature, limit);
     const when = PERIOD_WORD[meta.period];
@@ -2131,6 +2145,33 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     });
   }
 
+  // Exam Season Pass: one payment for Pro until the season ends (src/seasonPass.js). The server
+  // grants it after checking the payment with Razorpay; this just shows the result.
+  async function handleSeasonPass() {
+    if (IS_ANDROID_APP || !seasonSale) return;
+    if (isGuest) {
+      setUpgradeOpen(false);
+      setGuestLimitError("");
+      setGuestLimitOpen(true);
+      return;
+    }
+    setSeasonBusy(true);
+    try {
+      const r = await buySeasonPass({ name: user?.name || "", color: ACCENT });
+      if (r.ok) {
+        const entry = { active: true, planId: seasonSale.planId, expiresAt: r.expiresAt, source: "season" };
+        setSubscriptions((prev) => ({ ...prev, season: entry }));
+        setUpgradeOpen(false);
+        refreshUsage();
+        alert(`You're on the ${seasonSale.title}! ${planById(plans, seasonSale.planId).name} until ${new Date(r.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}.`);
+      }
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      setSeasonBusy(false);
+    }
+  }
+
   // Starts Razorpay checkout for a paid plan. When the student is moving up from another paid
   // plan, the old plan's auto-renewal is cancelled once the new one is paid for (they keep
   // the old plan until its paid period ends, but the better plan applies right away).
@@ -3120,6 +3161,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               subscription={activeSubscription(subscriptions)}
               initialSection={settingsSection}
               collegePlan={collegePlanOf(subscriptions)}
+              seasonPass={subscriptions.season?.active && subscriptions.season.expiresAt > Date.now() ? subscriptions.season : null}
               collegeCode={collegeCode}
               onCollegePlan={(sub) => {
                 setSubscriptions((prev) => ({ ...prev, college: sub }));
@@ -3231,6 +3273,15 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               onChoose={handleUpgrade}
               onClose={() => setUpgradeOpen(false)}
               sheet={bp === "mobile"}
+              seasonCard={seasonSale && !(subscriptions.season?.active && subscriptions.season.expiresAt >= seasonSale.endsAt) && (
+                <SeasonCard
+                  season={seasonSale}
+                  plans={plans}
+                  monthly={(() => { const s = activeSubscription(subscriptions); return s?.subscriptionId ? planById(plans, s.planId) : null; })()}
+                  busy={seasonBusy}
+                  onBuy={handleSeasonPass}
+                />
+              )}
             />
           )}
         </div>

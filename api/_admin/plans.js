@@ -2,6 +2,7 @@ import Razorpay from "razorpay";
 import { adminDb } from "../../lib/firebaseadmin.js";
 import { PLAN_IDS, PAID_PLAN_IDS, cleanPlan, mergePlans } from "../../lib/plans.js";
 import { HttpError } from "./shared.js";
+import { seasonConfig, cleanSeasonConfig, saleState, salesEndAt } from "../../lib/seasonPass.js";
 import { logAdmin } from "./log.js";
 
 // Subscription plans: the Plans page in the admin panel, plus the Razorpay plan lookup that
@@ -57,7 +58,51 @@ export async function razorpayPlanFor(tier) {
   return { plan, planId: made.planId };
 }
 
+const SEASON = () => adminDb.collection("adminConfig").doc("seasonPass");
+
 export const PLAN_ACTIONS = {
+  // Exam Season Pass settings plus everyone who bought one (lib/seasonPass.js).
+  async "season-get"() {
+    const [snap, passes] = await Promise.all([
+      SEASON().get(),
+      adminDb.collection("seasonPasses").orderBy("paidAt", "desc").limit(500).get(),
+    ]);
+    const cfg = seasonConfig(snap.exists ? snap.data() : null);
+    const buyers = passes.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    return {
+      config: cfg, sale: saleState(cfg), salesEndAt: salesEndAt(cfg),
+      buyers: buyers.slice(0, 200),
+      totals: { count: buyers.length, active: buyers.filter((b) => b.active && b.expiresAt > Date.now()).length, rupees: buyers.reduce((n, b) => n + (b.amount || 0), 0) / 100 },
+    };
+  },
+
+  async "season-save"(body, admin) {
+    let cfg;
+    try {
+      cfg = cleanSeasonConfig(body.config || {});
+    } catch (e) {
+      throw new HttpError(400, e.message);
+    }
+    await SEASON().set({ ...cfg, updatedAt: Date.now(), updatedBy: admin.email || admin.uid });
+    await logAdmin(admin, "season-save", "seasonPass", { enabled: cfg.enabled, price: cfg.price, endsAt: new Date(cfg.endsAt).toISOString().slice(0, 10) });
+    return PLAN_ACTIONS["season-get"]();
+  },
+
+  // After refunding a pass in the Razorpay dashboard: switch it off (or back on).
+  async "season-revoke"(body, admin) {
+    const uid = String(body.uid || "").trim();
+    if (!uid || uid.includes("/")) throw new HttpError(400, "uid is required");
+    const ref = adminDb.collection("seasonPasses").doc(uid);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpError(404, "No pass for that student.");
+    const active = Boolean(body.active);
+    await ref.update({ active, revokedAt: active ? null : Date.now(), revokedBy: active ? null : admin.email });
+    await adminDb.collection("users").doc(uid).set({ subscriptions: { season: { active } } }, { merge: true });
+    await logAdmin(admin, active ? "season-restore" : "season-revoke", uid);
+    return PLAN_ACTIONS["season-get"]();
+  },
+
+
   async plans() {
     return loadPlanConfig();
   },
