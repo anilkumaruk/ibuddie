@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Crown, Check, X, Lock } from "lucide-react";
+import { Crown, Check, X, Lock, CalendarCheck } from "lucide-react";
 import { planRank, FEATURE_IDS, allowanceText } from "../lib/plans.js";
 import { T } from "./theme.js";
 import { ModeBadge } from "./brand.jsx";
@@ -82,10 +82,53 @@ export function PlanCard({ plan, action, compact }) {
   );
 }
 
+// Exam Season Pass (lib/seasonPass.js): one payment for a plan until the season end date.
+// season: the public sale info; monthly: the student's auto-renewing plan, if any (they're
+// told to cancel it themselves after buying); onBuy starts checkout; busy while it opens.
+const fmtDay = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+export function SeasonCard({ season, plans, monthly, onBuy, busy }) {
+  if (!season) return null;
+  const plan = plans.find((p) => p.id === season.planId);
+  const months = Math.max(1, Math.round((season.endsAt - Date.now()) / (30 * 86400000)));
+  const monthlyTotal = plan ? plan.price * months : 0;
+  return (
+    <div className="ib-glow-card" style={{ borderRadius: 16, padding: 16, background: `linear-gradient(135deg, ${T.brand.maroon}, ${T.brand.maroonDeep})`, color: T.brand.cream, display: "flex", flexDirection: "column", gap: 8, textAlign: "left" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <CalendarCheck size={18} color={T.brand.gold} />
+        <span style={{ flex: 1, fontSize: 13, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase" }}>{season.title}</span>
+        <span style={{ fontSize: 10.5, fontWeight: 700, color: T.brand.maroonDeep, background: T.brand.gold, borderRadius: 999, padding: "3px 9px" }}>Pay once</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 30, fontWeight: 800, color: T.brand.gold }}>₹{season.price}</span>
+        <span style={{ fontSize: 13 }}>{plan?.name || "Pro"} until {fmtDay(season.endsAt)}</span>
+      </div>
+      <div style={{ fontSize: 12.5, opacity: 0.9, lineHeight: 1.45 }}>
+        Everything in {plan?.name || "Pro"} for the whole exam season. No auto-pay, nothing to cancel.
+        {monthlyTotal > season.price && <> Monthly {plan.name} for the same {months} months would be ₹{monthlyTotal.toLocaleString("en-IN")}.</>}
+      </div>
+      {monthly && (
+        <div style={{ fontSize: 12, background: "#00000033", borderRadius: 10, padding: "8px 10px", lineHeight: 1.45 }}>
+          You're on {monthly.name} monthly. After buying the pass, cancel that in Settings → Plan so it stops renewing.
+        </div>
+      )}
+      <button
+        className="ib-shine"
+        onClick={onBuy}
+        disabled={busy}
+        style={{ marginTop: 4, width: "100%", padding: "12px 0", borderRadius: 10, border: "none", fontWeight: 800, fontSize: 14, fontFamily: "inherit", background: T.brand.gold, color: T.brand.maroonDeep, cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1 }}
+      >
+        {busy ? "Opening checkout…" : `Get the pass — ₹${season.price} once`}
+      </button>
+      <div style={{ fontSize: 11, opacity: 0.75, textAlign: "center" }}>Secure UPI / card via Razorpay · one-time payment</div>
+    </div>
+  );
+}
+
 // Phones: the upgrade screen as a bottom sheet (REDESIGN_SPEC.md §5, page 6 #4) — the chat
 // stays visible behind it, plans are picked from compact cards, and one button starts the
 // same checkout as the full screen.
-function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClose }) {
+function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClose, seasonCard }) {
   const currentRank = planRank(currentPlanId);
   const options = plans.filter((p) => p.price > 0 && planRank(p.id) > currentRank);
   const [picked, setPicked] = useState(() => (options.find((p) => p.highlight) || options[0])?.id);
@@ -98,6 +141,7 @@ function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClos
       </div>
       <div style={{ fontSize: 24, lineHeight: "28px", fontWeight: 700, letterSpacing: "-0.02em", color: T.ink, marginBottom: 6 }}>Keep going — unlock more doubts</div>
       {reason && <div style={{ fontSize: 13.5, lineHeight: "20px", color: T.ink2, marginBottom: 14 }}>{reason}</div>}
+      {seasonCard && <div style={{ margin: "4px 0 12px" }}>{seasonCard}</div>}
       {options.length === 0 ? (
         <div style={{ fontSize: 14, color: T.ink2, margin: "12px 0 18px" }}>You're already on the top plan.</div>
       ) : (
@@ -151,8 +195,9 @@ function UpgradeSheet({ plans, currentPlanId, reason, onChoose, busyPlan, onClos
 // The upgrade screen. currentPlanId: the student's plan; reason: why it opened (optional);
 // onChoose(planId): start checkout; busyPlan: plan id whose checkout is starting;
 // sheet: show it as a bottom sheet (phones).
-export function PlansModal({ plans, currentPlanId, reason, onChoose, busyPlan, onClose, sheet }) {
-  if (sheet) return <UpgradeSheet plans={plans} currentPlanId={currentPlanId} reason={reason} onChoose={onChoose} busyPlan={busyPlan} onClose={onClose} />;
+// seasonCard: an optional <SeasonCard/> shown above the monthly plans.
+export function PlansModal({ plans, currentPlanId, reason, onChoose, busyPlan, onClose, sheet, seasonCard }) {
+  if (sheet) return <UpgradeSheet plans={plans} currentPlanId={currentPlanId} reason={reason} onChoose={onChoose} busyPlan={busyPlan} onClose={onClose} seasonCard={seasonCard} />;
   const currentRank = planRank(currentPlanId);
   return (
     <div onClick={() => !busyPlan && onClose()} style={{ position: "fixed", inset: 0, background: "rgba(20,15,10,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 12 }}>
@@ -163,8 +208,9 @@ export function PlansModal({ plans, currentPlanId, reason, onChoose, busyPlan, o
           <div style={{ fontSize: 18, fontWeight: 800, color: TEXT }}>Choose your plan</div>
         </div>
         <div style={{ fontSize: 13, color: MUTED, marginBottom: 16 }}>
-          {reason || "Pick the plan that fits how you prepare."} Paid plans renew monthly. Cancel anytime from Settings.
+          {reason || "Pick the plan that fits how you prepare."} Monthly plans renew monthly. Cancel anytime from Settings.
         </div>
+        {seasonCard && <div style={{ maxWidth: 560, marginBottom: 14 }}>{seasonCard}</div>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, alignItems: "stretch" }}>
           {plans.map((p) => {
             const rank = planRank(p.id);

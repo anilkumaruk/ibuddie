@@ -6,6 +6,7 @@ import { PAID_PLAN_IDS, PLAN_TONES, FEATURE_IDS, LIMIT_FEATURES, cleanPlan } fro
 import { PlanCard } from "../PlanCards.jsx";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Loading, Alert, Pill } from "./kit.jsx";
+import SeasonPassPanel from "./SeasonPass.jsx";
 
 // Plans: edit the student subscription plans (name, price, card text, features, daily AI
 // allowance) with a live preview of the pricing card. Saved to adminConfig/plans; the app
@@ -67,6 +68,12 @@ function PlanEditor({ plan, onChange, razorpay }) {
               </Field>
             ))}
           </div>
+
+          {paid && (
+            <Field label="Monthly AI cost cap per student (₹)" hint="Above this, Mind doubts are answered by Spark and diagrams pause until the 1st. Students never see it. 0 = no cap.">
+              <input type="number" min={0} value={plan.costCap ?? 0} onChange={(e) => set("costCap", e.target.value === "" ? "" : Number(e.target.value))} style={input} />
+            </Field>
+          )}
 
           <div style={{ fontSize: 12.5, fontWeight: 700, color: TEXT, margin: "6px 0 6px" }}>Features on the card</div>
           {plan.features.map((f, i) => (
@@ -160,6 +167,7 @@ export default function Plans() {
       <ErrorNote>{saveError}</ErrorNote>
       {saved && <div style={{ fontSize: 13, color: "#2F6B4A", marginBottom: 10 }}>{saved}</div>}
       {data.updatedAt && <div style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Last saved {fmtDate(data.updatedAt, true)}{data.updatedBy ? ` by ${data.updatedBy}` : ""}.</div>}
+      <SeasonPassPanel plans={data.plans} />
       {draft.map((p, i) => (
         <PlanEditor key={p.id} plan={p} razorpay={data.razorpay?.[p.id]} onChange={(next) => setDraft(draft.map((x, j) => (j === i ? next : x)))} />
       ))}
