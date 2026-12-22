@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Search, Send } from "lucide-react";
 import { TEXT, MUTED, panel, input, fmtDate, timeAgo } from "../college/theme.js";
 import { Button, ErrorNote, Field } from "../college/ui.jsx";
-import { EMAIL_AUDIENCES, SUBJECT_MAX, BODY_MAX, announcementEmail } from "../../lib/email.js";
+import { EMAIL_AUDIENCES, EMAIL_KINDS, SUBJECT_MAX, BODY_MAX, announcementEmail } from "../../lib/email.js";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Loading, Pill, Empty, Alert, num } from "./kit.jsx";
 
@@ -98,7 +98,7 @@ export default function Email() {
             ))}
           </div>
 
-          <div style={panel}>
+          <div style={{ ...panel, marginBottom: 16 }}>
             <div style={{ fontSize: 15, fontWeight: 700, color: TEXT, marginBottom: 4 }}>Automatic emails (daily, 10 am)</div>
             <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>Plan receipts and "plan ends in 3 days" reminders, then announcements still in progress, then Sunday summaries (they carry on into the week if the daily limit runs out). Welcome emails go right after sign-up.</div>
             {!data.runs.length ? <Empty>No runs yet.</Empty> : data.runs.map((r) => (
@@ -112,7 +112,82 @@ export default function Email() {
               </div>
             ))}
           </div>
+
+          <SentEmails />
         </>
+      )}
+    </div>
+  );
+}
+
+const fmtTime = (ms) => new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
+// Every email iBuddie sent: to whom, which kind, when, and the message itself.
+function SentEmails() {
+  const [items, setItems] = useState([]);
+  const [more, setMore] = useState(false);
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(""); // the search the list is showing
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState(null);
+
+  async function load({ email = "", before } = {}) {
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await callAdmin("email-log", { email, before });
+      setItems((prev) => (before ? [...prev, ...r.items] : r.items));
+      setMore(r.more);
+      setShown(email);
+      if (!before) setOpen(null);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
+
+  const search = (e) => {
+    e.preventDefault();
+    load({ email: query.trim() });
+  };
+
+  return (
+    <div style={panel}>
+      <div style={{ fontSize: 15, fontWeight: 700, color: TEXT, marginBottom: 4 }}>Sent emails</div>
+      <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 10 }}>Every email iBuddie sent, newest first. Tap one to read it. Kept for 6 months. Whether it was opened or bounced is in Resend → Emails.</div>
+      <form onSubmit={search} style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find by email address" type="search" style={{ ...input, flex: 1, minWidth: 200 }} />
+        <Button variant="secondary" type="submit" disabled={busy}>{busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Find</Button>
+        {shown && <Button variant="secondary" type="button" onClick={() => { setQuery(""); load(); }} disabled={busy}>Show all</Button>}
+      </form>
+      <ErrorNote>{err}</ErrorNote>
+      {!items.length ? <Empty>{busy ? "Loading…" : shown ? `No emails to ${shown}.` : "No emails logged yet."}</Empty> : items.map((m) => (
+        <div key={m.id} style={{ borderTop: "1px solid #EEE" }}>
+          <button type="button" onClick={() => setOpen(open === m.id ? null : m.id)} style={{ all: "unset", cursor: "pointer", display: "flex", gap: 10, alignItems: "baseline", padding: "8px 0", fontSize: 13, flexWrap: "wrap", width: "100%" }}>
+            <span style={{ color: MUTED, minWidth: 110, whiteSpace: "nowrap" }}>{fmtTime(m.at)}</span>
+            <span style={{ color: TEXT, fontWeight: 600, minWidth: 180, wordBreak: "break-all" }}>{m.to}</span>
+            <Pill tone={m.kind === "announcement" ? "gold" : "grey"}>{EMAIL_KINDS[m.kind] || m.kind}</Pill>
+            <span style={{ flex: 1, color: TEXT, minWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.subject}</span>
+            <Pill tone={m.status === "sent" ? "green" : "red"} title={m.error || undefined}>{m.status === "sent" ? "Sent" : "Failed"}</Pill>
+          </button>
+          {open === m.id && (
+            <div style={{ background: "#FAF7F2", borderRadius: 12, padding: "12px 14px", marginBottom: 10, fontSize: 13, color: TEXT }}>
+              {m.error && <div style={{ color: "#9B2C2C", marginBottom: 8 }}>Error: {m.error}</div>}
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>{m.subject}</div>
+              <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>{m.text || "(no text saved)"}</div>
+              {m.resendId && <div style={{ color: MUTED, fontSize: 11.5, marginTop: 8 }}>Resend id: {m.resendId}</div>}
+            </div>
+          )}
+        </div>
+      ))}
+      {more && (
+        <div style={{ textAlign: "center", marginTop: 10 }}>
+          <Button variant="secondary" onClick={() => load({ before: items[items.length - 1].at })} disabled={busy}>{busy && <Loader2 size={14} className="spin" />} Load more</Button>
+        </div>
       )}
     </div>
   );
