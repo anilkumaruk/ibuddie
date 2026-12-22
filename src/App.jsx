@@ -17,6 +17,7 @@ import {
   GUEST_FREE_QUESTIONS, GUEST_LIMIT_TITLE, GUEST_LIMIT_SUBTITLE, GUEST_REMAINING_HEADER,
 } from "../lib/guestQuota.js";
 import { STORED_PYQ_PAPERS } from "./data/pyqPapers.js";
+import { realQuestionsFor } from "./data/pyqChapters.js";
 import { FORMULA_BANK } from "./data/formulaBank.js";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
 import AvatarWidget from "./AvatarWidget.jsx";
@@ -1296,7 +1297,38 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     try {
       // Chapter practice comes from the content bank (labelled practice-style, like before);
       // live generation only when the bank can't fill it.
+      // Real past-paper questions on this chapter come first, each followed by a new question
+      // iBuddie writes on the same concept; practice questions fill the rest.
       if (selectionType === "chapter") {
+        const real = realQuestionsFor({ exam, subject: currentSubject.label, chapter: selection });
+        if (real.length) {
+          const pick = [...real].sort(() => Math.random() - 0.5).slice(0, 3);
+          let twins = [];
+          try {
+            const res = await fetch("/api/pyq", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+              body: JSON.stringify({ subject: currentSubject.label, exam, puc: pucYear, chapter: selection, basedOn: pick.map(({ paper, index }) => ({ paper, index })) }),
+            });
+            const data = res.ok ? await res.json() : null;
+            twins = data?.questions || [];
+          } catch {
+            // Real questions still show without their twins.
+          }
+          const list = [];
+          for (const r of pick) {
+            list.push(r);
+            const t = twins.find((q) => q.basedOn?.paper === r.paper && q.basedOn?.index === r.index);
+            if (t) list.push(t);
+          }
+          if (list.length < 6) {
+            const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter: selection, puc: pucYear, count: 6 - list.length });
+            if (bank.questions) list.push(...bank.questions);
+          }
+          setPyqList(list);
+          setPyqStep("results");
+          return;
+        }
         const bank = await bankQuestions({ subjectLabel: currentSubject.label, chapter: selection, puc: pucYear, count: 6 });
         if (bank.limited) {
           setPyqStep("browse");

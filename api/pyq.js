@@ -1,6 +1,7 @@
 import { callModel } from "../lib/ai/callModel.js";
 import { gate, busy } from "../lib/ai/gate.js";
 import { UNMETERED } from "../lib/usage.js";
+import { STORED_PYQ_PAPERS } from "../src/data/pyqPapers.js";
 
 export const config = { runtime: "edge" };
 
@@ -33,7 +34,14 @@ export default async function handler(req, context) {
   const g = await gate(req, UNMETERED, context);
   if (g.response) return g.response;
 
-  const { subject, exam, puc, chapter, year } = await req.json();
+  const { subject, exam, puc, chapter, year, basedOn } = await req.json();
+  // "Twins": one new question for each real past-paper question named here (looked up on the
+  // server, so the prompt only ever holds our stored papers).
+  const based = (Array.isArray(basedOn) ? basedOn : [])
+    .slice(0, 4)
+    .map((b) => ({ paper: String(b?.paper || ""), index: Number(b?.index) }))
+    .filter((b) => Number.isInteger(b.index) && STORED_PYQ_PAPERS[b.paper]?.[b.index])
+    .map((b) => ({ ...b, q: STORED_PYQ_PAPERS[b.paper][b.index] }));
   const pucLabel = puc === "1st" ? "1st PUC (Class 11 equivalent, Karnataka)" : "2nd PUC (Class 12 equivalent, Karnataka)";
 
   const scopeLine = chapter
@@ -42,7 +50,18 @@ export default async function handler(req, context) {
     ? `Write these in the style, difficulty, and question patterns typical of the ${year} ${exam} exam specifically — these are practice questions YOU are generating in that ${year} style, not claimed to be verbatim reproductions of the real ${year} paper.`
     : `Cover a spread of different topics within ${subject}.`;
 
-  const systemPrompt = `You are an exam-prep content mentor for iBuddie, an exam-prep app for Indian students.
+  const twinPrompt = based.length && `You are an exam-prep content mentor for iBuddie, an exam-prep app for Indian students.
+Below are ${based.length} real questions from past ${exam} papers on the ${subject} chapter "${chapter || "this chapter"}".
+For EACH real question, write ONE new multiple-choice question that tests the same concept at the same difficulty, in the same exam style, but with different numbers, a different situation or different wording. Never copy the real question or its options. The new question must be fully solvable from its own text (no figures).
+Real questions:
+${based.map((b, i) => `${i + 1}. ${b.q.question}\nOptions: ${(b.q.options || []).join(" | ")}`).join("\n\n")}
+
+Respond with ONLY a raw JSON array of exactly ${based.length} items, in the same order as the real questions — no markdown code fences, no commentary. Each item must have exactly this shape:
+{"topic": "short topic name", "difficulty": "Easy, Medium, or Hard", "question": "the question text", "options": ["option A", "option B", "option C", "option D"], "correctIndex": 0, "solution": "a clear step-by-step explanation of how to reach the correct answer, 2-3 sentences"}
+correctIndex is the 0-based index of the correct option. Double-check every answer.
+Critical formatting rules: output must be strictly valid JSON. Never use a double-quote character inside any string value. Do not include a trailing comma after the last item.`;
+
+  const systemPrompt = twinPrompt || `You are an exam-prep content mentor for iBuddie, an exam-prep app for Indian students.
 Generate 6 multiple-choice practice questions for "${subject}" (${pucLabel} syllabus) written in the exact style and difficulty of past ${exam} exam papers — these are practice questions YOU are generating in that style, not claimed to be verbatim reproductions of real historical papers.
 ${scopeLine}
 Include a mix of difficulty levels.
@@ -55,7 +74,7 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
     const result = await callModel("pyq", {
       system: systemPrompt,
       onUsage: g.logUsage,
-      messages: [{ role: "user", content: "Generate the practice questions now." }],
+      messages: [{ role: "user", content: based.length ? "Write the new questions now." : "Generate the practice questions now." }],
     });
 
     if (!result.ok) return busy(result.status);
@@ -73,6 +92,10 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
     }
 
     if (!Array.isArray(questions) || questions.length === 0) throw new Error("Empty question list");
+    if (based.length) {
+      // Same order as asked; label each with the real question it's modelled on.
+      questions = questions.slice(0, based.length).map((q, i) => ({ ...q, basedOn: { paper: based[i].paper, index: based[i].index } }));
+    }
 
     await g.commit();
     return new Response(JSON.stringify({ questions }), {
