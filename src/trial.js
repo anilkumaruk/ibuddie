@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { auth } from "./Login.jsx";
-import { fetchPublic } from "./supportApi.js";
 
-// Free trial in the app (lib/trial.js, api/_routes/trial.js): whether it's offered, and
-// starting it. Website only — callers hide it in the Android app.
+// Free trial in the app (lib/trial.js, api/_routes/trial.js): started automatically on a new
+// account's first login. The server decides (switched on in Admin, new account, and the
+// account, email/phone and device never had one); this only asks once per account.
 
 const KEY = "ib-device";
 const COOKIE = "ib_dev";
@@ -24,25 +23,33 @@ export function deviceId() {
   return id;
 }
 
-export function useTrialOffer() {
-  const [trial, setTrial] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    fetchPublic("plans").then((d) => alive && setTrial(d?.trial?.on ? d.trial : null));
-    return () => { alive = false; };
-  }, []);
-  return trial;
-}
+const NEW_ACCOUNT_MS = 3 * 86400000; // matches NEW_ACCOUNT_DAYS in lib/trial.js
+const askedKey = (uid) => `ib-trial-asked-${uid}`;
 
-// Resolves { ok, planId, expiresAt }; throws with a readable message (e.g. already used).
-export async function startTrial() {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch("/api/trial", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token || ""}` },
-    body: JSON.stringify({ action: "start", deviceId: deviceId() }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Couldn't start the trial. Please try again.");
-  return data;
+// Resolves { planId, expiresAt } when a trial was just started, else null. Never throws.
+// Skips the server for older accounts and for accounts it already answered.
+export async function maybeStartTrial() {
+  const u = auth.currentUser;
+  if (!u || u.isAnonymous) return null;
+  const created = Date.parse(u.metadata?.creationTime || "") || 0;
+  if (!created || Date.now() - created > NEW_ACCOUNT_MS) return null;
+  try { if (localStorage.getItem(askedKey(u.uid))) return null; } catch { /* storage blocked */ }
+  try {
+    const token = await u.getIdToken();
+    const res = await fetch("/api/trial", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: "start", deviceId: deviceId() }),
+    });
+    // A definite answer (started, or not eligible) is remembered; a network or server
+    // error is retried on the next visit.
+    if (res.ok || res.status === 409 || res.status === 403) {
+      try { localStorage.setItem(askedKey(u.uid), "1"); } catch { /* storage blocked */ }
+    }
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.ok ? { planId: data.planId, expiresAt: data.expiresAt } : null;
+  } catch {
+    return null;
+  }
 }

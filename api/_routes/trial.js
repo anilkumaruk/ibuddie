@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
-import { trialConfig, trialIdentity, cleanDeviceId, trialRecord, trialSubscription } from "../../lib/trial.js";
+import { trialConfig, trialIdentity, cleanDeviceId, trialRecord, trialSubscription, isNewAccount } from "../../lib/trial.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { activePlanId } from "../../lib/plans.js";
 
 // Free trial (lib/trial.js). POST { action: "start", deviceId } → { ok, planId, expiresAt }.
-// Once per account, per email (or phone for phone logins) and per device — all three are
+// The app calls it on a new account's first login. Only accounts created in the last
+// NEW_ACCOUNT_DAYS qualify. Once per account, per email (or phone for phone logins) and per device — all three are
 // checked and claimed in one transaction, so two tabs can't both start one.
 
 class HttpError extends Error {
@@ -22,12 +23,13 @@ async function getCaller(req) {
   if (d.firebase?.sign_in_provider === "anonymous") throw new HttpError(403, "Sign in to start your free trial.");
   // The account record, not the token, says which email / phone this is.
   const u = await adminAuth.getUser(d.uid);
-  return { uid: d.uid, name: String(u.displayName || "").slice(0, 60), email: String(u.email || "").slice(0, 120), phone: String(u.phoneNumber || "").slice(0, 20), identity: trialIdentity({ email: u.email, phone_number: u.phoneNumber }) };
+  return { uid: d.uid, name: String(u.displayName || "").slice(0, 60), email: String(u.email || "").slice(0, 120), phone: String(u.phoneNumber || "").slice(0, 20), identity: trialIdentity({ email: u.email, phone_number: u.phoneNumber }), createdAt: Date.parse(u.metadata?.creationTime || "") || 0 };
 }
 
 async function start(caller, body) {
   const deviceId = cleanDeviceId(body.deviceId);
   if (!deviceId) throw new HttpError(400, "Please refresh the page and try again.");
+  if (!isNewAccount(caller.createdAt)) throw new HttpError(409, "The free trial is for new accounts.");
   if (!caller.identity) throw new HttpError(403, "Add an email or phone number to your account to start the trial.");
   const cfgSnap = await adminDb.collection("adminConfig").doc("trial").get();
   const cfg = trialConfig(cfgSnap.exists ? cfgSnap.data() : null);

@@ -6,8 +6,8 @@ import { PAID_PLAN_IDS } from "../../lib/plans.js";
 import { callAdmin } from "./api.js";
 import { Pill, downloadText } from "./kit.jsx";
 
-// Free trial (lib/trial.js): a paid plan for a few days, once per account, email/phone and
-// device. Settings here; the app's plans screen offers it to Free students (website only).
+// Free trial (lib/trial.js): new students get a paid plan for a few days, started on their
+// first login. Once per account, email/phone and device. Settings here.
 
 const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
@@ -46,7 +46,7 @@ export default function TrialPanel({ plans }) {
         {data.config.enabled ? <Pill tone="green">On</Pill> : <Pill tone="grey">Switched off</Pill>}
       </div>
       <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 12 }}>
-        Free students can try a paid plan once. Each account, each email (or phone number for phone logins) and each device gets it only once. Website only (hidden in the Android app), but the plan works everywhere they sign in.
+        New students get this plan free from their first login, on the website and in the Android app. Each email (or phone number for phone logins) and each device gets it only once. Students who signed up before it was switched on don't get it. Switching it off stops new trials; trials already running carry on (end one early below).
       </div>
       <ErrorNote>{error}</ErrorNote>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
@@ -59,10 +59,10 @@ export default function TrialPanel({ plans }) {
         <Field label="AI budget during trial (₹, 0 = plan's)"><input type="number" min={0} max={5000} value={form.costCap} onChange={set("costCap")} style={input} /></Field>
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: TEXT, margin: "2px 0 10px" }}>
-        <input type="checkbox" checked={form.enabled} onChange={set("enabled")} /> Offer the free trial
+        <input type="checkbox" checked={form.enabled} onChange={set("enabled")} /> Give new students the free trial
       </label>
       <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 10 }}>
-        Students get {plan?.name || form.planId} free for <b>{config.days} days</b>.
+        New students get <b>{plan?.name || form.planId}</b> free for <b>{config.days} days</b> from their first login.
         {config.costCap > 0 ? <> Once their AI costs ₹{config.costCap} that month, Mind doubts are answered by Spark and diagrams pause, as with the plan's own cap.</> : <> The plan's own monthly AI cap applies.</>}
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
