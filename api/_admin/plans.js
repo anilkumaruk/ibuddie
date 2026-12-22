@@ -3,6 +3,7 @@ import { adminDb } from "../../lib/firebaseadmin.js";
 import { PLAN_IDS, PAID_PLAN_IDS, cleanPlan, mergePlans } from "../../lib/plans.js";
 import { HttpError } from "./shared.js";
 import { seasonConfig, cleanSeasonConfig, saleState, salesEndAt } from "../../lib/seasonPass.js";
+import { trialConfig, cleanTrialConfig } from "../../lib/trial.js";
 import { logAdmin } from "./log.js";
 
 // Subscription plans: the Plans page in the admin panel, plus the Razorpay plan lookup that
@@ -59,8 +60,53 @@ export async function razorpayPlanFor(tier) {
 }
 
 const SEASON = () => adminDb.collection("adminConfig").doc("seasonPass");
+const TRIAL = () => adminDb.collection("adminConfig").doc("trial");
 
 export const PLAN_ACTIONS = {
+  // Free trial settings plus the latest trials (lib/trial.js).
+  async "trial-get"() {
+    const [snap, trials] = await Promise.all([
+      TRIAL().get(),
+      adminDb.collection("trials").orderBy("startedAt", "desc").limit(500).get(),
+    ]);
+    const now = Date.now();
+    const list = trials.docs.map((d) => {
+      const t = d.data();
+      return { uid: d.id, name: t.name || "", email: t.email || "", phone: t.phone || "", planId: t.planId, startedAt: t.startedAt, expiresAt: t.expiresAt, active: Boolean(t.active) };
+    });
+    return {
+      config: trialConfig(snap.exists ? snap.data() : null),
+      trials: list.slice(0, 200),
+      totals: { count: list.length, live: list.filter((t) => t.active && t.expiresAt > now).length },
+    };
+  },
+
+  async "trial-save"(body, admin) {
+    let cfg;
+    try {
+      cfg = cleanTrialConfig(body.config || {});
+    } catch (e) {
+      throw new HttpError(400, e.message);
+    }
+    await TRIAL().set({ ...cfg, updatedAt: Date.now(), updatedBy: admin.email || admin.uid });
+    await logAdmin(admin, "trial-save", "trial", cfg);
+    return PLAN_ACTIONS["trial-get"]();
+  },
+
+  // Ends a student's trial early (or turns it back on). They still can't start another one.
+  async "trial-revoke"(body, admin) {
+    const uid = String(body.uid || "").trim();
+    if (!uid || uid.includes("/")) throw new HttpError(400, "uid is required");
+    const ref = adminDb.collection("trials").doc(uid);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpError(404, "No trial for that student.");
+    const active = Boolean(body.active);
+    await ref.update({ active, revokedAt: active ? null : Date.now(), revokedBy: active ? null : admin.email });
+    await adminDb.collection("users").doc(uid).set({ subscriptions: { trial: { active } } }, { merge: true });
+    await logAdmin(admin, active ? "trial-restore" : "trial-revoke", uid);
+    return PLAN_ACTIONS["trial-get"]();
+  },
+
   // Exam Season Pass settings plus everyone who bought one (lib/seasonPass.js).
   async "season-get"() {
     const [snap, passes] = await Promise.all([

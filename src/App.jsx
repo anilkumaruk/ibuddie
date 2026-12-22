@@ -31,6 +31,7 @@ import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal, SeasonCard } from "./PlanCards.jsx";
 import { useSeasonPass, buySeasonPass, syncSeasonPass } from "./seasonPass.js";
+import { maybeStartTrial } from "./trial.js";
 import { IS_ANDROID_APP } from "./appMode.js";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
@@ -41,7 +42,7 @@ import { Rail, RailPane } from "./shell/Rail.jsx";
 import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
 import Hub from "./shell/Hub.jsx";
 import Composer, { ModelPill } from "./ui/Composer.jsx";
-import { Segmented, Chip, Tag } from "./ui/kit.jsx";
+import { Segmented, Chip, Tag, BottomSheet, Button } from "./ui/kit.jsx";
 import DoubtHome from "./doubt/DoubtHome.jsx";
 import GeniusCard from "./doubt/GeniusCard.jsx";
 import AnswerText from "./doubt/AnswerText.jsx";
@@ -281,6 +282,7 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const plans = usePlans();
   const seasonSale = useSeasonPass(); // null unless the Exam Season Pass is on sale
   const [seasonBusy, setSeasonBusy] = useState(false);
+  const [trialWelcome, setTrialWelcome] = useState(null); // { planId, expiresAt } right after a new account's trial starts
   const currentPlan = planById(plans, activePlanId(subscriptions));
   const isPaidPlan = currentPlan.id !== "free";
   // Email: the server sends the welcome email once, and a receipt when a plan starts or renews
@@ -648,6 +650,14 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
       }
 
       setSubscriptions(subs);
+      // A brand-new account's first login: the server starts the free trial if it's switched
+      // on in Admin and this email/phone and device never had one (src/trial.js).
+      if (!subs.trial) maybeStartTrial().then((t) => {
+        if (!t) return;
+        setSubscriptions((prev) => ({ ...prev, trial: { active: true, planId: t.planId, expiresAt: t.expiresAt, source: "trial" } }));
+        refreshUsage();
+        setTrialWelcome(t);
+      });
       // A Season Pass checkout that closed before it was confirmed: the server checks it.
       if (!IS_ANDROID_APP) syncSeasonPass().then(async (granted) => {
         if (!granted) return;
@@ -3165,6 +3175,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               initialSection={settingsSection}
               collegePlan={collegePlanOf(subscriptions)}
               seasonPass={subscriptions.season?.active && subscriptions.season.expiresAt > Date.now() ? subscriptions.season : null}
+              trial={subscriptions.trial?.active && subscriptions.trial.expiresAt > Date.now() ? subscriptions.trial : null}
               collegeCode={collegeCode}
               onCollegePlan={(sub) => {
                 setSubscriptions((prev) => ({ ...prev, college: sub }));
@@ -3267,6 +3278,21 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
           )}
 
           {/* Upgrade modal */}
+          {trialWelcome && (
+            <BottomSheet onClose={() => setTrialWelcome(null)} maxWidth={460}>
+              <div style={{ textAlign: "center", padding: "4px 6px 6px" }}>
+                <div style={{ fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: T.gold, marginBottom: 8 }}>Welcome gift</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, marginBottom: 8 }}>
+                  {planById(plans, trialWelcome.planId).name} is free for you until {new Date(trialWelcome.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}
+                </div>
+                <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.5, marginBottom: 16 }}>
+                  Every {planById(plans, trialWelcome.planId).name} feature is unlocked. No payment, nothing to cancel. After that you'll be on Free unless you choose a plan.
+                </div>
+                <Button full onClick={() => setTrialWelcome(null)}>Start learning</Button>
+              </div>
+            </BottomSheet>
+          )}
+
           {upgradeOpen && !IS_ANDROID_APP && (
             <PlansModal
               plans={plans}
