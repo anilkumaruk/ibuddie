@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ArrowLeft, SkipForward, RotateCcw, Smartphone, Monitor, MessageSquare, ListChecks } from "lucide-react";
+import { CheckCircle2, ArrowLeft, SkipForward, RotateCcw, Smartphone, Monitor, MessageSquare, ListChecks, Maximize, X } from "lucide-react";
 import { authHeaders } from "./apiAuth.js";
 import { fmt, store, read, posKey, doneKey, progressOf, WATCHED_AT } from "./lessonProgress.js";
 import { T } from "./theme.js";
@@ -36,6 +36,24 @@ function trackVideo(code, event) {
       keepalive: true,
     }))
     .catch(() => {}); // stats are best-effort
+}
+
+// Phones and tablets get iBuddie's own full-screen view instead of the browser's: real
+// full screen makes Chrome show "ai.ibuddie.in – Drag from top… to exit full screen" over
+// the lesson, and a page can't hide that. Laptops keep the browser's full screen.
+const TOUCH = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+
+function useViewport(on) {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    if (!on) return;
+    const update = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => { window.removeEventListener("resize", update); window.removeEventListener("orientationchange", update); };
+  }, [on]);
+  return size;
 }
 
 function prefersPortrait() {
@@ -95,6 +113,8 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
   const [speed, setSpeed] = useState(1);
   const [resumedAt, setResumedAt] = useState(null);
   const [ended, setEnded] = useState(false);
+  const [full, setFull] = useState(false); // iBuddie's own full-screen view (touch devices)
+  const viewport = useViewport(full);
   const videoRef = useRef(null);
   const lastSaved = useRef(0);
   const pendingSeek = useRef(null); // set when reloading after an expired URL
@@ -115,6 +135,21 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
   useEffect(() => {
     tracked.current = new Set();
   }, [lesson?.code]);
+
+  // While full screen: no page scrolling, and the phone's Back button exits it.
+  useEffect(() => {
+    if (!full) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    history.pushState({ ibVideoFull: true }, "");
+    const onPop = () => setFull(false);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("popstate", onPop);
+      if (history.state?.ibVideoFull) history.back();
+    };
+  }, [full]);
 
   function track(event) {
     if (tracked.current.has(event)) return;
@@ -179,6 +214,16 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
     setEnded(true);
   }
 
+  // A wide lesson on an upright phone turns sideways to fill the screen (and a phone lesson
+  // on a sideways screen turns upright), like the browser's full screen would.
+  const turn = full && (isPortrait ? viewport.w > viewport.h : viewport.h > viewport.w);
+  const frame = !full ? { position: "relative" } : {
+    position: "fixed", zIndex: 1000, background: "#000", top: "50%", left: "50%",
+    width: turn ? viewport.h : viewport.w, height: turn ? viewport.w : viewport.h,
+    transform: `translate(-50%, -50%)${turn ? " rotate(90deg)" : ""}`,
+  };
+  const roundBtn = { position: "absolute", top: 10, right: 10, width: 40, height: 40, borderRadius: 999, border: "none", background: "rgba(0,0,0,0.55)", color: "#FFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 2 };
+
   const side = wide && !isPortrait; // laptop: player on the left, the chapter's lessons on the right
   const upNext = side ? lessons : lessons.slice(idx + 1);
   const pill = (on) => ({ height: 30, padding: "0 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${on ? INK : BORDER}`, background: on ? INK : T.card, color: on ? T.paper : TEXT });
@@ -191,7 +236,7 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
 
       <div style={side ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 24, alignItems: "flex-start" } : { display: isPortrait ? "flex" : "block", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ minWidth: 0, flex: isPortrait ? "0 0 auto" : undefined, width: isPortrait ? "min(100%, 360px)" : undefined, margin: isPortrait ? "0 auto" : 0 }}>
-          <div style={{ position: "relative" }}>
+          <div style={frame}>
             <video
               key={src}
               ref={videoRef}
@@ -201,16 +246,23 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
               playsInline
               autoPlay
               preload="metadata"
-              controlsList="nodownload"
+              controlsList={TOUCH ? "nodownload nofullscreen" : "nodownload"}
               onContextMenu={(e) => e.preventDefault()}
               onLoadedMetadata={onLoadedMetadata}
               onTimeUpdate={onTimeUpdate}
               onError={onError}
               onEnded={onEnded}
-              style={{ width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 16, display: "block" }}
+              style={full
+                ? { width: "100%", height: "100%", objectFit: "contain", background: "#000", display: "block" }
+                : { width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 16, display: "block" }}
             />
+            {TOUCH && (full || !ended) && (
+              full
+                ? <button onClick={() => setFull(false)} aria-label="Exit full screen" style={roundBtn}><X size={20} /></button>
+                : <button onClick={() => setFull(true)} aria-label="Full screen" style={{ ...roundBtn, width: 36, height: 36 }}><Maximize size={17} /></button>
+            )}
             {ended && (
-              <div style={{ position: "absolute", inset: 0, borderRadius: 16, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: T.card, padding: 16, textAlign: "center" }}>
+              <div style={{ position: "absolute", inset: 0, borderRadius: full ? 0 : 16, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: T.card, padding: 16, textAlign: "center" }}>
                 <CheckCircle2 size={30} color="#4CAF7A" />
                 <div style={{ fontSize: 15, fontWeight: 700 }}>Lesson complete</div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
