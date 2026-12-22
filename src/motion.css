@@ -23,9 +23,7 @@
 @keyframes ibToastIn { 0% { opacity: 0; transform: translate(-50%, -30px) perspective(600px) rotateX(-85deg) scale(0.8); } 60% { opacity: 1; transform: translate(-50%, 6px) perspective(600px) rotateX(12deg) scale(1.04); } 100% { transform: translate(-50%, 0) perspective(600px) rotateX(0) scale(1); } }
 @keyframes ibEmojiPop { 0% { transform: perspective(300px) scale(0) rotateY(-540deg); } 65% { transform: perspective(300px) scale(1.45) rotateY(20deg); } 100% { transform: none; } }
 
-/* 3D: pages swing in from depth, popups flip forward, cards and numbers turn over. */
-@keyframes ib3dPage { from { opacity: 0; transform: perspective(1400px) translate3d(0, 26px, -180px) rotateX(9deg) rotateY(-16deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
-@keyframes ib3dPageBack { from { opacity: 0; transform: perspective(1400px) translate3d(0, 26px, -180px) rotateX(9deg) rotateY(16deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+/* 3D: popups flip forward, cards and numbers turn over. (Pages just fade in, below.) */
 @keyframes ib3dPop { 0% { opacity: 0; transform: perspective(1100px) translate3d(0, 50px, -280px) rotateX(-32deg); } 60% { opacity: 1; transform: perspective(1100px) translate3d(0, -4px, 24px) rotateX(5deg); } 100% { opacity: 1; transform: none; } }
 @keyframes ib3dRise { 0% { opacity: 0; transform: perspective(900px) translate3d(0, 30px, -120px) rotateX(-24deg); } 70% { opacity: 1; transform: perspective(900px) translate3d(0, -3px, 10px) rotateX(4deg); } 100% { opacity: 1; transform: none; } }
 @keyframes ib3dCardIn { from { opacity: 0; transform: perspective(1200px) translateZ(-90px) rotateY(-72deg); } 70% { opacity: 1; transform: perspective(1200px) rotateY(6deg); } to { opacity: 1; transform: none; } }
@@ -36,20 +34,10 @@
 @keyframes ib3dDepthPop { 0% { opacity: 0; transform: perspective(700px) translateZ(-320px) rotateX(55deg) rotateZ(-35deg); } 65% { opacity: 1; transform: perspective(700px) translateZ(46px) rotateX(-8deg) rotateZ(3deg); } 100% { opacity: 1; transform: none; } }
 @keyframes ib3dFlipNum { 0% { transform: perspective(240px) rotateX(0) translateZ(0); } 45% { transform: perspective(240px) rotateX(-200deg) translateZ(14px); color: #B8860B; } 100% { transform: perspective(240px) rotateX(-360deg) translateZ(0); } }
 
-/* ---------- Pages: each one swings in out of the depth (from the other side after Back) ---------- */
+/* ---------- Pages: a quick flat fade when you open one (no 3D turn or swing) ---------- */
 .ib-views > :not([style*="position: fixed"]):not(style):not(.ib-bg3d) {
-  animation: ib3dPage 0.62s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  transform-origin: 50% 20%;
+  animation: ibFade 0.18s ease-out backwards;
 }
-.ib-views > .ib-enter-back:not(.ib-bg3d):not(.ib-topbar) { animation-name: ib3dPageBack; }
-
-/* Cube turn between tabs: the new page rotates in after the old one (src/ui/depth.jsx cubeTurn). */
-@keyframes ib3dCubeInNext { from { opacity: 0.2; transform: perspective(1300px) translateX(100%) rotateY(90deg); } to { opacity: 1; transform: none; } }
-@keyframes ib3dCubeInPrev { from { opacity: 0.2; transform: perspective(1300px) translateX(-100%) rotateY(-90deg); } to { opacity: 1; transform: none; } }
-[data-ib-cube] .ib-views { overflow: hidden; }
-.ib-views > .ib-enter-next:not(.ib-bg3d):not(.ib-topbar) { animation: ib3dCubeInNext 0.65s cubic-bezier(0.45, 0, 0.25, 1) backwards; transform-origin: 0% 50%; }
-.ib-views > .ib-enter-prev:not(.ib-bg3d):not(.ib-topbar) { animation: ib3dCubeInPrev 0.65s cubic-bezier(0.45, 0, 0.25, 1) backwards; transform-origin: 100% 50%; }
-.ib-cube-ghost * { animation: none !important; transition: none !important; }
 
 /* ---------- Popups: backdrop fades, box flips forward out of the depth ---------- */
 .ib-backdrop,
