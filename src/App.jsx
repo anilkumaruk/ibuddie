@@ -940,8 +940,10 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     const meta = LIMIT_FEATURES[feature];
     if (!meta) return;
     // Over the plan's fair-use line for the month (lib/usage.js): diagrams pause until the 1st.
+    // Diagrams: none left, and this one isn't in iBuddie's library of saved diagrams yet.
+    const missNote = body?.libraryMiss ? "That diagram isn't in iBuddie's saved library yet. " : "";
     if (body?.paused) {
-      alert(`You've made a lot of ${meta.many} this month, so they're paused until the 1st. Everything else keeps working.`);
+      alert(`${missNote}You've made a lot of ${meta.many} this month, so new ones are paused until the 1st. Everything else keeps working.`);
       return;
     }
     const limit = body?.limit ?? featureLimit(currentPlan, feature);
@@ -949,18 +951,18 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     const when = PERIOD_WORD[meta.period];
     // The Android app sells nothing (appMode.js): say when it resets, never point to plans.
     if (IS_ANDROID_APP) {
-      alert(limit === 0
-        ? `${meta.many[0].toUpperCase()}${meta.many.slice(1)} aren't part of your ${currentPlan.name} plan.`
-        : `You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
+      alert(missNote + (limit === 0
+        ? `New ${meta.many} aren't part of your ${currentPlan.name} plan.`
+        : `You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`));
       return;
     }
     if (!better) {
-      alert(`You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
+      alert(`${missNote}You've used all ${limit} ${meta.many} ${when}. ${meta.period === "day" ? "They reset at midnight." : "They reset on the 1st."}`);
       return;
     }
-    setUpgradeReason(limit === 0
-      ? `${meta.many[0].toUpperCase()}${meta.many.slice(1)} are included from the ${better.name} plan.`
-      : `You've used all ${limit} ${meta.many} ${when} on your ${currentPlan.name} plan. ${better.name} gives you ${allowanceText(feature, featureLimit(better, feature))}.`);
+    setUpgradeReason(missNote + (limit === 0
+      ? `New ${meta.many} are included from the ${better.name} plan.`
+      : `You've used all ${limit} ${meta.many} ${when} on your ${currentPlan.name} plan. ${better.name} gives you ${allowanceText(feature, featureLimit(better, feature))}.`));
     setUpgradeOpen(true);
   }
 
@@ -1802,7 +1804,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
       alert("Please keep the diagram request under 500 characters.");
       return;
     }
-    if (!canUse("image")) return;
+    // No pre-check against the meter: with none left (or on Free) the server still serves
+    // diagrams already in iBuddie's library, and says so when it hasn't got this one.
     if (!displayText) setInput("");
     setMessages((prev) => [...prev, { role: "user", content: displayText || `Draw: ${text}`, subject, exam, ts: Date.now() }]);
     setDrawing(true);
@@ -1824,7 +1827,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
         return;
       }
       if (!response.ok || !data.ref) throw new Error(data.error || `image ${response.status}`);
-      spend("image");
+      if (!data.saved) spend("image");
       setMessages((prev) => [...prev, { role: "assistant", topic: data.title || "Study diagram", difficulty: "", body: "", imageRef: data.ref, subject, ts: Date.now() }]);
       recordActivity("doubt");
     } catch (e) {
@@ -2643,7 +2646,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                       <span className="ib-think-orb" style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
                         <Sparkles size={13} color={T.gold} className="ib-think-spark" />
                       </span>
-                      <span className="ib-think-text">{drawing ? "iBuddie is drawing your diagram" : "iBuddie is thinking"}</span>
+                      <span className="ib-think-text">{drawing ? "iBuddie is drawing your diagram (can take up to a minute)" : "iBuddie is thinking"}</span>
                       <span className="ib-dots" aria-hidden="true"><i /><i /><i /></span>
                     </div>
                   )}

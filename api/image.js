@@ -1,11 +1,14 @@
-// Study diagrams for the Doubt Desk (lib/studyImage.js). Paid plans only: plan.limits.image
-// per month, counted only when a picture is actually made — a refused request is free.
+// Study diagrams for the Doubt Desk (lib/studyImage.js). plan.limits.image per month, counted
+// only when a new diagram is made — a refused request or a library diagram is free, and a
+// student with none left (Free included) can still get diagrams already in the library.
 //
 //   POST /api/image { prompt, subject?, exam?, context? }
 //     → 200, streamed: spaces while it draws (~30 s; an edge function must send something
 //       within 25 s), then { ref: "studyImages/<uid>/<id>.jpg", url, title } or
 //       { error: "busy", message } if drawing failed (not counted)
+//     → 200 { ref: "diagramLibrary/<key>.svg", url, title, saved: true }  (from the library)
 //     → 422 { error: "not_study", message }   (refused: not study material, not counted)
+//     → 429 { …LIMIT_REACHED, libraryMiss: true }  no diagrams left and not in the library
 //     → 429 / 403 / 401 from the allowance gate, 503 when busy
 //   GET  /api/image?ref=studyImages/…  → 302 to a short-lived R2 URL (how the chat shows it)
 //
@@ -13,10 +16,14 @@
 
 import { callModel } from "../lib/ai/callModel.js";
 import { gate, busy, json } from "../lib/ai/gate.js";
+import { UNMETERED } from "../lib/usage.js";
 import { ROUTES } from "../lib/ai/models.js";
 import { geminiUsage } from "../lib/ai/gemini.js";
-import { r2Put, r2SignedGet } from "../lib/r2.js";
-import { CHECK_SYSTEM, checkPrompt, parseCheck, drawPrompt, imageFromReply, MIN_PROMPT, MAX_PROMPT, IMAGE_KEY, EXT } from "../lib/studyImage.js";
+import { r2Put, r2SignedGet, r2Exists } from "../lib/r2.js";
+import {
+  CHECK_SYSTEM, checkPrompt, parseCheck, drawPrompt, imageFromReply, MIN_PROMPT, MAX_PROMPT, IMAGE_KEY, EXT,
+  SVG_SYSTEM, svgPrompt, svgFromText, LIBRARY_EXTS, libraryRef,
+} from "../lib/studyImage.js";
 
 export const config = { runtime: "edge" };
 
@@ -33,11 +40,22 @@ export default async function handler(req, context) {
   if (prompt.length > MAX_PROMPT) return json({ error: "too_long", message: `Please keep it under ${MAX_PROMPT} characters.` }, 413);
   const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 
-  const g = await gate(req, "image", context);
-  if (g.response) return g.response;
+  // Out of diagrams (or none on this plan, like Free): still allowed to get one that's already
+  // in the library, for free. `libraryOnly` is the refusal to send if it isn't there.
+  let g = await gate(req, "image", context);
+  let libraryOnly = null;
+  if (g.response) {
+    if (g.response.status !== 429) return g.response;
+    const refusal = await g.response.clone().json().catch(() => null);
+    if (refusal?.code !== "LIMIT_REACHED") return g.response;
+    const open = await gate(req, UNMETERED, context);
+    if (open.response || open.guest || !open.uid) return g.response;
+    libraryOnly = refusal;
+    g = open;
+  }
   if (!g.uid) return busy(503);
 
-  // 1. Is it study material? (iBuddie Spark; a refusal costs a fraction of a paisa, no count.)
+  // 1. Is it study material, and which kind? (iBuddie Spark; a refusal is free.)
   const check = await callModel("imageCheck", {
     system: CHECK_SYSTEM,
     messages: [{ role: "user", content: checkPrompt({ prompt, subject: str(body.subject, 40), exam: str(body.exam, 20), context: str(body.context, 600) }) }],
@@ -48,21 +66,55 @@ export default async function handler(req, context) {
   const verdict = parseCheck(check.text);
   if (!verdict.ok) return json({ error: "not_study", message: verdict.reason }, 422);
 
-  // 2–3. Draw it, keep it in R2, then count it — streamed, see the top of this file.
+  // 2. Already drawn for someone? Served from the library, not counted.
+  const saved = verdict.key ? await findInLibrary(verdict.key) : null;
+  if (saved) return json({ ref: saved, url: await r2SignedGet(saved, VIEW_SECONDS), title: verdict.title, saved: true });
+  if (libraryOnly) return json({ ...libraryOnly, libraryMiss: true }, 429);
+
+  // 3–4. Draw it, keep it in R2 (and in the library), then count it — streamed, see the top.
   return keepAlive(async () => {
-    const drawn = await draw(verdict.brief, g.logUsage);
+    let drawn = verdict.kind === "exact" ? await drawSvg(verdict.brief, g.logUsage) : { ok: false };
+    if (!drawn.ok) drawn = await draw(verdict.brief, g.logUsage);
     if (!drawn.ok) return { error: "busy", message: BUSY };
     const ext = EXT[drawn.mimeType] || "png";
+    const bytes = drawn.bytes || base64ToBytes(drawn.data);
     const ref = `studyImages/${g.uid}/${crypto.randomUUID().replace(/-/g, "")}.${ext}`;
     try {
-      await r2Put(ref, base64ToBytes(drawn.data), drawn.mimeType);
+      await r2Put(ref, bytes, drawn.mimeType);
     } catch (e) {
       console.error("[image] R2 upload failed:", e.message);
       return { error: "busy", message: BUSY };
     }
+    if (verdict.key) {
+      const shared = r2Put(libraryRef(verdict.key, ext), bytes, drawn.mimeType).catch((e) => console.error("[image] library save failed:", e.message));
+      context?.waitUntil?.(shared);
+    }
     await g.commit();
     return { ref, url: await r2SignedGet(ref, VIEW_SECONDS), title: verdict.title };
   });
+}
+
+// The library copy of `key` in any format, or null.
+async function findInLibrary(key) {
+  try {
+    const hits = await Promise.all(LIBRARY_EXTS.map(async (ext) => ((await r2Exists(libraryRef(key, ext))) ? libraryRef(key, ext) : null)));
+    return hits.find(Boolean) || null;
+  } catch (e) {
+    console.error("[image] library lookup failed:", e.message);
+    return null;
+  }
+}
+
+// "Exact" diagrams: the strong model writes SVG code; cleaned before it's stored.
+async function drawSvg(brief, logUsage) {
+  const r = await callModel("studySvg", { system: SVG_SYSTEM, messages: [{ role: "user", content: svgPrompt(brief) }], stream: false, onUsage: logUsage });
+  if (!r.ok) return { ok: false };
+  const svg = svgFromText(r.text);
+  if (!svg) {
+    console.error("[ai] studySvg returned no usable SVG");
+    return { ok: false };
+  }
+  return { ok: true, bytes: new TextEncoder().encode(svg), mimeType: "image/svg+xml" };
 }
 
 const BUSY = "iBuddie couldn't draw that just now. It wasn't counted — please try again in a moment.";
