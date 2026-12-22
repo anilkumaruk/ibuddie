@@ -1,6 +1,7 @@
 import { FileQuestion, ChevronRight, ChevronLeft, ChevronDown, RotateCcw, Sparkles, Loader2, FileText, CalendarDays, BookOpen, AlertTriangle } from "lucide-react";
 import { T } from "../theme.js";
 import { Button, Chip, Segmented, Card, Tag, Option, EmptyState } from "../ui/kit.jsx";
+import { paperLabel } from "../data/pyqChapters.js";
 
 // PYQ Bank (REDESIGN_SPEC.md §5, page 8 #10). The steps (browse → class/chapter or year →
 // set → questions), the question generation and the stored papers all stay in App.jsx; this
@@ -143,7 +144,11 @@ export default function PyqBank(props) {
       <>
         <Back onClick={() => setStep(selectionType === "chapter" ? "chapters" : "years")}>Pick another</Back>
         <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "4px 0 2px" }}>{where}</div>
-        <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 14 }}>{list.length} questions · tap one to see the answer and solution</div>
+        <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 14 }}>
+          {list.length} questions · {selectionType !== "chapter" ? "from the real paper"
+            : list.some((q) => q.paper) ? `real ${exam} questions on this chapter, each followed by a new one on the same idea`
+            : `practice in the ${exam} pattern — no real ${exam} question on this chapter yet`} · tap one to see the answer and solution
+        </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {list.map((q, qi) => {
             const isOpen = expanded === qi;
@@ -151,7 +156,16 @@ export default function PyqBank(props) {
               <Card key={qi} style={{ padding: 0, overflow: "hidden" }}>
                 <button onClick={() => setExpanded(isOpen ? null : qi)} style={{ display: "block", width: "100%", padding: "14px 14px 10px", border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
                   <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-                    <Tag bg={T.goldSoft} fg={T.goldDark}>{selectionType === "chapter" ? `${pucYear} PUC` : `${exam} ${selection}`}</Tag>
+                    {selectionType === "chapter" ? (
+                      <>
+                        <Tag bg={T.goldSoft} fg={T.goldDark}>{pucYear} PUC</Tag>
+                        {q.paper ? <Tag bg={T.greenSoft} fg={T.green}>Real · {paperLabel(q.paper, q.index)}</Tag>
+                          : q.basedOn ? <Tag bg={T.blueSoft} fg={T.blue}>Based on {paperLabel(q.basedOn.paper, q.basedOn.index)}</Tag>
+                          : <Tag bg={T.sunk} fg={T.ink2}>{exam} pattern · Practice</Tag>}
+                      </>
+                    ) : (
+                      <Tag bg={T.greenSoft} fg={T.green}>{exam} {selection}{setNumber ? ` · Set ${setNumber}` : ""}</Tag>
+                    )}
                     <Tag subject={subjectLabel}>{subjectLabel}</Tag>
                     {q.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{q.difficulty}</Tag>}
                   </span>
