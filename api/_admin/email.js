@@ -1,6 +1,6 @@
 import { HttpError } from "./shared.js";
 import { logAdmin } from "./log.js";
-import { emailOverview, startCampaign } from "../../lib/emailJobs.js";
+import { emailOverview, startCampaign, emailLog } from "../../lib/emailJobs.js";
 
 // Admin → Email: today's sending allowance, past announcements and daily runs, and new
 // announcements (test to one address first, then to a group).
@@ -8,6 +8,11 @@ import { emailOverview, startCampaign } from "../../lib/emailJobs.js";
 export const EMAIL_ACTIONS = {
   async "email-overview"() {
     return emailOverview();
+  },
+
+  // Sent-email log: who got which email, when, and what it said.
+  async "email-log"({ email, before }) {
+    return emailLog({ email: String(email || "").slice(0, 200), before });
   },
 
   async "email-campaign"({ subject, text, audience, testEmail }, admin) {
