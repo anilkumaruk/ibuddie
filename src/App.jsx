@@ -2588,7 +2588,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                         </div>
                       </div>
                     ) : (
-                      <div key={i} className="ib-msg-ai" style={{ alignSelf: "stretch", minWidth: 0 }}>
+                      <div key={i} className="ib-msg-ai" style={{ alignSelf: "stretch", minWidth: 0, background: "#FFFFFF", border: `1px solid ${T.rule}`, borderRadius: "4px 18px 18px 18px", padding: bp === "mobile" ? "12px 14px" : "14px 18px", boxShadow: "0 2px 10px rgba(23,20,15,.06)" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8, flexWrap: "wrap" }}>
                           <span style={{ width: 24, height: 24, borderRadius: 7, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
                             <Sparkles size={13} color={T.gold} />
