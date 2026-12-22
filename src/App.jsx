@@ -36,7 +36,7 @@ import { IS_ANDROID_APP } from "./appMode.js";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
 import { useBreakpoint, useVisualViewport, useMinWidth } from "./useBreakpoint.js";
-import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT, groupOf } from "./nav.js";
+import { NAV, HUB_VIEWS, itemLabel, TAB_BAR_HEIGHT } from "./nav.js";
 import Sidebar from "./shell/Sidebar.jsx";
 import { Rail, RailPane } from "./shell/Rail.jsx";
 import { TabBar, HistorySheet } from "./shell/TabBar.jsx";
@@ -64,7 +64,7 @@ import { MAX_QUESTION_CHARS } from "../lib/usage.js";
 import { T } from "./theme.js";
 import { useBackToClose } from "./useBackToClose.js";
 import { CountUp, Skeleton, confetti } from "./ui/fx.jsx";
-import { Pop3D, cubeTurn } from "./ui/depth.jsx";
+import { Pop3D } from "./ui/depth.jsx";
 import Scene3D from "./ui/Scene3D.jsx";
 import FocusMode from "./focus/FocusMode.jsx";
 
@@ -373,10 +373,6 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   function setView(key) {
     const path = VIEW_TO_PATH[key];
     if (!path || path === location.pathname) return;
-    // Moving to another tab (Ask, Practice, Lectures, Topics, Me) turns the screen like a cube.
-    const from = NAV.findIndex((g) => g.key === groupOf(view));
-    const to = NAV.findIndex((g) => g.key === groupOf(key));
-    if (from >= 0 && to >= 0 && from !== to) cubeTurn(to > from ? "next" : "prev");
     navigate(path);
   }
 

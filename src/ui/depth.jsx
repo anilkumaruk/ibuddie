@@ -67,11 +67,6 @@ export function initDepth() {
   if (started || typeof window === "undefined") return;
   started = true;
 
-  // Pages swing in from the left after Back, from the right otherwise.
-  window.addEventListener("popstate", () => {
-    if (!document.documentElement.dataset.ibCube) markEntering("back");
-  });
-
   if (reducedMotion()) return;
 
   // ---- Mouse and pen: follow the pointer (one update per frame) ----
@@ -141,23 +136,6 @@ export function initDepth() {
   }
 }
 
-// For a moment after a navigation, the page that mounts in .ib-views gets a class saying how it
-// should come in ("back", "next", "prev"). The class stays on that page, so its animation runs
-// once and never replays (switching a page-wide attribute would restart every page's animation).
-function markEntering(kind) {
-  const views = document.querySelector(".ib-views");
-  if (!views) return;
-  const mo = new MutationObserver((records) => {
-    for (const r of records) for (const n of r.addedNodes) {
-      if (n.nodeType !== 1 || n.tagName === "STYLE" || n.classList.contains("ib-bg3d") || n.classList.contains("ib-topbar")) continue;
-      if ((n.getAttribute("style") || "").includes("position: fixed")) continue; // popups keep their own entrance
-      n.classList.add(`ib-enter-${kind}`);
-    }
-  });
-  mo.observe(views, { childList: true });
-  setTimeout(() => mo.disconnect(), 700);
-}
-
 // Wraps a number that flips over in 3D each time it changes (XP, streak).
 export function Pop3D({ value, children }) {
   const ref = useRef(null);
@@ -171,56 +149,4 @@ export function Pop3D({ value, children }) {
     el.classList.add("ib-flip-num");
   }, [value]);
   return <span ref={ref} style={{ display: "inline-block" }}>{children}</span>;
-}
-
-// Cube page turn between tabs (Ask → Practice → …): the page you leave rotates away like the
-// side of a cube while the new one rotates in after it. dir: "next" (a tab to the right) or
-// "prev". The old page is a frozen copy (it can't be tapped) that is removed after the turn.
-export function cubeTurn(dir) {
-  if (typeof document === "undefined" || reducedMotion()) return;
-  const views = document.querySelector(".ib-views");
-  if (!views) return;
-  const box = views.getBoundingClientRect();
-  // Skip the 3D background and the top bar (it stays); copy the page itself.
-  const pages = [...views.children].filter((el) => !el.classList.contains("ib-bg3d") && !el.classList.contains("ib-topbar") &&
-    el.tagName !== "STYLE" && !(el.getAttribute("style") || "").includes("position: fixed"));
-  if (!pages.length) return;
-
-  const frame = document.createElement("div");
-  frame.className = "ib-cube-ghost";
-  frame.setAttribute("aria-hidden", "true");
-  Object.assign(frame.style, {
-    position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
-    overflow: "hidden", pointerEvents: "none", zIndex: "30", perspective: "1300px",
-  });
-  const face = document.createElement("div");
-  Object.assign(face.style, { position: "absolute", inset: "0", transformOrigin: dir === "next" ? "100% 50%" : "0% 50%", backfaceVisibility: "hidden" });
-  for (const page of pages) {
-    const r = page.getBoundingClientRect();
-    const copy = page.cloneNode(true);
-    // Keep where each scrolled list was, so the copy looks exactly like the page.
-    const from = [page, ...page.querySelectorAll("*")];
-    const to = [copy, ...copy.querySelectorAll("*")];
-    from.forEach((el, i) => { if (el.scrollTop && to[i]) to[i].dataset.ibScroll = el.scrollTop; });
-    copy.querySelectorAll('[style*="position: fixed"], video, audio, iframe').forEach((el) => el.remove()); // no sound or popups in the copy
-    Object.assign(copy.style, { position: "absolute", left: `${r.left - box.left}px`, top: `${r.top - box.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
-    face.appendChild(copy);
-  }
-  frame.appendChild(face);
-  document.body.appendChild(frame);
-  frame.querySelectorAll("[data-ib-scroll]").forEach((el) => { el.scrollTop = Number(el.dataset.ibScroll); });
-
-  const out = dir === "next"
-    ? [{ transform: "translateX(0) rotateY(0)", opacity: 1 }, { transform: "translateX(-100%) rotateY(-90deg)", opacity: 0.2 }]
-    : [{ transform: "translateX(0) rotateY(0)", opacity: 1 }, { transform: "translateX(100%) rotateY(90deg)", opacity: 0.2 }];
-  const anim = face.animate(out, { duration: 650, easing: "cubic-bezier(0.45, 0, 0.25, 1)", fill: "forwards" });
-  anim.onfinish = () => frame.remove();
-  setTimeout(() => frame.remove(), 1200); // in case the animation is interrupted
-
-  // The new page rotates in from the other side (CSS: .ib-enter-next / .ib-enter-prev).
-  markEntering(dir);
-  const root = document.documentElement;
-  root.dataset.ibCube = dir;
-  clearTimeout(cubeTurn.timer);
-  cubeTurn.timer = setTimeout(() => { delete root.dataset.ibCube; }, 800);
 }
