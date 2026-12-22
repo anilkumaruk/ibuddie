@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Crown, Check, X, Lock, CalendarCheck } from "lucide-react";
+import { Crown, Check, X, Lock, CalendarCheck, Gift } from "lucide-react";
 import { planRank, FEATURE_IDS, allowanceText } from "../lib/plans.js";
 import { T } from "./theme.js";
 import { ModeBadge } from "./brand.jsx";
@@ -121,6 +121,34 @@ export function SeasonCard({ season, plans, monthly, onBuy, busy }) {
         {busy ? "Opening checkout…" : `Get the pass — ₹${season.price} once`}
       </button>
       <div style={{ fontSize: 11, opacity: 0.75, textAlign: "center" }}>Secure UPI / card via Razorpay · one-time payment</div>
+    </div>
+  );
+}
+
+// Free trial (lib/trial.js): a paid plan free for a few days, once. trial: the public offer;
+// onStart starts it (the server checks account, email/phone and device); busy while it runs.
+export function TrialCard({ trial, plans, onStart, busy }) {
+  if (!trial) return null;
+  const plan = plans.find((p) => p.id === trial.planId);
+  const name = plan?.name || "Elite";
+  return (
+    <div className="ib-glow-card" style={{ borderRadius: 16, padding: 16, border: `1.5px solid ${T.brand.gold}`, background: `linear-gradient(135deg, ${T.goldSoft}, #FFFFFF)`, display: "flex", flexDirection: "column", gap: 8, textAlign: "left" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Gift size={18} color={T.goldDark} />
+        <span style={{ flex: 1, fontSize: 13, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: T.brand.maroonDeep }}>Try {name} free</span>
+        <span style={{ fontSize: 10.5, fontWeight: 700, color: T.brand.maroonDeep, background: T.brand.gold, borderRadius: 999, padding: "3px 9px" }}>{trial.days} days</span>
+      </div>
+      <div style={{ fontSize: 12.5, color: T.brand.maroonDeep, lineHeight: 1.45 }}>
+        Everything in {name} for {trial.days} days. No payment, no card, nothing to cancel. After that you're back on Free unless you choose a plan. One trial per person and device.
+      </div>
+      <button
+        className="ib-shine"
+        onClick={onStart}
+        disabled={busy}
+        style={{ marginTop: 4, width: "100%", padding: "12px 0", borderRadius: 10, border: "none", fontWeight: 800, fontSize: 14, fontFamily: "inherit", background: T.brand.maroon, color: T.brand.cream, cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1 }}
+      >
+        {busy ? "Starting your trial…" : `Start my free ${trial.days}-day trial`}
+      </button>
     </div>
   );
 }

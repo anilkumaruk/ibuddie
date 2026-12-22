@@ -2,6 +2,7 @@ import { adminDb } from "../../lib/firebaseadmin.js";
 import { liveNotices } from "../../lib/adminOps.js";
 import { mergePlans } from "../../lib/plans.js";
 import { publicSeason } from "../../lib/seasonPass.js";
+import { publicTrial } from "../../lib/trial.js";
 import { STATUS, EXAMS, PUCS } from "../../lib/bank.js";
 import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 
@@ -44,13 +45,14 @@ const LOADERS = {
   },
   // Prices, features and AI limits only — never the Razorpay plan ids.
   async plans() {
-    const [snap, season] = await Promise.all([
+    const [snap, season, trial] = await Promise.all([
       adminDb.collection("adminConfig").doc("plans").get(),
       adminDb.collection("adminConfig").doc("seasonPass").get(),
+      adminDb.collection("adminConfig").doc("trial").get(),
     ]);
     // The monthly cost cap is the team's business, not something to show students.
     const plans = mergePlans(snap.exists ? snap.data().plans || {} : {}).map(({ costCap: _c, ...p }) => p);
-    return { plans, seasonPass: publicSeason(season.exists ? season.data() : null) };
+    return { plans, seasonPass: publicSeason(season.exists ? season.data() : null), trial: publicTrial(trial.exists ? trial.data() : null) };
   },
 };
 

@@ -7,6 +7,7 @@ import { PlanCard } from "../PlanCards.jsx";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Loading, Alert, Pill } from "./kit.jsx";
 import SeasonPassPanel from "./SeasonPass.jsx";
+import TrialPanel from "./TrialPanel.jsx";
 
 // Plans: edit the student subscription plans (name, price, card text, features, daily AI
 // allowance) with a live preview of the pricing card. Saved to adminConfig/plans; the app
@@ -167,6 +168,7 @@ export default function Plans() {
       <ErrorNote>{saveError}</ErrorNote>
       {saved && <div style={{ fontSize: 13, color: "#2F6B4A", marginBottom: 10 }}>{saved}</div>}
       {data.updatedAt && <div style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Last saved {fmtDate(data.updatedAt, true)}{data.updatedBy ? ` by ${data.updatedBy}` : ""}.</div>}
+      <TrialPanel plans={data.plans} />
       <SeasonPassPanel plans={data.plans} />
       {draft.map((p, i) => (
         <PlanEditor key={p.id} plan={p} razorpay={data.razorpay?.[p.id]} onChange={(next) => setDraft(draft.map((x, j) => (j === i ? next : x)))} />

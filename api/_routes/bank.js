@@ -69,7 +69,7 @@ async function serve(who, body) {
     const [seenSnap, userSnap] = await Promise.all([tx.get(seenRef), who.guest ? null : tx.get(adminDb.collection("users").doc(who.uid))]);
     const seenDoc = seenSnap.exists ? seenSnap.data() : {};
     const served = seenDoc.day?.key === today ? Number(seenDoc.day.served) || 0 : 0;
-    const subs = who.guest ? {} : await trustedSubscriptions(userSnap?.exists ? userSnap.data().subscriptions : {}, () => tx.get(adminDb.collection("licenseSeats").doc(who.uid)), () => tx.get(adminDb.collection("seasonPasses").doc(who.uid)));
+    const subs = who.guest ? {} : await trustedSubscriptions(userSnap?.exists ? userSnap.data().subscriptions : {}, () => tx.get(adminDb.collection("licenseSeats").doc(who.uid)), () => tx.get(adminDb.collection("seasonPasses").doc(who.uid)), () => tx.get(adminDb.collection("trials").doc(who.uid)));
     const plan = planById(plans, who.guest ? "free" : activePlanId(subs, now));
     const allowance = bankAllowance(plan, served);
     if (allowance === 0) return { status: 429, body: { code: "BANK_LIMIT", limit: plan.bankPracticePerDay, plan: plan.id } };

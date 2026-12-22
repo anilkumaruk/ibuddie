@@ -29,8 +29,9 @@ import { callCollege } from "./collegeApi.js";
 import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
 import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
-import { PlansModal, SeasonCard } from "./PlanCards.jsx";
+import { PlansModal, SeasonCard, TrialCard } from "./PlanCards.jsx";
 import { useSeasonPass, buySeasonPass, syncSeasonPass } from "./seasonPass.js";
+import { useTrialOffer, startTrial } from "./trial.js";
 import { IS_ANDROID_APP } from "./appMode.js";
 import { Wordmark, BrandIcon } from "./brand.jsx";
 import usePlans from "./usePlans.js";
@@ -281,6 +282,10 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const plans = usePlans();
   const seasonSale = useSeasonPass(); // null unless the Exam Season Pass is on sale
   const [seasonBusy, setSeasonBusy] = useState(false);
+  const trialOffer = useTrialOffer(); // null unless the free trial is switched on
+  const [trialBusy, setTrialBusy] = useState(false);
+  // Set when the server says this person or device already had a trial, so the card hides.
+  const [trialUsed, setTrialUsed] = useState(() => { try { return localStorage.getItem("ib-trial-used") === "1"; } catch { return false; } });
   const currentPlan = planById(plans, activePlanId(subscriptions));
   const isPaidPlan = currentPlan.id !== "free";
   // Email: the server sends the welcome email once, and a receipt when a plan starts or renews
@@ -2172,6 +2177,34 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
     }
   }
 
+  // Free trial (src/trial.js): the server checks the account, email/phone and device, then
+  // grants the plan; this just shows the result.
+  async function handleTrial() {
+    if (IS_ANDROID_APP || !trialOffer) return;
+    if (isGuest) {
+      setUpgradeOpen(false);
+      setGuestLimitError("");
+      setGuestLimitOpen(true);
+      return;
+    }
+    setTrialBusy(true);
+    try {
+      const r = await startTrial();
+      setSubscriptions((prev) => ({ ...prev, trial: { active: true, planId: r.planId, expiresAt: r.expiresAt, source: "trial" } }));
+      setUpgradeOpen(false);
+      refreshUsage();
+      alert(`Your free ${planById(plans, r.planId).name} trial has started! It runs until ${new Date(r.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}.`);
+    } catch (e) {
+      if (/already/i.test(e.message)) {
+        setTrialUsed(true);
+        try { localStorage.setItem("ib-trial-used", "1"); } catch { /* private mode */ }
+      }
+      alert(e.message);
+    } finally {
+      setTrialBusy(false);
+    }
+  }
+
   // Starts Razorpay checkout for a paid plan. When the student is moving up from another paid
   // plan, the old plan's auto-renewal is cancelled once the new one is paid for (they keep
   // the old plan until its paid period ends, but the better plan applies right away).
@@ -3162,6 +3195,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               initialSection={settingsSection}
               collegePlan={collegePlanOf(subscriptions)}
               seasonPass={subscriptions.season?.active && subscriptions.season.expiresAt > Date.now() ? subscriptions.season : null}
+              trial={subscriptions.trial?.active && subscriptions.trial.expiresAt > Date.now() ? subscriptions.trial : null}
               collegeCode={collegeCode}
               onCollegePlan={(sub) => {
                 setSubscriptions((prev) => ({ ...prev, college: sub }));
@@ -3273,15 +3307,25 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
               onChoose={handleUpgrade}
               onClose={() => setUpgradeOpen(false)}
               sheet={bp === "mobile"}
-              seasonCard={seasonSale && !(subscriptions.season?.active && subscriptions.season.expiresAt >= seasonSale.endsAt) && (
-                <SeasonCard
-                  season={seasonSale}
-                  plans={plans}
-                  monthly={(() => { const s = activeSubscription(subscriptions); return s?.subscriptionId ? planById(plans, s.planId) : null; })()}
-                  busy={seasonBusy}
-                  onBuy={handleSeasonPass}
-                />
-              )}
+              seasonCard={(() => {
+                const showTrial = trialOffer && !trialUsed && !subscriptions.trial && currentPlan.id === "free";
+                const showSeason = seasonSale && !(subscriptions.season?.active && subscriptions.season.expiresAt >= seasonSale.endsAt);
+                if (!showTrial && !showSeason) return null;
+                return (
+                  <div style={{ display: "grid", gap: 12 }}>
+                    {showTrial && <TrialCard trial={trialOffer} plans={plans} busy={trialBusy} onStart={handleTrial} />}
+                    {showSeason && (
+                      <SeasonCard
+                        season={seasonSale}
+                        plans={plans}
+                        monthly={(() => { const s = activeSubscription(subscriptions); return s?.subscriptionId ? planById(plans, s.planId) : null; })()}
+                        busy={seasonBusy}
+                        onBuy={handleSeasonPass}
+                      />
+                    )}
+                  </div>
+                );
+              })()}
             />
           )}
         </div>
