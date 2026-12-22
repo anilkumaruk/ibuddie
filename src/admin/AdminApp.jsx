@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
   Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone, MessageCircle, Mail,
-  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket, Trophy,
+  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket, Trophy, Shapes,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
@@ -24,6 +24,7 @@ import Plans from "./Plans.jsx";
 import CollegePlans from "./CollegePlans.jsx";
 import ContentBank from "./ContentBank.jsx";
 import Battles from "./Battles.jsx";
+import Diagrams from "./Diagrams.jsx";
 
 // iBuddie admin panel (/admin/, served at admin.ibuddie.in). Google sign-in, then /api/admin
 // confirms the account is on ADMIN_EMAILS — this page only decides what to show; every action
@@ -51,6 +52,7 @@ const PAGES = [
   { key: "email", label: "Email", icon: Mail, component: Email },
   { key: "content", label: "Content", icon: BookOpen, component: Content },
   { key: "bank", label: "Content bank", icon: Library, component: ContentBank },
+  { key: "diagrams", label: "Diagram library", icon: Shapes, component: Diagrams },
   { key: "videos", label: "Video lessons", icon: Film, component: VideoLibrary },
   { key: "video-stats", label: "Video stats", icon: BarChart3, component: VideoStats },
   { key: "battles", label: "Battle leaderboard", icon: Trophy, component: Battles },
