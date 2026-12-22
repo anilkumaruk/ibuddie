@@ -38,7 +38,7 @@ function Way({ icon: Icon, title, tag, tagTone, text, onClick }) {
 }
 
 export default function PyqBank(props) {
-  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, list, expanded, setExpanded, onAsk } = props;
+  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, hasPaper = () => true, list, expanded, setExpanded, onAsk } = props;
 
   const header = (
     <div style={{ marginBottom: 14 }}>
@@ -100,11 +100,19 @@ export default function PyqBank(props) {
             : browseMode === "pdf" ? "Opens the real, unprocessed paper." : "Real questions from that year's paper, where we have it."}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {(sets ? SETS : YEARS).map((v) => (
-            <Button key={v} variant="ghost" onClick={() => (sets ? onSelectSet(v) : onGenerate("year", String(v)))} style={{ minWidth: 88 }}>
-              {sets ? `Set ${v}` : v}
-            </Button>
-          ))}
+          {(sets ? SETS : YEARS).map((v) => {
+            const ready = sets ? hasPaper(selection, v) : hasPaper(String(v));
+            return ready ? (
+              <Button key={v} variant="ghost" onClick={() => (sets ? onSelectSet(v) : onGenerate("year", String(v)))} style={{ minWidth: 88 }}>
+                {sets ? `Set ${v}` : v}
+              </Button>
+            ) : (
+              <span key={v} aria-disabled="true" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 88, minHeight: 44, padding: "4px 12px", borderRadius: 12, border: `1px dashed ${T.rule}`, background: T.sunk, color: T.ink3, cursor: "default" }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{sets ? `Set ${v}` : v}</span>
+                <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: "0.02em" }}>Available soon</span>
+              </span>
+            );
+          })}
         </div>
       </>
     );

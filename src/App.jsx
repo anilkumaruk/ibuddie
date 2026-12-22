@@ -2879,6 +2879,11 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 selectionType={pyqSelectionType}
                 setNumber={pyqSetNumber}
                 onSelectSet={selectPyqSet}
+                hasPaper={(year, set) => {
+                  const keys = pyqBrowseMode === "pdf" ? Object.keys(STORED_PDF_PAPERS) : Object.keys(STORED_PYQ_PAPERS);
+                  const prefix = pyqBrowseMode === "pdf" ? `${exam}_${year}_` : `${exam}_${year}_${currentSubject.label}_`;
+                  return keys.some((k) => (set ? k === prefix + set : k.startsWith(prefix)) && (pyqBrowseMode === "pdf" || STORED_PYQ_PAPERS[k]?.length));
+                }}
                 list={pyqList}
                 expanded={expandedPyqIndex}
                 setExpanded={setExpandedPyqIndex}
