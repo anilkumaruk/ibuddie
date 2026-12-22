@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, ArrowLeft, SkipForward, RotateCcw, Smartphone, Monitor, MessageSquare, ListChecks, Maximize, X } from "lucide-react";
 import { authHeaders } from "./apiAuth.js";
 import { fmt, store, read, posKey, doneKey, progressOf, WATCHED_AT } from "./lessonProgress.js";
@@ -117,7 +118,8 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
   const viewport = useViewport(full);
   const videoRef = useRef(null);
   const lastSaved = useRef(0);
-  const pendingSeek = useRef(null); // set when reloading after an expired URL
+  const pendingSeek = useRef(null); // set when reloading after an expired URL or switching full screen
+  const resumePlaying = useRef(true); // whether to play after that seek
   const retried = useRef(false);
   const tracked = useRef(new Set()); // events already sent for this lesson in this session
 
@@ -136,13 +138,25 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
     tracked.current = new Set();
   }, [lesson?.code]);
 
+  // Full screen is drawn straight on <body> (a portal), above the tab bar and outside any
+  // moving page or card that would trap a fixed layer. That makes a new <video>, so it picks
+  // up from the same second (and keeps playing if it was).
+  function switchFull(on) {
+    const v = videoRef.current;
+    if (v) {
+      pendingSeek.current = v.currentTime || 0;
+      resumePlaying.current = !v.paused;
+    }
+    setFull(on);
+  }
+
   // While full screen: no page scrolling, and the phone's Back button exits it.
   useEffect(() => {
     if (!full) return;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     history.pushState({ ibVideoFull: true }, "");
-    const onPop = () => setFull(false);
+    const onPop = () => switchFull(false);
     window.addEventListener("popstate", onPop);
     return () => {
       document.body.style.overflow = overflow;
@@ -170,7 +184,9 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
     if (pendingSeek.current !== null) {
       v.currentTime = pendingSeek.current;
       pendingSeek.current = null;
-      v.play().catch(() => {});
+      if (resumePlaying.current) v.play().catch(() => {});
+      else v.pause();
+      resumePlaying.current = true;
       return;
     }
     const saved = Number(read(posKey(lesson.code, variant)) || 0);
@@ -218,11 +234,56 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
   // on a sideways screen turns upright), like the browser's full screen would.
   const turn = full && (isPortrait ? viewport.w > viewport.h : viewport.h > viewport.w);
   const frame = !full ? { position: "relative" } : {
-    position: "fixed", zIndex: 1000, background: "#000", top: "50%", left: "50%",
+    position: "fixed", zIndex: 2147483000, background: "#000", top: "50%", left: "50%",
     width: turn ? viewport.h : viewport.w, height: turn ? viewport.w : viewport.h,
     transform: `translate(-50%, -50%)${turn ? " rotate(90deg)" : ""}`,
   };
   const roundBtn = { position: "absolute", top: 10, right: 10, width: 40, height: 40, borderRadius: 999, border: "none", background: "rgba(0,0,0,0.55)", color: "#FFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 2 };
+
+  const playerBox = (
+    <>
+      <video
+        key={src}
+        ref={videoRef}
+        src={src}
+        poster={lesson.poster || undefined}
+        controls
+        playsInline
+        autoPlay
+        preload="metadata"
+        controlsList={TOUCH ? "nodownload nofullscreen" : "nodownload"}
+        onContextMenu={(e) => e.preventDefault()}
+        onLoadedMetadata={onLoadedMetadata}
+        onTimeUpdate={onTimeUpdate}
+        onError={onError}
+        onEnded={onEnded}
+        style={full
+          ? { width: "100%", height: "100%", objectFit: "contain", background: "#000", display: "block" }
+          : { width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 16, display: "block" }}
+      />
+      {TOUCH && (full || !ended) && (
+        full
+          ? <button onClick={() => switchFull(false)} aria-label="Exit full screen" style={roundBtn}><X size={20} /></button>
+          : <button onClick={() => switchFull(true)} aria-label="Full screen" style={{ ...roundBtn, width: 36, height: 36 }}><Maximize size={17} /></button>
+      )}
+      {ended && (
+        <div style={{ position: "absolute", inset: 0, borderRadius: full ? 0 : 16, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: T.card, padding: 16, textAlign: "center" }}>
+          <CheckCircle2 size={30} color="#4CAF7A" />
+          <div style={{ fontSize: 15, fontWeight: 700 }}>Lesson complete</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            {next && (
+              <button onClick={() => onSelect(next.code)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "none", background: GOLD, color: T.card, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+                <SkipForward size={15} /> Next: {next.title}
+              </button>
+            )}
+            <button onClick={() => { setEnded(false); videoRef.current.currentTime = 0; videoRef.current.play().catch(() => {}); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: T.card, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+              <RotateCcw size={14} /> Watch again
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   const side = wide && !isPortrait; // laptop: player on the left, the chapter's lessons on the right
   const upNext = side ? lessons : lessons.slice(idx + 1);
@@ -236,48 +297,15 @@ export function LessonVideoPlayer({ lessons, code, onBack, onRefresh, onSelect, 
 
       <div style={side ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 24, alignItems: "flex-start" } : { display: isPortrait ? "flex" : "block", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ minWidth: 0, flex: isPortrait ? "0 0 auto" : undefined, width: isPortrait ? "min(100%, 360px)" : undefined, margin: isPortrait ? "0 auto" : 0 }}>
-          <div style={frame}>
-            <video
-              key={src}
-              ref={videoRef}
-              src={src}
-              poster={lesson.poster || undefined}
-              controls
-              playsInline
-              autoPlay
-              preload="metadata"
-              controlsList={TOUCH ? "nodownload nofullscreen" : "nodownload"}
-              onContextMenu={(e) => e.preventDefault()}
-              onLoadedMetadata={onLoadedMetadata}
-              onTimeUpdate={onTimeUpdate}
-              onError={onError}
-              onEnded={onEnded}
-              style={full
-                ? { width: "100%", height: "100%", objectFit: "contain", background: "#000", display: "block" }
-                : { width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 16, display: "block" }}
-            />
-            {TOUCH && (full || !ended) && (
-              full
-                ? <button onClick={() => setFull(false)} aria-label="Exit full screen" style={roundBtn}><X size={20} /></button>
-                : <button onClick={() => setFull(true)} aria-label="Full screen" style={{ ...roundBtn, width: 36, height: 36 }}><Maximize size={17} /></button>
-            )}
-            {ended && (
-              <div style={{ position: "absolute", inset: 0, borderRadius: full ? 0 : 16, background: "rgba(23,20,15,0.82)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, color: T.card, padding: 16, textAlign: "center" }}>
-                <CheckCircle2 size={30} color="#4CAF7A" />
-                <div style={{ fontSize: 15, fontWeight: 700 }}>Lesson complete</div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                  {next && (
-                    <button onClick={() => onSelect(next.code)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "none", background: GOLD, color: T.card, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
-                      <SkipForward size={15} /> Next: {next.title}
-                    </button>
-                  )}
-                  <button onClick={() => { setEnded(false); videoRef.current.currentTime = 0; videoRef.current.play().catch(() => {}); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: T.card, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
-                    <RotateCcw size={14} /> Watch again
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          {full ? (
+            <>
+              {/* Keeps the page's layout while the video is shown full screen. */}
+              <div style={{ width: "100%", aspectRatio: isPortrait ? "9 / 16" : "16 / 9", maxHeight: isPortrait ? "78vh" : undefined, background: INK, borderRadius: 16 }} />
+              {createPortal(<div style={frame}>{playerBox}</div>, document.body)}
+            </>
+          ) : (
+            <div style={frame}>{playerBox}</div>
+          )}
 
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 220px", minWidth: 0 }}>
