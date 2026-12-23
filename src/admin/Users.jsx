@@ -54,6 +54,42 @@ function ProControls({ uid, subs, onChanged }) {
   );
 }
 
+// Latest questions from the student's saved chats, and what they did recently.
+function Activity({ uid }) {
+  const [a, setA] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { callAdmin("user-activity", { uid }).then(setA).catch((e) => setError(e.message)); }, [uid]);
+  const when = (at) => (at ? timeAgo(at) : "");
+  const head = (t) => <div style={{ ...sectionTitle, marginTop: 18, marginBottom: 6 }}>{t}</div>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!a) return <div style={{ padding: 14, textAlign: "center" }}><Loader2 size={16} color={MUTED} className="spin" /></div>;
+  return (
+    <div>
+      {head("Recent questions")}
+      {a.questions.length === 0 ? (
+        <div style={{ fontSize: 13, color: MUTED }}>No saved chats.</div>
+      ) : a.questions.map((q, i) => (
+        <div key={i} style={{ padding: "8px 0", borderTop: `1px solid ${BORDER}` }}>
+          <div style={{ fontSize: 13, color: TEXT, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{q.text}</div>
+          <div style={{ fontSize: 11.5, color: MUTED, marginTop: 2 }}>{[q.subject, q.photo && "with a photo", when(q.at)].filter(Boolean).join(" · ")}</div>
+        </div>
+      ))}
+      {head("Recent actions")}
+      {a.events.length === 0 ? (
+        <div style={{ fontSize: 13, color: MUTED }}>Nothing recorded yet.</div>
+      ) : a.events.slice(0, 15).map((e, i) => (
+        <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
+          <span style={{ color: TEXT }}>{e.label}{e.n > 1 ? ` ×${e.n}` : ""}</span>
+          <span style={{ color: MUTED, whiteSpace: "nowrap" }}>{e.inr ? `₹${e.inr.toFixed(2)} · ` : ""}{when(e.at)}</span>
+        </div>
+      ))}
+      <div style={{ fontSize: 12, color: MUTED, marginTop: 10 }}>
+        This month: {a.month.calls} AI calls · ₹{a.month.inr.toFixed(2)}{a.month.lastAt ? ` · last ${when(a.month.lastAt)}` : ""}
+      </div>
+    </div>
+  );
+}
+
 function Detail({ uid, onClose, onUserChanged }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
@@ -82,7 +118,7 @@ function Detail({ uid, onClose, onUserChanged }) {
     </div>
   );
   return (
-    <Modal title={d?.user.name || d?.user.email || d?.user.phone || "Student"} onClose={onClose} width={480}>
+    <Modal title={d?.user.name || d?.user.email || d?.user.phone || "Student"} onClose={onClose} width={560}>
       <ErrorNote>{error}</ErrorNote>
       {!d && !error && <div style={{ padding: 20, textAlign: "center" }}><Loader2 size={18} color={MUTED} className="spin" /></div>}
       {d && (
@@ -99,6 +135,7 @@ function Detail({ uid, onClose, onUserChanged }) {
           {row("Account", d.user.disabled ? <span style={{ color: RED, fontWeight: 600 }}>Turned off</span> : <span style={{ color: GREEN }}>Active</span>)}
           {row("User ID", <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11.5 }}>{d.user.uid}</span>)}
           {d.user.method !== "Guest" && <ProControls uid={uid} subs={d.subscriptions || {}} onChanged={load} />}
+          <Activity uid={uid} />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
             <Button variant={d.user.disabled ? "secondary" : "danger"} small onClick={toggleDisabled} disabled={busy}>
               {busy ? <Loader2 size={13} className="spin" /> : d.user.disabled ? <CheckCircle2 size={13} /> : <Ban size={13} />}

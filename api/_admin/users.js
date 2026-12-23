@@ -4,6 +4,8 @@ import { grantPro, revokePro, toCsv, USER_CSV_COLUMNS, istDateKey } from "../../
 import { HttpError, allUserRows, forgetUserRows, requireId } from "./shared.js";
 import { logAdmin } from "./log.js";
 import { PAID_PLAN_IDS, SUBSCRIPTION_KEYS } from "../../lib/plans.js";
+import { recentQuestions, ACTIVITY_LABELS } from "../../lib/activity.js";
+import { monthKey } from "../../lib/usage.js";
 
 // Users page actions: turn an account off/on, give or take away free Pro, export a CSV.
 
@@ -49,6 +51,27 @@ export const USER_ACTIONS = {
     });
     await logAdmin(admin, revoke ? "pro-revoke" : "pro-grant", id, { tier, days: revoke ? 0 : Number(days), until: value.expiresAt });
     return { ok: true, subscription: value };
+  },
+
+  // A student's latest questions (their saved chats), what they did recently, and this
+  // month's AI use. Opening it is logged, since it shows what the student typed.
+  async "user-activity"({ uid }, admin) {
+    const id = requireId(uid, "uid");
+    const [convs, act, usage] = await Promise.all([
+      adminDb.collection("users").doc(id).collection("conversations").orderBy("ts", "desc").limit(5).get(),
+      adminDb.collection("activity").doc(id).get(),
+      adminDb.collection("aiUsage").doc(id).get(),
+    ]);
+    const u = usage.exists ? usage.data() : {};
+    const month = monthKey();
+    const events = (act.exists ? act.data().events || [] : []).slice().reverse()
+      .map((e) => ({ at: e.at, label: ACTIVITY_LABELS[e.what] || e.what, n: e.n || 1, inr: e.inr || 0 }));
+    await logAdmin(admin, "user-activity", id);
+    return {
+      questions: recentQuestions(convs.docs.map((d) => d.data()), 5),
+      events,
+      month: { calls: u.costCalls?.[month] || 0, inr: Math.round((u.cost?.[month] || 0) * 100) / 100, lastAt: u.lastCostAt || null },
+    };
   },
 
   async "users-csv"({ query, includeGuests }, admin) {
