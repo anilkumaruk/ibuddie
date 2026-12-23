@@ -19,6 +19,7 @@ import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
 import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
 import { usageKeyValid } from "../../lib/usageKey.js";
 import { recordCost } from "../../lib/costs.js";
+import { recordActivity } from "../../lib/activity.js";
 import { PRICES } from "../../lib/ai/prices.js";
 import { ROUTES } from "../../lib/ai/models.js";
 import { mergePlans, FEATURE_IDS } from "../../lib/plans.js";
@@ -71,6 +72,7 @@ export default async function handler(req, res) {
       const tokens = { in: clamp(t.in, 2_000_000), out: clamp(t.out, 200_000), cacheRead: clamp(t.cacheRead, 2_000_000), cacheWrite: clamp(t.cacheWrite, 2_000_000), audioIn: clamp(t.audioIn, 200_000) };
       const plan = who.guest ? "guest" : String(body.plan || "free").slice(0, 20);
       const r = await recordCost(adminDb, (n) => FieldValue.increment(n), { uid: who.uid, plan, route: body.route, model: body.model, tokens });
+      await recordActivity(adminDb, who.uid, { what: body.route, inr: r.inr });
       return res.status(200).json(r);
     }
     if (body.action === "check") {

@@ -27,6 +27,7 @@ import { usageKeyValid } from "../../lib/usageKey.js";
 import { mergePlans, planById, activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
+import { recordActivity } from "../../lib/activity.js";
 import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 import {
   findChapter, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
@@ -103,7 +104,7 @@ async function serve(who, body) {
   const stored = preIds.length ? await bankStore.getQuestions(exam, subject, preIds, index) : [];
   const verified = stored.filter((d) => d.status === STATUS.VERIFIED);
 
-  return adminDb.runTransaction(async (tx) => {
+  const result = await adminDb.runTransaction(async (tx) => {
     const [seenSnap, userSnap] = await Promise.all([tx.get(seenRef), who.guest ? null : tx.get(adminDb.collection("users").doc(who.uid))]);
     const seenDoc = seenSnap.exists ? seenSnap.data() : {};
     const served = seenDoc.day?.key === today ? Number(seenDoc.day.served) || 0 : 0;
@@ -124,6 +125,8 @@ async function serve(who, body) {
       body: { questions, source: "bank", remainingToday: allowance == null ? null : Math.max(0, plan.bankPracticePerDay - newServed) },
     };
   });
+  if (result.status === 200 && result.body.questions?.length) await recordActivity(adminDb, who.uid, { what: "bankPractice", n: result.body.questions.length });
+  return result;
 }
 
 async function save(body) {
