@@ -16,10 +16,10 @@
 // way to lower a count.
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
-import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
+import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER, GUEST_LIMIT_CODE } from "../../lib/guestQuota.js";
 import { usageKeyValid } from "../../lib/usageKey.js";
 import { recordCost } from "../../lib/costs.js";
-import { recordActivity } from "../../lib/activity.js";
+import { recordActivity, recordLimitHit } from "../../lib/activity.js";
 import { PRICES } from "../../lib/ai/prices.js";
 import { ROUTES } from "../../lib/ai/models.js";
 import { mergePlans, FEATURE_IDS } from "../../lib/plans.js";
@@ -78,6 +78,8 @@ export default async function handler(req, res) {
     if (body.action === "check") {
       if (!isMetered(body.feature)) return res.status(400).json({ error: "unknown_feature" });
       const d = await checkAndReserve(adminDb, { ...who, feature: body.feature, plans });
+      if (!d.allowed && d.body?.code === "LIMIT_REACHED") await recordLimitHit(adminDb, (n) => FieldValue.increment(n), who.uid, d.body.feature);
+      else if (!d.allowed && d.body?.error === GUEST_LIMIT_CODE) await recordLimitHit(adminDb, (n) => FieldValue.increment(n), who.uid, "guestQuestions");
       // uid: so edge functions behind gate() can file what they make under the student
       // (study diagrams in R2) without verifying the ID token a second time.
       return res.status(d.allowed ? 200 : d.status).json(d.allowed ? { ...d.body, uid: who.uid } : d.body);

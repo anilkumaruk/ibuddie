@@ -4,7 +4,7 @@ import { grantPro, revokePro, toCsv, USER_CSV_COLUMNS, istDateKey } from "../../
 import { HttpError, allUserRows, forgetUserRows, requireId } from "./shared.js";
 import { logAdmin } from "./log.js";
 import { PAID_PLAN_IDS, SUBSCRIPTION_KEYS } from "../../lib/plans.js";
-import { recentQuestions, ACTIVITY_LABELS } from "../../lib/activity.js";
+import { recentQuestions, activityLabel, weakAreas, inactiveRows, LIMIT_LABELS } from "../../lib/activity.js";
 import { monthKey } from "../../lib/usage.js";
 
 // Users page actions: turn an account off/on, give or take away free Pro, export a CSV.
@@ -57,20 +57,58 @@ export const USER_ACTIONS = {
   // month's AI use. Opening it is logged, since it shows what the student typed.
   async "user-activity"({ uid }, admin) {
     const id = requireId(uid, "uid");
-    const [convs, act, usage] = await Promise.all([
+    const [convs, act, usage, tests] = await Promise.all([
       adminDb.collection("users").doc(id).collection("conversations").orderBy("ts", "desc").limit(5).get(),
       adminDb.collection("activity").doc(id).get(),
       adminDb.collection("aiUsage").doc(id).get(),
+      adminDb.collection("users").doc(id).collection("mockTestResults").orderBy("ts", "desc").limit(30).get(),
     ]);
     const u = usage.exists ? usage.data() : {};
     const month = monthKey();
     const events = (act.exists ? act.data().events || [] : []).slice().reverse()
-      .map((e) => ({ at: e.at, label: ACTIVITY_LABELS[e.what] || e.what, n: e.n || 1, inr: e.inr || 0 }));
+      .map((e) => ({ at: e.at, label: activityLabel(e.what), limit: String(e.what).startsWith("limit_"), n: e.n || 1, inr: e.inr || 0 }));
     await logAdmin(admin, "user-activity", id);
     return {
       questions: recentQuestions(convs.docs.map((d) => d.data()), 5),
+      weak: weakAreas(tests.docs.map((d) => d.data())),
       events,
       month: { calls: u.costCalls?.[month] || 0, inr: Math.round((u.cost?.[month] || 0) * 100) / 100, lastAt: u.lastCostAt || null },
+    };
+  },
+
+  // Follow up → Inactive: signed-in students not seen for `days`+ days (up to 60), with their
+  // plan and AI use from aiUsage. Only those who used the app (any AI call) unless all is set.
+  async "follow-up-inactive"({ days = 7, all = false }) {
+    const minDays = Math.min(Math.max(parseInt(days, 10) || 7, 3), 30);
+    const rows = inactiveRows(await allUserRows(), { minDays, maxDays: 60 });
+    const refs = rows.map((r) => adminDb.collection("aiUsage").doc(r.uid));
+    const usage = new Map();
+    for (let i = 0; i < refs.length; i += 300) {
+      for (const snap of await adminDb.getAll(...refs.slice(i, i + 300))) if (snap.exists) usage.set(snap.id, snap.data());
+    }
+    const list = rows
+      .map((r) => {
+        const u = usage.get(r.uid);
+        const calls = Object.values(u?.costCalls || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+        return { ...r, plan: u?.plan || null, aiCalls: calls, lastAiAt: u?.lastCostAt || null };
+      })
+      .filter((r) => all || r.aiCalls > 0);
+    return { total: list.length, users: list.slice(0, 300), minDays };
+  },
+
+  // Follow up → Limits hit: students refused at a plan limit, most recent first.
+  async "follow-up-limits"() {
+    const snap = await adminDb.collection("limitHits").orderBy("lastAt", "desc").limit(200).get();
+    const byUid = new Map((await allUserRows()).map((r) => [r.uid, r]));
+    const usage = snap.empty ? [] : await adminDb.getAll(...snap.docs.map((d) => adminDb.collection("aiUsage").doc(d.id)));
+    const plans = new Map(usage.filter((u) => u.exists).map((u) => [u.id, u.data().plan || null]));
+    return {
+      users: snap.docs.map((d) => {
+        const h = d.data();
+        const r = byUid.get(d.id) || { uid: d.id, name: "", email: "", phone: "", method: "Unknown" };
+        const features = Object.entries(h.features || {}).sort((a, b) => b[1] - a[1]).map(([f, n]) => ({ label: LIMIT_LABELS[f] || f, n }));
+        return { ...r, count: h.count || 0, lastAt: h.lastAt || null, features, plan: plans.get(d.id) || null };
+      }),
     };
   },
 

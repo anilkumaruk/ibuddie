@@ -74,12 +74,31 @@ function Activity({ uid }) {
           <div style={{ fontSize: 11.5, color: MUTED, marginTop: 2 }}>{[q.subject, q.photo && "with a photo", when(q.at)].filter(Boolean).join(" · ")}</div>
         </div>
       ))}
+      {head("Weak chapters")}
+      {a.weak.tests === 0 ? (
+        <div style={{ fontSize: 13, color: MUTED }}>No mock tests yet.</div>
+      ) : (
+        <div style={{ fontSize: 13 }}>
+          {a.weak.weakChapters.length === 0 ? (
+            <div style={{ color: MUTED }}>No chapter below 70% in chapter tests.</div>
+          ) : a.weak.weakChapters.map((c, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: `1px solid ${BORDER}` }}>
+              <span style={{ color: TEXT }}>{c.chapter}{c.subject ? <span style={{ color: MUTED }}> · {c.subject}</span> : null}</span>
+              <span style={{ color: c.pct < 40 ? RED : TEXT, fontWeight: 600, whiteSpace: "nowrap" }}>{c.pct}%<span style={{ color: MUTED, fontWeight: 400 }}> · {c.tests} test{c.tests > 1 ? "s" : ""}</span></span>
+            </div>
+          ))}
+          {a.weak.wrongTopics.length > 0 && (
+            <div style={{ color: MUTED, marginTop: 8 }}>Often wrong: <span style={{ color: TEXT }}>{a.weak.wrongTopics.map((t) => `${t.topic} (${t.n})`).join(", ")}</span></div>
+          )}
+          <div style={{ color: MUTED, marginTop: 6 }}>Last scores: {a.weak.recent.map((r) => `${r.score}/${r.total}`).join(" · ")} <span>({a.weak.tests} tests)</span></div>
+        </div>
+      )}
       {head("Recent actions")}
       {a.events.length === 0 ? (
         <div style={{ fontSize: 13, color: MUTED }}>Nothing recorded yet.</div>
       ) : a.events.slice(0, 15).map((e, i) => (
         <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
-          <span style={{ color: TEXT }}>{e.label}{e.n > 1 ? ` ×${e.n}` : ""}</span>
+          <span style={{ color: e.limit ? RED : TEXT }}>{e.label}{e.n > 1 ? ` ×${e.n}` : ""}</span>
           <span style={{ color: MUTED, whiteSpace: "nowrap" }}>{e.inr ? `₹${e.inr.toFixed(2)} · ` : ""}{when(e.at)}</span>
         </div>
       ))}
@@ -90,7 +109,7 @@ function Activity({ uid }) {
   );
 }
 
-function Detail({ uid, onClose, onUserChanged }) {
+export function Detail({ uid, onClose, onUserChanged = () => {} }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

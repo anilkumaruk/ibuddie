@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import {
   Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone, MessageCircle, Mail,
-  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket, Trophy, Shapes,
+  BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket, Trophy, Shapes, UserCheck,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
@@ -11,6 +11,7 @@ import { callAdmin } from "./api.js";
 import Overview from "./Overview.jsx";
 import VideoLibrary from "./VideoLibrary.jsx";
 import Users from "./Users.jsx";
+import FollowUp from "./FollowUp.jsx";
 import Colleges from "./Colleges.jsx";
 import Feedback from "./Feedback.jsx";
 import Notices from "./Notices.jsx";
@@ -44,6 +45,7 @@ const BASE_CSS = `
 const PAGES = [
   { key: "overview", label: "Overview", icon: Home, component: Overview },
   { key: "users", label: "Users", icon: UsersIcon, component: Users },
+  { key: "follow-up", label: "Follow up", icon: UserCheck, component: FollowUp },
   { key: "colleges", label: "Colleges", icon: School, component: Colleges, badge: "pendingColleges" },
   { key: "college-plans", label: "College plans", icon: Ticket, component: CollegePlans },
   { key: "feedback", label: "Feedback", icon: Inbox, component: Feedback, badge: "openFeedback" },
