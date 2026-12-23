@@ -12,7 +12,7 @@
 //
 // Every paid step prints its estimated cost and waits for you to type "yes".
 //
-// Resumable: items already in Firestore are skipped, results are written in chunks, and batch ids
+// Resumable: items already in the content bank (its R2 bucket) are skipped, results are written in chunks, and batch ids
 // are kept in .content-bank/state.json (git-ignored) with each batch's raw results beside them, so
 // Ctrl-C or a crash never pays twice — run `resume` to pick up a batch that's still running.
 //
@@ -53,7 +53,18 @@ const { adminDb } = await import("../lib/firebaseadmin.js");
 const { FieldValue } = await import("firebase-admin/firestore");
 const { callCostInr } = await import("../lib/ai/prices.js");
 const { recordCost } = await import("../lib/costs.js");
-const { writeChunked } = await import("../lib/bankStore.js");
+const { bankStore, bankR2Configured } = await import("../lib/bankR2.js");
+if (!bankR2Configured()) {
+  console.error("Add BANK_R2_ACCOUNT_ID, BANK_R2_ACCESS_KEY_ID, BANK_R2_SECRET_ACCESS_KEY and BANK_R2_BUCKET to .env.local first.");
+  process.exit(1);
+}
+// Writes in groups of 200 so a long run shows progress and a crash loses little.
+async function writeChunked(items, { onChunk } = {}) {
+  for (let i = 0; i < items.length; i += 200) {
+    await bankStore.writeDocs(items.slice(i, i + 200));
+    onChunk?.(Math.min(i + 200, items.length), items.length);
+  }
+}
 const { STORED_PYQ_PAPERS } = await import("../src/data/pyqPapers.js");
 const bank = await import("../lib/bank.js");
 const { mockSystem } = await import("../lib/mockWriter.js");
@@ -168,13 +179,11 @@ function writerRequest(custom_id, system, user, maxTokens = 16000) {
   };
 }
 
-// ---- work lists (what's missing from Firestore) -----------------------------------------
+// ---- work lists (what's missing from the bank) --------------------------------------------
 
 async function existingIds(collection, field = null) {
-  let q = adminDb.collection(collection);
-  q = field ? q.select(field) : q.select();
-  const snap = await q.get();
-  return snap.docs.map((d) => (field ? d.get(field) : d.id));
+  const docs = await bankStore.allDocs(collection);
+  return docs.map((d) => (field ? d[field] : d.id));
 }
 
 async function questionJobs() {
@@ -242,7 +251,7 @@ async function anthropic(pathname, init = {}) {
 async function submit(kind, jobs) {
   const picked = jobs.slice(0, limit);
   if (!picked.length) {
-    console.log(`Nothing to do: every ${kind} item is already in Firestore.`);
+    console.log(`Nothing to do: every ${kind} item is already in the content bank.`);
     return;
   }
   const est = writerCost(picked.length, EST[kind]);
@@ -339,8 +348,8 @@ async function collect(batchId) {
     }
   }
 
-  console.log(`Writing ${items.length} items to Firestore…`);
-  await writeChunked(adminDb, FieldValue, items, { onChunk: (n, total) => process.stdout.write(`\r  ${n}/${total}   `) });
+  console.log(`Writing ${items.length} items to the content bank…`);
+  await writeChunked(items, { onChunk: (n, total) => process.stdout.write(`\r  ${n}/${total}   `) });
   process.stdout.write("\n");
   const cost = await recordCost(adminDb, (n) => FieldValue.increment(n), { uid: null, plan: "bank", route: "contentBank", model: WRITER_PRICE, tokens });
   console.log(`Done: ${items.length} written · ${failed} requests failed · ${rejected} items didn't parse (re-run the same command to redo those). Actual cost ${inr(cost.inr)}.`);
@@ -379,8 +388,9 @@ async function check() {
   need("DEEPSEEK_API_KEY");
   const todo = [];
   for (const collection of ["questionBank", "pyqSolutions"]) {
-    const snap = await adminDb.collection(collection).where("status", "==", STATUS.UNCHECKED).get();
-    for (const d of snap.docs) todo.push({ collection, id: d.id, data: d.data() });
+    for (const { id, shard, ...data } of await bankStore.allDocs(collection, { status: STATUS.UNCHECKED })) {
+      if (data.status === STATUS.UNCHECKED) todo.push({ collection, id, shard, data });
+    }
   }
   const picked = todo.slice(0, limit);
   if (!picked.length) {
@@ -396,7 +406,7 @@ async function check() {
   const pending = [];
   const flush = async () => {
     const items = pending.splice(0);
-    if (items.length) await writeChunked(adminDb, FieldValue, items);
+    if (items.length) await writeChunked(items);
   };
   const queue = [...picked];
   async function worker() {
@@ -413,7 +423,7 @@ async function check() {
       const status = item.collection === "pyqSolutions" ? checkedStatus(data.answerIndex, r.answer, data.correctIndex) : checkedStatus(data.correctIndex, r.answer);
       if (status === STATUS.VERIFIED) verified++;
       else flagged++;
-      pending.push({ collection: item.collection, id: item.id, data: { ...data, status, check: { answer: r.answer, at: Date.now() } } });
+      pending.push({ collection: item.collection, id: item.id, shard: item.shard, data: { ...data, status, check: { answer: r.answer, at: Date.now() } } });
       done++;
       process.stdout.write(`\r  ${done}/${picked.length} · ${verified} verified · ${flagged} need review   `);
       if (pending.length >= 50) await flush();
@@ -430,7 +440,8 @@ async function check() {
 
 async function plan() {
   const [q, t, p] = await Promise.all([questionJobs(), topicJobs(), pyqJobs()]);
-  const unchecked = (await Promise.all(["questionBank", "pyqSolutions"].map((c) => adminDb.collection(c).where("status", "==", STATUS.UNCHECKED).count().get()))).reduce((a, s) => a + s.data().count, 0);
+  const cat = await bankStore.catalog({ fresh: true });
+  const unchecked = Object.entries(cat.shards || {}).filter(([g]) => /^(questionBank|pyqSolutions)\//.test(g)).reduce((a, [, s]) => a + (s.counts?.[STATUS.UNCHECKED] || 0), 0);
   const rows = [
     ["questions", `${q.length} requests (${q.length * QUESTIONS_PER_REQUEST} MCQs)`, writerCost(q.length, EST.question)],
     ["topics", `${t.length} chapters`, writerCost(t.length, EST.topic)],

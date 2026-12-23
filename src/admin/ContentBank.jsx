@@ -104,7 +104,7 @@ function Editor({ collection, item, onClose, onSaved }) {
           throw new Error("That isn't valid JSON.");
         }
       }
-      await callAdmin("bank-save", { collection, id: item.id, item: edited, status });
+      await callAdmin("bank-save", { collection, id: item.id, shard: item.shard, item: edited, status });
       onSaved();
     } catch (e) {
       setError(e.message);
@@ -186,7 +186,7 @@ export default function ContentBank() {
     setActing(item.id);
     setError("");
     try {
-      await callAdmin("bank-save", { collection, id: item.id, status: to });
+      await callAdmin("bank-save", { collection, id: item.id, shard: item.shard, status: to });
       setItems((list) => list.filter((x) => x.id !== item.id));
       summary.reload();
     } catch (e) {

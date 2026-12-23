@@ -11,16 +11,18 @@
 //        "unchecked" (spec §4 "save generated questions into the bank too"); the script's
 //        check step cross-checks them before any student sees one.
 //
-// Firestore per mock: bankSeen + users (transaction), 1 bankIndex doc, then the picked questions.
+// Per mock: the exam+subject index and the picked chapters' files from the content-bank R2
+// (lib/bankR2.js), then bankSeen + users in a Firestore transaction.
 import crypto from "crypto";
 import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
+import { bankStore } from "../../lib/bankR2.js";
 import { readBearerToken, isAnonymousToken, USAGE_KEY_HEADER } from "../../lib/guestQuota.js";
 import { usageKeyValid } from "../../lib/usageKey.js";
 import { mergePlans, planById, activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
 import {
-  findChapter, indexDocId, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
+  findChapter, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
   STATUS, MISC_KEY,
 } from "../../lib/bank.js";
 
@@ -62,8 +64,12 @@ async function serve(who, body) {
   const today = dayKey(now);
   const sKey = seenKey(exam, subject);
   const seenRef = adminDb.collection("bankSeen").doc(who.uid);
-  const indexSnap = await adminDb.collection("bankIndex").doc(indexDocId(exam, subject)).get();
-  const index = indexSnap.exists ? indexSnap.data() : null;
+  const index = await bankStore.getIndex(exam, subject);
+  // Pick from the seen list read outside the transaction; the transaction re-checks the allowance.
+  const pre = (await seenRef.get()).data() || {};
+  const { ids: preIds, available } = pickIds(index, { chKey, count, seen: pre.seen?.[sKey] || [] });
+  const stored = preIds.length ? await bankStore.getQuestions(exam, subject, preIds, index) : [];
+  const verified = stored.filter((d) => d.status === STATUS.VERIFIED);
 
   return adminDb.runTransaction(async (tx) => {
     const [seenSnap, userSnap] = await Promise.all([tx.get(seenRef), who.guest ? null : tx.get(adminDb.collection("users").doc(who.uid))]);
@@ -76,11 +82,7 @@ async function serve(who, body) {
 
     const want = allowance == null ? count : Math.min(count, allowance);
     const seen = seenDoc.seen?.[sKey] || [];
-    const { ids, available } = pickIds(index, { chKey, count: want, seen });
-    if (ids.length < Math.min(want, MIN_SERVE)) return { status: 200, body: { questions: [], short: true, available } };
-
-    const snaps = await tx.getAll(...ids.map((id) => adminDb.collection("questionBank").doc(id)));
-    const questions = snaps.filter((s) => s.exists && s.data().status === STATUS.VERIFIED).map((s) => publicQuestion(s.id, s.data()));
+    const questions = verified.slice(0, want).map((d) => publicQuestion(d.id, d));
     if (questions.length < Math.min(want, MIN_SERVE)) return { status: 200, body: { questions: [], short: true, available } };
 
     const newServed = served + questions.length;
@@ -99,11 +101,12 @@ async function save(body) {
   const ch = body.chapter ? findChapter(subject, text(body.chapter, 200)) : null;
   const list = (Array.isArray(body.questions) ? body.questions : []).slice(0, MAX_SAVE).map(cleanQuestion).filter(Boolean);
   if (!list.length) return { status: 200, body: { saved: 0 } };
-  const batch = adminDb.batch();
   const now = Date.now();
-  for (const q of list) {
-    // Unchecked questions aren't in bankIndex yet; the script's check step adds verified ones.
-    batch.set(adminDb.collection("questionBank").doc(`l-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`), {
+  // Unchecked questions aren't in the index yet; the script's check step adds verified ones.
+  await bankStore.writeDocs(list.map((q) => ({
+    collection: "questionBank",
+    id: `l-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
+    data: {
       ...q,
       difficulty: q.difficulty || "Medium",
       exam,
@@ -114,9 +117,8 @@ async function save(body) {
       status: STATUS.UNCHECKED,
       source: "live",
       createdAt: now,
-    });
-  }
-  await batch.commit();
+    },
+  })));
   return { status: 200, body: { saved: list.length } };
 }
 
