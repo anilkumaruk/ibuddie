@@ -27,7 +27,8 @@ import { usageKeyValid } from "../../lib/usageKey.js";
 import { mergePlans, planById, activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
-import { recordActivity } from "../../lib/activity.js";
+import { recordActivity, recordLimitHit } from "../../lib/activity.js";
+import { FieldValue } from "firebase-admin/firestore";
 import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 import {
   findChapter, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
@@ -126,6 +127,7 @@ async function serve(who, body) {
     };
   });
   if (result.status === 200 && result.body.questions?.length) await recordActivity(adminDb, who.uid, { what: "bankPractice", n: result.body.questions.length });
+  if (result.status === 429) await recordLimitHit(adminDb, (n) => FieldValue.increment(n), who.uid, "bankPractice");
   return result;
 }
 
