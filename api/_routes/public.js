@@ -1,5 +1,6 @@
 import { adminDb } from "../../lib/firebaseadmin.js";
-import { bankStore } from "../../lib/bankR2.js";
+import { bankStore, r2Blob, signedGetUrl } from "../../lib/bankR2.js";
+import { PDF_CATALOG, pdfKey, hasPdf } from "../../lib/pyqPdfs.js";
 import { liveNotices } from "../../lib/adminOps.js";
 import { mergePlans } from "../../lib/plans.js";
 import { publicSeason } from "../../lib/seasonPass.js";
@@ -10,13 +11,24 @@ import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 // plus content-bank reads (never metered, spec §4):
 //   ?what=topics&exam=NEET&subject=Physics&puc=2nd → { chapters } verified, highest weightage first
 //   ?what=pyqSolutions&paper=NEET_2026_Physics_50  → { solutions: { [index]: text } } verified only
+//   ?what=pyqPdfs                                   → the original-PDF catalog (lib/pyqPdfs.js)
+//   ?what=pyqPdf&exam=NEET&year=2025&code=45&lang=English → 302 to a signed link to that PDF
 // No sign-in needed, and the response is cached on Vercel's CDN for 5 minutes, so thousands
 // of students opening the app cost a handful of Firestore reads, not thousands. That's
 // also why an edit in the admin panel can take up to ~5 minutes to show.
 
 const CACHE = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
 
+async function pdfCatalog() {
+  const r = await r2Blob.get(PDF_CATALOG);
+  return r ? JSON.parse(r.text) : { exams: {} };
+}
+
 const LOADERS = {
+  async pyqPdfs() {
+    const { exams } = await pdfCatalog();
+    return { exams };
+  },
   async topics(q) {
     const exam = String(q.exam || ""), subject = String(q.subject || "").slice(0, 40), puc = String(q.puc || "");
     if (!EXAMS.includes(exam) || !PUCS.includes(puc) || !subject) return { chapters: [] };
@@ -52,9 +64,26 @@ const LOADERS = {
   },
 };
 
+// The bucket is private: send the browser to a link that works for an hour. The redirect itself
+// is cached for 10 minutes, well inside that hour.
+async function openPdf(q, res) {
+  const exam = String(q.exam || ""), year = String(q.year || ""), code = String(q.code || ""), lang = String(q.lang || "English");
+  try {
+    if (!hasPdf(await pdfCatalog(), exam, year, code, lang)) return res.status(404).json({ error: "Not found" });
+    res.setHeader("Cache-Control", "public, max-age=600, s-maxage=600");
+    res.setHeader("Location", await signedGetUrl(pdfKey(exam, year, code, lang), 3600));
+    return res.status(302).end();
+  } catch (e) {
+    console.error("public pyqPdf failed:", e);
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(500).json({ error: "Couldn't open the paper." });
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
   const what = String(req.query?.what || "");
+  if (what === "pyqPdf") return openPdf(req.query || {}, res);
   if (!Object.hasOwn(LOADERS, what)) return res.status(404).json({ error: "Not found" });
   try {
     const data = await LOADERS[what](req.query || {});

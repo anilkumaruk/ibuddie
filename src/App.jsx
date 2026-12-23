@@ -123,14 +123,11 @@ const BADGE_DEFS = [
 ];
 const ACCENT = T.ink; // landing page's "ink" // landing page's checkmark green
 
-// Direct links to the actual original PDF papers (unprocessed, exactly as printed),
-// hosted in the ibuddie-pyq GitHub repo. Keyed as `${exam}_${year}_${setNumber}`.
-const STORED_PDF_PAPERS = {
-  "NEET_2026_50": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2050.pdf",
-  "NEET_2026_60": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2060.pdf",
-  "NEET_2026_70": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2070.pdf",
-  "NEET_2026_80": "https://raw.githubusercontent.com/anilkumaruk/ibuddie-pyq/main/neet%202026%20set%2080.pdf",
-};
+// Original PDF papers (exactly as printed) live in the content bank's R2 (lib/pyqPdfs.js). The
+// catalog of years, set codes and languages comes from /api/public?what=pyqPdfs; a paper opens
+// through /api/public?what=pyqPdf, which redirects to a short-lived signed link.
+const pyqPdfUrl = (exam, year, code, lang) =>
+  `/api/public?what=pyqPdf&exam=${encodeURIComponent(exam)}&year=${encodeURIComponent(year)}&code=${encodeURIComponent(code)}&lang=${encodeURIComponent(lang)}`;
 
 // The URL is the source of truth for which module is open. Every `view` value already used
 // throughout this file (see NAV in src/nav.js and the `view === "..."` render blocks below) maps
@@ -455,6 +452,14 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const [pyqSelection, setPyqSelection] = useState(""); // the chosen chapter name or year
   const [pyqSetNumber, setPyqSetNumber] = useState(""); // which NEET/JEE/KCET set code (50/60/70/80), for year-based browsing
   const [pyqBrowseMode, setPyqBrowseMode] = useState("questions"); // "questions" | "pdf" — which By Year sub-flow is active
+  const [pyqPdfCatalog, setPyqPdfCatalog] = useState(null); // { NEET: { "2025": { note?, sets: { "45": { label, langs } } } } }
+  useEffect(() => {
+    if (pyqBrowseMode !== "pdf" || pyqPdfCatalog) return;
+    fetch("/api/public?what=pyqPdfs")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => setPyqPdfCatalog(d.exams || {}))
+      .catch(() => setPyqPdfCatalog({}));
+  }, [pyqBrowseMode, pyqPdfCatalog]);
   const [formulaPucYear, setFormulaPucYear] = useState("2nd");
   const [formulaChapter, setFormulaChapter] = useState("");
   const [rankMarksInput, setRankMarksInput] = useState("");
@@ -1383,19 +1388,23 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
     }
   }
 
-  function selectPyqSet(setNumber) {
+  function selectPyqSet(setNumber, lang) {
     setPyqSetNumber(setNumber);
     setExpandedPyqIndex(null);
 
     if (pyqBrowseMode === "pdf") {
-      const pdfKey = `${exam}_${pyqSelection}_${setNumber}`;
-      const pdfUrl = STORED_PDF_PAPERS[pdfKey];
-      if (pdfUrl) {
-        window.open(pdfUrl, "_blank", "noopener,noreferrer");
-        setPyqStep("sets"); // stay on the set picker so they can open another one easily
+      const langs = pyqPdfCatalog?.[exam]?.[pyqSelection]?.sets?.[setNumber]?.langs || [];
+      const pick = lang || (langs.length === 1 ? langs[0] : null);
+      if (!langs.length) {
+        setPyqStep("unavailable");
         return;
       }
-      setPyqStep("unavailable");
+      if (!pick) {
+        setPyqStep("langs"); // the same booklet in English and bilingual versions
+        return;
+      }
+      window.open(pyqPdfUrl(exam, pyqSelection, setNumber, pick), "_blank", "noopener,noreferrer");
+      setPyqStep(lang ? "langs" : "sets"); // stay on the picker so they can open another one easily
       return;
     }
 
@@ -2928,10 +2937,14 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 selectionType={pyqSelectionType}
                 setNumber={pyqSetNumber}
                 onSelectSet={selectPyqSet}
+                pdfCatalog={pyqPdfCatalog?.[exam] || (pyqPdfCatalog ? {} : null)}
                 hasPaper={(year, set) => {
-                  const keys = pyqBrowseMode === "pdf" ? Object.keys(STORED_PDF_PAPERS) : Object.keys(STORED_PYQ_PAPERS);
-                  const prefix = pyqBrowseMode === "pdf" ? `${exam}_${year}_` : `${exam}_${year}_${currentSubject.label}_`;
-                  return keys.some((k) => (set ? k === prefix + set : k.startsWith(prefix)) && (pyqBrowseMode === "pdf" || STORED_PYQ_PAPERS[k]?.length));
+                  if (pyqBrowseMode === "pdf") {
+                    const sets = pyqPdfCatalog?.[exam]?.[year]?.sets || {};
+                    return set ? Boolean(sets[set]?.langs?.length) : Object.keys(sets).length > 0;
+                  }
+                  const prefix = `${exam}_${year}_${currentSubject.label}_`;
+                  return Object.keys(STORED_PYQ_PAPERS).some((k) => (set ? k === prefix + set : k.startsWith(prefix)) && STORED_PYQ_PAPERS[k]?.length);
                 }}
                 list={pyqList}
                 expanded={expandedPyqIndex}
