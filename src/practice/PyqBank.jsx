@@ -2,6 +2,7 @@ import { FileQuestion, ChevronRight, ChevronLeft, ChevronDown, RotateCcw, Sparkl
 import { T } from "../theme.js";
 import { Button, Chip, Segmented, Card, Tag, Option, EmptyState } from "../ui/kit.jsx";
 import { paperLabel } from "../data/pyqChapters.js";
+import { langLabel } from "../../lib/pyqPdfs.js";
 
 // PYQ Bank (REDESIGN_SPEC.md §5, page 8 #10). The steps (browse → class/chapter or year →
 // set → questions), the question generation and the stored papers all stay in App.jsx; this
@@ -39,7 +40,7 @@ function Way({ icon: Icon, title, tag, tagTone, text, onClick }) {
 }
 
 export default function PyqBank(props) {
-  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, hasPaper = () => true, list, expanded, setExpanded, onAsk } = props;
+  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, hasPaper = () => true, pdfCatalog = null, list, expanded, setExpanded, onAsk } = props;
 
   const header = (
     <div style={{ marginBottom: 14 }}>
@@ -90,30 +91,57 @@ export default function PyqBank(props) {
     );
   } else if (step === "years" || step === "sets") {
     const sets = step === "sets";
+    const pdf = browseMode === "pdf";
+    // Original PDFs: years and set codes come from the catalog (2023's codes look like "1E").
+    const years = pdf && pdfCatalog ? [...new Set([...YEARS, ...Object.keys(pdfCatalog).map(Number)])].sort((a, b) => b - a) : YEARS;
+    const choices = sets ? (pdf ? Object.keys(pdfCatalog?.[selection]?.sets || {}) : SETS) : years;
+    const note = pdf && sets ? pdfCatalog?.[selection]?.note : null;
     body = (
       <>
         <Back onClick={() => setStep(sets ? "years" : "browse")} />
-        <div style={{ ...label, margin: "6px 0 4px" }}>{subjectLabel} · {exam}{browseMode === "pdf" ? " · original PDF" : ""}{sets ? ` · ${selection}` : ""}</div>
+        <div style={{ ...label, margin: "6px 0 4px" }}>{subjectLabel} · {exam}{pdf ? " · original PDF" : ""}{sets ? ` · ${selection}` : ""}</div>
         <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, margin: "0 0 4px" }}>{sets ? "Choose a set" : "Choose a year"}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginBottom: 14 }}>
           {sets
-            ? browseMode === "pdf" ? "Opens that booklet's PDF in a new tab." : "Each year comes as several booklets — pick the set code."
-            : browseMode === "pdf" ? "Opens the real, unprocessed paper." : "Real questions from that year's paper, where we have it."}
+            ? pdf ? `Opens that booklet's PDF in a new tab.${note ? ` ${selection}: ${note}.` : ""}` : "Each year comes as several booklets — pick the set code."
+            : pdf ? "Opens the real, unprocessed paper." : "Real questions from that year's paper, where we have it."}
         </div>
+        {pdf && !pdfCatalog ? (
+          <div style={{ padding: 16, textAlign: "center" }}><Loader2 size={20} color={T.ink3} className="spin" /></div>
+        ) : (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {choices.map((v) => {
+              const ready = sets ? hasPaper(selection, v) : hasPaper(String(v));
+              return ready ? (
+                <Button key={v} variant="ghost" onClick={() => (sets ? onSelectSet(v) : onGenerate("year", String(v)))} style={{ minWidth: 88 }}>
+                  {sets ? (pdf ? pdfCatalog?.[selection]?.sets?.[v]?.label || `Set ${v}` : `Set ${v}`) : v}
+                </Button>
+              ) : (
+                <span key={v} aria-disabled="true" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 88, minHeight: 44, padding: "4px 12px", borderRadius: 12, border: `1px dashed ${T.rule}`, background: T.sunk, color: T.ink3, cursor: "default" }}>
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>{sets ? `Set ${v}` : v}</span>
+                  <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: "0.02em" }}>Available soon</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </>
+    );
+  } else if (step === "langs") {
+    const set = pdfCatalog?.[selection]?.sets?.[setNumber];
+    const langs = set?.langs || [];
+    body = (
+      <>
+        <Back onClick={() => setStep("sets")} />
+        <div style={{ ...label, margin: "6px 0 4px" }}>{subjectLabel} · {exam} · original PDF · {selection} · {set?.label || `Set ${setNumber}`}</div>
+        <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, margin: "0 0 4px" }}>Choose a language</div>
+        <div style={{ fontSize: 13, color: T.ink3, marginBottom: 14 }}>Same paper. Bilingual versions print each question in English and the other language.</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {(sets ? SETS : YEARS).map((v) => {
-            const ready = sets ? hasPaper(selection, v) : hasPaper(String(v));
-            return ready ? (
-              <Button key={v} variant="ghost" onClick={() => (sets ? onSelectSet(v) : onGenerate("year", String(v)))} style={{ minWidth: 88 }}>
-                {sets ? `Set ${v}` : v}
-              </Button>
-            ) : (
-              <span key={v} aria-disabled="true" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 88, minHeight: 44, padding: "4px 12px", borderRadius: 12, border: `1px dashed ${T.rule}`, background: T.sunk, color: T.ink3, cursor: "default" }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{sets ? `Set ${v}` : v}</span>
-                <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: "0.02em" }}>Available soon</span>
-              </span>
-            );
-          })}
+          {langs.map((l) => (
+            <Button key={l} variant="ghost" onClick={() => onSelectSet(setNumber, l)} style={{ minWidth: 88 }}>
+              {langLabel(l)}
+            </Button>
+          ))}
         </div>
       </>
     );
