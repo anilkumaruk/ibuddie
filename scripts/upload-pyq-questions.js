@@ -4,6 +4,8 @@
 //
 //   node --env-file=.env.local scripts/upload-pyq-questions.js ~/ibuddie-pyq-work          (dry run)
 //   node --env-file=.env.local scripts/upload-pyq-questions.js ~/ibuddie-pyq-work --yes
+//   … --yes --papers-only   only the paper files: nothing links to a new paper until the catalog
+//                           and chapter files go up, so new question kinds can wait for the app
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { buildQuestionFiles } from "../lib/pyqQuestions.js";
@@ -30,7 +32,9 @@ if (!write) {
   console.log("Dry run. Add --yes to upload.");
   process.exit(0);
 }
+const papersOnly = args.includes("--papers-only");
 for (const [key, data] of Object.entries(files)) {
+  if (papersOnly && !key.includes("/papers/")) continue;
   await r2Blob.put(key, JSON.stringify(data));
   const back = await r2Blob.get(key, { fresh: true });
   if (back?.text !== JSON.stringify(data)) throw new Error(`Check failed for ${key}`);

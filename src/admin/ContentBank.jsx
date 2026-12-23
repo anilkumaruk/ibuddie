@@ -6,6 +6,7 @@ import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Tabs, Pill, Empty, Alert, num } from "./kit.jsx";
 import AddQuestions from "./AddQuestions.jsx";
 import { STORED_PYQ_PAPERS } from "../data/pyqPapers.js";
+import { answerText } from "../../lib/pyqQuestions.js";
 import { paperLabel } from "../data/pyqChapters.js";
 
 // Content bank (AI_COST_PLAN_SPEC.md §6.4): the pre-generated questions, PYQ solutions and
@@ -61,7 +62,7 @@ function BasedOn({ ref_ }) {
   return (
     <details onToggle={load} style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>
       <summary style={{ cursor: "pointer" }}>Based on {paperLabel(ref_.paper, ref_.index)}</summary>
-      {real ? <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{real.question}{"\n"}{(real.options || []).map((o, i) => `${"ABCD"[i]}. ${o}`).join("\n")}</div> : <div style={{ marginTop: 6 }}>{fetched === null ? "Loading…" : "That paper isn't stored any more."}</div>}
+      {real ? <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{real.question}{"\n"}{(real.options || []).map((o, i) => `${"ABCD"[i]}. ${o}`).join("\n")}{answerText(real) && `\nAnswer: ${answerText(real)}`}</div> : <div style={{ marginTop: 6 }}>{fetched === null ? "Loading…" : "That paper isn't stored any more."}</div>}
     </details>
   );
 }

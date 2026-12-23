@@ -2,6 +2,7 @@ import { callModel } from "../lib/ai/callModel.js";
 import { gate, busy, reportToServer } from "../lib/ai/gate.js";
 import { UNMETERED } from "../lib/usage.js";
 import { realQuestion } from "../lib/pyqQuestionStore.js";
+import { answerText } from "../lib/pyqQuestions.js";
 
 export const config = { runtime: "edge" };
 
@@ -56,7 +57,7 @@ export default async function handler(req, context) {
 Below are ${based.length} real questions from past ${exam} papers on the ${subject} chapter "${chapter || "this chapter"}".
 For EACH real question, write ONE new multiple-choice question that tests the same concept at the same difficulty, in the same exam style, but with different numbers, a different situation or different wording. Never copy the real question or its options. The new question must be fully solvable from its own text (no figures).
 Real questions:
-${based.map((b, i) => `${i + 1}. ${b.q.question}\nOptions: ${(b.q.options || []).join(" | ")}`).join("\n\n")}
+${based.map((b, i) => `${i + 1}. ${b.q.question}\n${b.q.options?.length ? `Options: ${b.q.options.join(" | ")}` : "(No options: the answer is a number.)"}${answerText(b.q) ? `\nOfficial answer: ${answerText(b.q)}` : ""}`).join("\n\n")}
 
 Respond with ONLY a raw JSON array of exactly ${based.length} items, in the same order as the real questions — no markdown code fences, no commentary. Each item must have exactly this shape:
 {"topic": "short topic name", "difficulty": "Easy, Medium, or Hard", "question": "the question text", "options": ["option A", "option B", "option C", "option D"], "correctIndex": 0, "solution": "a clear step-by-step explanation of how to reach the correct answer, 2-3 sentences"}
