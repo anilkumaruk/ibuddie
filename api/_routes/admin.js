@@ -20,6 +20,7 @@ import { EMAIL_ACTIONS } from "../_admin/email.js";
 import { BATTLE_ACTIONS } from "../_admin/battles.js";
 import { DIAGRAM_ACTIONS } from "../_admin/diagrams.js";
 import { SUBSCRIPTION_KEYS } from "../../lib/plans.js";
+import { planHistory } from "../../lib/funnel.js";
 
 // iBuddie admin panel (admin.ibuddie.in → /admin/). One function with an `action` field, like
 // /api/college. Every call needs a Firebase ID token whose verified email is in ADMIN_EMAILS
@@ -93,10 +94,12 @@ const ACTIONS = {
 
   async "user-detail"({ uid }) {
     if (!uid) throw new HttpError(400, "uid is required");
-    const [user, snap, membership] = await Promise.all([
+    const [user, snap, membership, trial, season] = await Promise.all([
       adminAuth.getUser(String(uid)).catch(() => null),
       adminDb.collection("users").doc(String(uid)).get(),
       adminDb.collection("memberships").doc(String(uid)).get(),
+      adminDb.collection("trials").doc(String(uid)).get(),
+      adminDb.collection("seasonPasses").doc(String(uid)).get(),
     ]);
     if (!user) throw new HttpError(404, "No such user.");
     const d = snap.exists ? snap.data() : {};
@@ -105,6 +108,7 @@ const ACTIONS = {
     return {
       user: userRow(user),
       subscriptions: d.subscriptions || {},
+      planHistory: planHistory({ subscriptions: d.subscriptions || {}, trial: trial.exists ? trial.data() : null, season: season.exists ? season.data() : null }),
       streak: d.streak || null,
       stats: { xp: d.xp || 0, doubts: d.totalDoubtsAsked || 0, tests: d.totalTestsCompleted || 0 },
       college: m ? { collegeId: m.collegeId, role: m.role, name: college?.data()?.name || "", status: collegeStatus(college?.data()) } : null,
