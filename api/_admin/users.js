@@ -6,6 +6,7 @@ import { logAdmin } from "./log.js";
 import { PAID_PLAN_IDS, SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 import { recentQuestions, activityLabel, weakAreas, inactiveRows, LIMIT_LABELS } from "../../lib/activity.js";
 import { monthKey } from "../../lib/usage.js";
+import { funnel } from "../../lib/funnel.js";
 
 // Users page actions: turn an account off/on, give or take away free Pro, export a CSV.
 
@@ -110,6 +111,27 @@ export const USER_ACTIONS = {
         return { ...r, count: h.count || 0, lastAt: h.lastAt || null, features, plan: plans.get(d.id) || null };
       }),
     };
+  },
+
+  // Funnel for students who signed up in the last `days` days (0 = all time).
+  async funnel({ days = 30 }) {
+    const d = [0, 7, 30, 90].includes(Number(days)) ? Number(days) : 30;
+    const now = Date.now();
+    const rows = (await allUserRows()).filter((r) => r.method !== "Guest" && (!d || (r.createdAt || 0) >= now - d * 86400000));
+    const docs = new Map(rows.map((r) => [r.uid, {}]));
+    const read = async (collection, field, fieldMask) => {
+      const refs = rows.map((r) => adminDb.collection(collection).doc(r.uid));
+      for (let i = 0; i < refs.length; i += 300) {
+        for (const snap of await adminDb.getAll(...refs.slice(i, i + 300), { fieldMask })) if (snap.exists) docs.get(snap.id)[field] = snap.data();
+      }
+    };
+    await Promise.all([
+      read("users", "user", ["subscriptions", "totalDoubtsAsked", "totalTestsCompleted"]),
+      read("aiUsage", "usage", ["costCalls"]),
+      read("trials", "trial", ["startedAt"]),
+      read("seasonPasses", "season", ["paidAt"]),
+    ]);
+    return funnel(rows, docs, { now, days: d });
   },
 
   async "users-csv"({ query, includeGuests }, admin) {

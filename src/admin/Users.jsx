@@ -153,6 +153,21 @@ export function Detail({ uid, onClose, onUserChanged = () => {} }) {
           {row("College", d.college ? `${d.college.role} · ${d.college.name || d.college.collegeId}${d.college.status !== "approved" ? ` (${d.college.status})` : ""}` : "–")}
           {row("Account", d.user.disabled ? <span style={{ color: RED, fontWeight: 600 }}>Turned off</span> : <span style={{ color: GREEN }}>Active</span>)}
           {row("User ID", <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11.5 }}>{d.user.uid}</span>)}
+          <div style={{ ...sectionTitle, marginTop: 18, marginBottom: 6 }}>Plan history</div>
+          {(d.planHistory || []).length === 0 ? (
+            <div style={{ fontSize: 13, color: MUTED }}>Free plan only. No trial, payment or free days yet.</div>
+          ) : d.planHistory.map((h, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 0", borderTop: `1px solid ${BORDER}`, fontSize: 13 }}>
+              <span style={{ color: TEXT }}>
+                <b>{h.kind}</b>{h.plan ? ` · ${h.plan}` : ""}{h.amount ? ` · ₹${h.amount.toLocaleString("en-IN")}` : ""}
+                {h.by ? <span style={{ color: MUTED }}> · by {h.by}</span> : null}
+                {h.status ? <span style={{ color: MUTED }}> · {h.status}</span> : null}
+              </span>
+              <span style={{ color: h.state === "active" ? GREEN : MUTED, whiteSpace: "nowrap", textAlign: "right" }}>
+                {h.from ? `${fmtDate(h.from, true)} → ` : ""}{h.until ? fmtDate(h.until, true) : "–"}{h.state === "active" ? " · active" : " · ended"}
+              </span>
+            </div>
+          ))}
           {d.user.method !== "Guest" && <ProControls uid={uid} subs={d.subscriptions || {}} onChanged={load} />}
           <Activity uid={uid} />
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
