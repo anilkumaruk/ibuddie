@@ -14,12 +14,12 @@ const DAY_MS = 86400000;
 
 // Decorative icon tiles on the stat cards (identity only — values stay in text colors).
 const TINTS = {
-  indigo: ["#EEF0FF", "#4F46E5"],
-  green: ["#E8F7EE", "#15803D"],
-  violet: ["#F2ECFF", "#7C3AED"],
-  red: ["#FDECEC", "#C62828"],
-  amber: ["#FFF3DD", "#B45309"],
-  blue: ["#E8F1FF", "#1D4ED8"],
+  indigo: ["#FBEFF2", "#7A1230"], // brand maroon
+  green: ["#E7F4EC", "#1E7A47"],
+  violet: ["#F3ECF6", "#6E4A8E"], // plum
+  red: ["#FDEDEA", "#C0392B"],
+  amber: ["#FFF5DA", "#9A6A00"], // brand gold
+  blue: ["#E6EEF7", "#2C5C8F"],
 };
 
 function IconTile({ icon: Icon, tint, size = 44 }) {
@@ -90,7 +90,7 @@ export function StatCards({ summary, students }) {
     { icon: BarChart3, tint: "violet", label: "Avg score", value: summary.avgScorePct === null ? "—" : `${summary.avgScorePct}%`, hint: "Last 10 tests" },
     { icon: HelpCircle, tint: "red", label: "Doubts", value: summary.doubts.toLocaleString("en-IN"), hint: "Asked, all time" },
     { icon: FileText, tint: "amber", label: "Tests taken", value: summary.tests.toLocaleString("en-IN"), hint: `${weekTests} this week` },
-    { icon: Clock3, tint: "blue", label: "Study hours", value: Math.round(summary.studyMinutes / 60).toLocaleString("en-IN"), hint: "Timed study sessions" },
+    { icon: Clock3, tint: "blue", label: "Study hours", value: Math.round(summary.studyMinutes / 60).toLocaleString("en-IN"), hint: "Study sessions" },
   ];
   const oneLine = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
   return (
@@ -210,7 +210,7 @@ function TrendChart({ points, metric }) {
       {hp && (
         <div style={{
           position: "absolute", top: 6, left: Math.min(Math.max(xAt(hover) - 70, 0), width - 140), width: 140, pointerEvents: "none",
-          background: "#1C1B29", color: "#FFFFFF", borderRadius: 10, padding: "8px 10px", fontSize: 12, boxShadow: "0 6px 16px rgba(20,16,60,0.18)",
+          background: "#1C1B29", color: "#FFFFFF", borderRadius: 10, padding: "8px 10px", fontSize: 12, boxShadow: "0 6px 16px rgba(40,10,20,0.18)",
         }}>
           <div style={{ fontWeight: 700, marginBottom: 2 }}>{shortDate(hp.date)}</div>
           <div>Avg score: <b>{hp.avgScorePct === null ? "—" : `${hp.avgScorePct}%`}</b></div>

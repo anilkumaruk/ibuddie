@@ -120,7 +120,7 @@ function StudentTable({ students, onOpenStudent, classNameById, showClass, empty
         </thead>
         <tbody>
           {sorted.map((s) => (
-            <tr key={s.uid} onClick={() => onOpenStudent(s.uid)} style={{ cursor: "pointer", background: selected?.has(s.uid) ? "#F4F1FF" : undefined }}>
+            <tr key={s.uid} onClick={() => onOpenStudent(s.uid)} style={{ cursor: "pointer", background: selected?.has(s.uid) ? "var(--ib-select, #FBEFF2)" : undefined }}>
               {selected && (
                 <td style={td} onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" aria-label={`Select ${s.name}`} checked={selected.has(s.uid)} onChange={(e) => onSelect([s.uid], e.target.checked)} />
@@ -673,7 +673,7 @@ function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "", a
         </Button>
       </div>
       {chosen.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#F4F1FF", border: `1px solid ${BORDER}`, borderRadius: 12, padding: "8px 12px", marginBottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--ib-select, #FBEFF2)", border: `1px solid var(--ib-ink-line, ${BORDER})`, borderRadius: 12, padding: "8px 12px", marginBottom: 12 }}>
           <span style={{ fontSize: 13, fontWeight: 700, color: TEXT }}>{chosen.length} selected</span>
           {data.classes.length > 0 && (
             <>
@@ -717,7 +717,7 @@ function MoreMenu({ items }) {
     <div ref={ref} style={{ position: "relative" }}>
       <Button variant="secondary" onClick={() => setOpen((v) => !v)}><MoreHorizontal size={15} /> More</Button>
       {open && (
-        <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", width: 220, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 12px 32px rgba(20,16,60,0.14)", padding: 6, zIndex: 30 }}>
+        <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", width: 220, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 12px 32px rgba(40,10,20,0.14)", padding: 6, zIndex: 30 }}>
           {items.map((it) => (
             <button key={it.label} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px", border: "none", background: "transparent", borderRadius: 10, cursor: it.disabled ? "default" : "pointer", opacity: it.disabled ? 0.5 : 1, fontSize: 13, color: TEXT, textAlign: "left", fontFamily: "inherit" }}>
               <it.icon size={15} color={INK} /> {it.label}
@@ -749,7 +749,9 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
   const openClass = data.classes.find((c) => c.id === openClassId);
   const openStudent = data.students.find((s) => s.uid === openStudentUid);
   const invitesByClass = data.invites.reduce((acc, i) => ({ ...acc, [i.classId]: (acc[i.classId] || 0) + 1 }), {});
-  const firstName = (data.me?.name || user.displayName || "").split(" ")[0] || "there";
+  // "Dr. Shobha R" → "Dr. Shobha", "Meena Kulkarni" → "Meena".
+  const nameParts = (data.me?.name || user.displayName || "").trim().split(/\s+/).filter(Boolean);
+  const firstName = (/^(dr|prof|mr|mrs|ms|shri|smt|sri)\.?$/i.test(nameParts[0] || "") ? nameParts.slice(0, 2).join(" ") : nameParts[0]) || "there";
 
   function go(next) {
     setPage(next);
@@ -906,7 +908,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
         <div style={panel}>
           {teachers.map((t, i) => (
             <div key={t.uid} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderTop: i ? `1px solid ${BORDER}` : "none", flexWrap: "wrap" }}>
-              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#E8F7EE", color: "#15803D", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>{t.name[0]?.toUpperCase()}</div>
+              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "var(--ib-ink-soft, #FBEFF2)", color: "var(--ib-ink, #7A1230)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>{t.name[0]?.toUpperCase()}</div>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: TEXT, display: "flex", alignItems: "center", gap: 6 }}>{t.name} <RoleBadge role={t.role} /></div>
                 <div style={{ fontSize: 12.5, color: MUTED }}>{[t.email, t.classes.length ? t.classes.join(", ") : "No classes yet"].filter(Boolean).join(" · ")}</div>
