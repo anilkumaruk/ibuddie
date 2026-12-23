@@ -18,6 +18,7 @@ import {
 } from "../lib/guestQuota.js";
 import { STORED_PYQ_PAPERS } from "./data/pyqPapers.js";
 import { realQuestionsFor } from "./data/pyqChapters.js";
+import { setLabel, setsFor } from "../lib/pyqQuestions.js";
 import { FORMULA_BANK } from "./data/formulaBank.js";
 import { PUC_SYLLABUS } from "./data/pucSyllabus.js";
 import AvatarWidget from "./AvatarWidget.jsx";
@@ -460,6 +461,21 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
       .then((d) => setPyqPdfCatalog(d.exams || {}))
       .catch(() => setPyqPdfCatalog({}));
   }, [pyqBrowseMode, pyqPdfCatalog]);
+  // Real papers transcribed into the content bank (lib/pyqQuestions.js), for "By year".
+  const [pyqQCatalog, setPyqQCatalog] = useState(null);
+  useEffect(() => {
+    if (pyqBrowseMode !== "questions" || pyqStep !== "years" || pyqQCatalog) return;
+    fetch("/api/public?what=pyqPapers")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => setPyqQCatalog(d.exams ? d : { exams: {} }))
+      .catch(() => setPyqQCatalog({ exams: {} }));
+  }, [pyqBrowseMode, pyqStep, pyqQCatalog]);
+  // Sets with real questions for this exam year and subject: { code: label }, bundled ones included.
+  const pyqPaperSets = (year) => {
+    const prefix = `${exam}_${year}_${currentSubject.label}_`;
+    const bundled = Object.keys(STORED_PYQ_PAPERS).filter((k) => k.startsWith(prefix) && STORED_PYQ_PAPERS[k]?.length).map((k) => k.slice(prefix.length));
+    return { ...Object.fromEntries(bundled.map((c) => [c, setLabel(c)])), ...setsFor(pyqQCatalog, exam, String(year), currentSubject.label) };
+  };
   const [formulaPucYear, setFormulaPucYear] = useState("2nd");
   const [formulaChapter, setFormulaChapter] = useState("");
   const [rankMarksInput, setRankMarksInput] = useState("");
@@ -1305,7 +1321,14 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
       // Real past-paper questions on this chapter come first, each followed by a new question
       // iBuddie writes on the same concept; practice questions fill the rest.
       if (selectionType === "chapter") {
-        const real = realQuestionsFor({ exam, subject: currentSubject.label, chapter: selection });
+        let real = realQuestionsFor({ exam, subject: currentSubject.label, chapter: selection });
+        try {
+          const r = await fetch(`/api/public?what=pyqChapter&exam=${encodeURIComponent(exam)}&subject=${encodeURIComponent(currentSubject.label)}&chapter=${encodeURIComponent(selection)}`);
+          const d = r.ok ? await r.json() : null;
+          if (Array.isArray(d?.questions)) real = [...real, ...d.questions];
+        } catch {
+          // Bundled ones only.
+        }
         if (real.length) {
           const pick = [...real].sort(() => Math.random() - 0.5).slice(0, 3);
           const refs = pick.map(({ paper, index }) => ({ paper, index }));
@@ -1410,6 +1433,19 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
 
     const key = `${exam}_${pyqSelection}_${currentSubject.label}_${setNumber}`;
     const stored = STORED_PYQ_PAPERS[key];
+    if (!stored && pyqPaperSets(pyqSelection)[setNumber]) {
+      // A real paper from the content bank. Printed question numbers are kept (index n-1).
+      setPyqStep("loading");
+      fetch(`/api/public?what=pyqPaper&paper=${encodeURIComponent(key)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const list = (d?.questions || []).map((q, i) => q && { ...q, n: i + 1 }).filter(Boolean);
+          setPyqList(list);
+          setPyqStep(list.length ? "results" : "unavailable");
+        })
+        .catch(() => setPyqStep("unavailable"));
+      return;
+    }
     if (stored && stored.length > 0) {
       setPyqList(stored);
       setPyqStep("results");
@@ -2943,9 +2979,10 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                     const sets = pyqPdfCatalog?.[exam]?.[year]?.sets || {};
                     return set ? Boolean(sets[set]?.langs?.length) : Object.keys(sets).length > 0;
                   }
-                  const prefix = `${exam}_${year}_${currentSubject.label}_`;
-                  return Object.keys(STORED_PYQ_PAPERS).some((k) => (set ? k === prefix + set : k.startsWith(prefix)) && STORED_PYQ_PAPERS[k]?.length);
+                  const sets = pyqPaperSets(year);
+                  return set ? Boolean(sets[set]) : Object.keys(sets).length > 0;
                 }}
+                paperSets={pyqQCatalog ? pyqPaperSets : null}
                 list={pyqList}
                 expanded={expandedPyqIndex}
                 setExpanded={setExpandedPyqIndex}

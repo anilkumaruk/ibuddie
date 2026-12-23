@@ -6,11 +6,15 @@ import { mergePlans } from "../../lib/plans.js";
 import { publicSeason } from "../../lib/seasonPass.js";
 import { STATUS, EXAMS, PUCS } from "../../lib/bank.js";
 import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
+import { loadCatalog, loadPaper, loadChapter } from "../../lib/pyqQuestionStore.js";
 
 // Public, read-only content every student loads: GET /api/public?what=notices|tricks|plans,
 // plus content-bank reads (never metered, spec §4):
 //   ?what=topics&exam=NEET&subject=Physics&puc=2nd → { chapters } verified, highest weightage first
 //   ?what=pyqSolutions&paper=NEET_2026_Physics_50  → { solutions: { [index]: text } } verified only
+//   ?what=pyqPapers                                 → transcribed real papers in the bank (lib/pyqQuestions.js)
+//   ?what=pyqPaper&paper=NEET_2025_Physics_45       → { questions: [question | null] } (index n-1 = printed Qn)
+//   ?what=pyqChapter&exam=NEET&subject=Physics&chapter=… → { questions } real questions on that chapter
 //   ?what=pyqPdfs                                   → the original-PDF catalog (lib/pyqPdfs.js)
 //   ?what=pyqPdf&exam=NEET&year=2025&code=45&lang=English → 302 to a signed link to that PDF
 // No sign-in needed, and the response is cached on Vercel's CDN for 5 minutes, so thousands
@@ -25,6 +29,15 @@ async function pdfCatalog() {
 }
 
 const LOADERS = {
+  async pyqPapers() {
+    return loadCatalog();
+  },
+  async pyqPaper(q) {
+    return { questions: (await loadPaper(String(q.paper || ""))) || [] };
+  },
+  async pyqChapter(q) {
+    return { questions: await loadChapter(String(q.exam || ""), String(q.subject || ""), String(q.chapter || "").slice(0, 200)) };
+  },
   async pyqPdfs() {
     const { exams } = await pdfCatalog();
     return { exams };
@@ -40,7 +53,7 @@ const LOADERS = {
   },
   async pyqSolutions(q) {
     const paper = String(q.paper || "");
-    if (!Object.hasOwn(STORED_PYQ_PAPERS, paper)) return { solutions: {} };
+    if (!Object.hasOwn(STORED_PYQ_PAPERS, paper) && !(await loadPaper(paper))) return { solutions: {} };
     const docs = await bankStore.readShard("pyqSolutions", paper);
     return { solutions: Object.fromEntries(Object.values(docs).filter((d) => d.status === STATUS.VERIFIED && d.solution).map((d) => [d.index, d.solution])) };
   },

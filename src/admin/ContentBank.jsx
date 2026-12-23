@@ -47,11 +47,21 @@ function Options({ options, correct, checker, paperKey }) {
 
 // The real past-paper question a twin was modelled on, to compare while reviewing.
 function BasedOn({ ref_ }) {
-  const real = STORED_PYQ_PAPERS[ref_.paper]?.[ref_.index];
+  const bundled = STORED_PYQ_PAPERS[ref_.paper]?.[ref_.index];
+  const [fetched, setFetched] = useState(null);
+  const real = bundled || fetched;
+  // Papers transcribed into the bank are loaded when the reviewer opens this.
+  const load = () => {
+    if (bundled || fetched) return;
+    fetch(`/api/public?what=pyqPaper&paper=${encodeURIComponent(ref_.paper)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setFetched(d?.questions?.[ref_.index] || false))
+      .catch(() => setFetched(false));
+  };
   return (
-    <details style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>
+    <details onToggle={load} style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>
       <summary style={{ cursor: "pointer" }}>Based on {paperLabel(ref_.paper, ref_.index)}</summary>
-      {real ? <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{real.question}{"\n"}{(real.options || []).map((o, i) => `${"ABCD"[i]}. ${o}`).join("\n")}</div> : <div style={{ marginTop: 6 }}>That paper isn't stored any more.</div>}
+      {real ? <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{real.question}{"\n"}{(real.options || []).map((o, i) => `${"ABCD"[i]}. ${o}`).join("\n")}</div> : <div style={{ marginTop: 6 }}>{fetched === null ? "Loading…" : "That paper isn't stored any more."}</div>}
     </details>
   );
 }
