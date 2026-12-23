@@ -1303,22 +1303,39 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
         const real = realQuestionsFor({ exam, subject: currentSubject.label, chapter: selection });
         if (real.length) {
           const pick = [...real].sort(() => Math.random() - 0.5).slice(0, 3);
+          const refs = pick.map(({ paper, index }) => ({ paper, index }));
+          const sameRef = (q, r) => q.basedOn?.paper === r.paper && q.basedOn?.index === r.index;
           let twins = [];
+          // Checked twins already in the content bank first (no AI); new ones only for the rest.
           try {
-            const res = await fetch("/api/pyq", {
+            const res = await fetch("/api/bank", {
               method: "POST",
               headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-              body: JSON.stringify({ subject: currentSubject.label, exam, puc: pucYear, chapter: selection, basedOn: pick.map(({ paper, index }) => ({ paper, index })) }),
+              body: JSON.stringify({ action: "twins", exam, subject: currentSubject.label, chapter: selection, puc: pucYear, basedOn: refs }),
             });
             const data = res.ok ? await res.json() : null;
-            twins = data?.questions || [];
+            twins = data?.twins || [];
           } catch {
-            // Real questions still show without their twins.
+            // Fall through to writing them.
+          }
+          const missing = refs.filter((r) => !twins.some((q) => sameRef(q, r)));
+          if (missing.length) {
+            try {
+              const res = await fetch("/api/pyq", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+                body: JSON.stringify({ subject: currentSubject.label, exam, puc: pucYear, chapter: selection, basedOn: missing }),
+              });
+              const data = res.ok ? await res.json() : null;
+              twins = [...twins, ...(data?.questions || [])];
+            } catch {
+              // Real questions still show without their twins.
+            }
           }
           const list = [];
           for (const r of pick) {
             list.push(r);
-            const t = twins.find((q) => q.basedOn?.paper === r.paper && q.basedOn?.index === r.index);
+            const t = twins.find((q) => sameRef(q, r));
             if (t) list.push(t);
           }
           if (list.length < 6) {
