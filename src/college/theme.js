@@ -59,3 +59,14 @@ export function timeAgo(ts, now = Date.now()) {
   const days = Math.round(hrs / 24);
   return days < 7 ? `${days}d ago` : fmtDate(ts);
 }
+
+// Saves a CSV in the browser. The BOM makes Excel open Kannada / Hindi names correctly.
+export function downloadCsv(filename, csv) {
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

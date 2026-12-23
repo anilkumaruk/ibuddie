@@ -2,26 +2,32 @@ import { useState, useEffect, useRef } from "react";
 import {
   Home, BookOpen, Users, UserCog, Megaphone, Building2, Search, Bell, ChevronDown, Menu, X, LogOut,
   ExternalLink, RefreshCw, GraduationCap, TriangleAlert, Mail,
+  ClipboardList, FileBarChart,
 } from "lucide-react";
 import { INK, INK_SOFT, TEXT, MUTED, BORDER, PAPER } from "./theme.js";
 import { BrandLogo } from "./ui.jsx";
+import { isLead, ROLE_LABELS } from "../../lib/collegeReport.js";
 
 // Sidebar + top bar for the staff portal (layout from the approved dashboard design).
 
 const SIDEBAR_WIDTH = 248;
 
-function navItems(isAdmin) {
+function navItems(lead) {
   return [
     { key: "overview", label: "Overview", icon: Home },
-    { key: "classes", label: isAdmin ? "Classes" : "My Classes", icon: BookOpen },
+    { key: "classes", label: lead ? "Classes" : "My Classes", icon: BookOpen },
     { key: "students", label: "Students", icon: Users },
-    ...(isAdmin ? [{ key: "teachers", label: "Teachers", icon: UserCog }] : []),
+    { key: "homework", label: "Homework", icon: ClipboardList },
+    ...(lead ? [{ key: "teachers", label: "Teachers", icon: UserCog }, { key: "reports", label: "Reports", icon: FileBarChart }] : []),
     { key: "announcements", label: "Announcements", icon: Megaphone },
   ];
 }
 
+// Ctrl K on Windows / Android, ⌘ K on Apple devices.
+const SHORTCUT = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "") ? "⌘ K" : "Ctrl K";
+
 export function Sidebar({ data, page, onNavigate, open, onClose, isMobile, onContactSupport }) {
-  const isAdmin = data.role === "admin";
+  const lead = isLead(data.role);
   const body = (
     <div style={{ width: SIDEBAR_WIDTH, height: "100%", background: "#FBFBFE", borderRight: `1px solid ${BORDER}`, display: "flex", flexDirection: "column", padding: "20px 14px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 8px", marginBottom: 22 }}>
@@ -35,12 +41,12 @@ export function Sidebar({ data, page, onNavigate, open, onClose, isMobile, onCon
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14.5, fontWeight: 700, color: TEXT, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{data.college.name}</div>
           <div style={{ fontSize: 12, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {[data.college.city, isAdmin ? "College admin" : "Teacher"].filter(Boolean).join(" · ")}
+            {[data.college.city, ROLE_LABELS[data.role] || "Staff"].filter(Boolean).join(" · ")}
           </div>
         </div>
       </div>
       <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {navItems(isAdmin).map((item) => {
+        {navItems(lead).map((item) => {
           const active = page === item.key;
           return (
             <button
@@ -149,7 +155,7 @@ function GlobalSearch({ data, onPick }) {
         placeholder="Search students, classes, teachers…"
         style={{ width: "100%", padding: "11px 56px 11px 40px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "#FFFFFF", fontSize: 13.5, color: TEXT, fontFamily: "inherit" }}
       />
-      <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: MUTED, background: PAPER, borderRadius: 6, padding: "2px 6px", pointerEvents: "none" }}>⌘ K</span>
+      <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: MUTED, background: PAPER, borderRadius: 6, padding: "2px 6px", pointerEvents: "none" }}>{SHORTCUT}</span>
       {open && query && (
         <div style={{ ...popover, left: 0, right: 0 }}>
           {results.length === 0 ? (
@@ -217,7 +223,7 @@ function UserMenu({ user, role, onSignOut, compact }) {
         {!compact && (
           <span style={{ textAlign: "left" }}>
             <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: TEXT, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-            <span style={{ display: "block", fontSize: 12, color: MUTED }}>{role === "admin" ? "College Admin" : "Teacher"}</span>
+            <span style={{ display: "block", fontSize: 12, color: MUTED }}>{ROLE_LABELS[role] || "Staff"}</span>
           </span>
         )}
         <ChevronDown size={16} color={MUTED} />

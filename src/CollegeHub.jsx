@@ -5,6 +5,7 @@ import { SPIN_CSS, timeAgo } from "./college/theme.js";
 import { T } from "./theme.js";
 import { Button, Card, EmptyState } from "./ui/kit.jsx";
 import { FocusCard } from "./focus/FocusMode.jsx";
+import { HomeworkList, HomeworkSheet } from "./college/StudentHomework.jsx";
 
 // Student-side "My College" view inside the main app: accept a teacher's invite or join
 // with a class code, then see the class and its announcements. Staff manage everything
@@ -101,7 +102,7 @@ function JoinView({ invites, onDone }) {
   );
 }
 
-function StudentView({ data, onLeave }) {
+function StudentView({ data, onLeave, onOpenHomework }) {
   const meta = [data.class?.name, data.class?.exam, data.rollNo ? `Roll ${data.rollNo}` : null].filter(Boolean).join(" · ");
   return (
     <div style={{ maxWidth: 640, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -118,6 +119,13 @@ function StudentView({ data, onLeave }) {
       </Card>
 
       {data.class && <FocusCard />}
+
+      {data.class && (
+        <>
+          <div style={{ ...label, margin: "8px 2px 0" }}>Homework</div>
+          <HomeworkList homework={data.homework || []} onOpen={onOpenHomework} />
+        </>
+      )}
 
       <div style={{ ...label, margin: "8px 2px 0" }}>From your teachers</div>
       {data.announcements.length === 0 ? (
@@ -150,7 +158,7 @@ function StaffRedirect({ data }) {
         <CollegeMark />
         <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "12px 0 6px" }}>{data.college.name}</div>
         <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: "20px", marginBottom: 16 }}>
-          You're {data.role === "admin" ? "the college admin" : "a teacher"} here. Classes, students and announcements are managed in the staff portal.
+          You're {data.role === "admin" ? "the college admin" : data.role === "principal" ? "the principal" : "a teacher"} here. Classes, students, homework and announcements are managed in the staff portal.
         </div>
         <a href="/staff/" style={{ textDecoration: "none" }}><Button>Open staff portal <ArrowRight size={15} /></Button></a>
       </Card>
@@ -188,6 +196,7 @@ function CollegeHubForMember({ onInvitesChange }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [homeworkId, setHomeworkId] = useState(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -219,7 +228,8 @@ function CollegeHubForMember({ onInvitesChange }) {
   if (!data && !error) body = <div style={{ margin: "auto", color: T.ink3, fontSize: 13.5, display: "flex", alignItems: "center", gap: 8 }}><Loader2 size={16} className="spin" /> Loading…</div>;
   else if (!data) body = <EmptyState text={error} action={<><RefreshCw size={14} /> Try again</>} onAction={load} style={{ margin: "auto" }} />;
   else if (!data.role) body = <JoinView invites={data.invites || []} onDone={load} />;
-  else if (data.role === "student") body = <StudentView data={data} onLeave={leave} />;
+  else if (data.role === "student" && homeworkId) body = <HomeworkSheet id={homeworkId} onClose={() => { setHomeworkId(null); load(); }} />;
+  else if (data.role === "student") body = <StudentView data={data} onLeave={leave} onOpenHomework={setHomeworkId} />;
   else body = <StaffRedirect data={data} />;
 
   return (

@@ -4,6 +4,13 @@ import {
   summarizeStudent, summarizeGroup,
 } from "../../lib/collegeStats.js";
 import { collegeStatus, collegeBlockReason } from "../../lib/adminOps.js";
+import { isLead, STAFF_ROLES, teacherActivity } from "../../lib/collegeReport.js";
+import {
+  bankExamFor, dueFromDate, homeworkQuestion, questionsForStudent, scoreHomework, homeworkSummary, questionStats, homeworkState,
+  HOMEWORK_COUNTS, MAX_HOMEWORK_QUESTIONS, MIN_HOMEWORK_QUESTIONS,
+} from "../../lib/homework.js";
+import { pickIds, bankChapters, findChapter, parseQuestionText, EXAM_SUBJECTS, STATUS } from "../../lib/bank.js";
+import { bankStore } from "../../lib/bankR2.js";
 import { redeemCode, releaseSeat, seatStatus } from "../../lib/licenseStore.js";
 import {
   cleanFocusHours, scheduledWindow, checkAwayEvent, summarizeSession, cleanReason, istParts,
@@ -17,12 +24,15 @@ import {
 //   colleges/{collegeId}                          { name, city, createdBy, createdAt, teacherCode, status }
 //   colleges/{collegeId}/classes/{classId}        { name, exam, teacherUid, teacherName, joinCode, createdAt }
 //   colleges/{collegeId}/announcements/{id}       { classId|null, title, body, authorUid, authorName, ts }
-//   memberships/{uid}                             { collegeId, role: "admin"|"teacher"|"student", classId, name, rollNo, email, joinedAt }
+//   colleges/{collegeId}/homework/{id}            homework / class tests (lib/homework.js), + submissions/{uid}
+//   memberships/{uid}                             { collegeId, role: "admin"|"principal"|"teacher"|"student", classId, name, rollNo, email, joinedAt }
 //   joinCodes/{CODE}                              { collegeId, role: "teacher"|"student", classId }
 //   invites/{"phone:+91…"|"email:…"}              { collegeId, classId, name, rollNo, phone, email, invitedBy, createdAt }
 //   focusSessions/{id}                            focus-mode sessions of class students (lib/focus.js)
 //
 // Staff use the separate portal at /staff/; students use "My College" in the main app.
+// Staff roles: the admin owns the college (plan, teacher code, deleting classes, staff roles);
+// a principal sees and runs the whole college; a teacher sees only their own classes.
 // Invites are pending until the student accepts them, so a teacher can't see anyone's
 // progress just by typing in their phone number.
 //
@@ -89,6 +99,11 @@ function requireRole(membership, ...roles) {
   if (!membership || !roles.includes(membership.role)) throw new HttpError(403, "You don't have access to this.");
 }
 
+const requireStaff = (membership) => requireRole(membership, ...STAFF_ROLES);
+function requireLead(membership) {
+  if (!membership || !isLead(membership.role)) throw new HttpError(403, "Only the principal or college admin can do this.");
+}
+
 // Reserves a join code that isn't already in use, inside the given transaction.
 async function reserveCode(tx, payload) {
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -115,7 +130,7 @@ async function getClassOrThrow(collegeId, classId) {
   return { ref, data: snap.data() };
 }
 
-// Teachers may only act on classes they teach; admins on any class in their college.
+// Teachers may only act on classes they teach; the admin and principal on any class in their college.
 async function getManagedClass(caller, membership, classId) {
   const cls = await getClassOrThrow(membership.collegeId, classId);
   if (membership.role === "teacher" && cls.data.teacherUid !== caller.uid) throw new HttpError(403, "You can only manage your own classes.");
@@ -130,15 +145,38 @@ async function inBatches(items, fn) {
   return out;
 }
 
+// When each account last opened the app: { uid: ms }. Firebase Auth refreshes the sign-in
+// token about hourly while the app is open, so this catches students who only read or watch.
+async function lastSeenByUid(uids) {
+  const out = {};
+  const chunks = [];
+  for (let i = 0; i < uids.length; i += 100) chunks.push(uids.slice(i, i + 100));
+  await Promise.all(chunks.map(async (chunk) => {
+    try {
+      const { users } = await adminAuth.getUsers(chunk.map((uid) => ({ uid })));
+      for (const u of users) {
+        const t = Date.parse(u.metadata?.lastRefreshTime || u.metadata?.lastSignInTime || "");
+        if (Number.isFinite(t)) out[u.uid] = t;
+      }
+    } catch (e) {
+      console.warn("college lastSeen lookup failed:", e.message); // the dashboard still works without it
+    }
+  }));
+  return out;
+}
+
 async function loadStudentSummaries(members) {
   if (members.length === 0) return [];
   const now = Date.now();
-  const userSnaps = await adminDb.getAll(...members.map((m) => adminDb.collection("users").doc(m.uid)));
+  const [userSnaps, lastSeen] = await Promise.all([
+    adminDb.getAll(...members.map((m) => adminDb.collection("users").doc(m.uid))),
+    lastSeenByUid(members.map((m) => m.uid)),
+  ]);
   return inBatches(members, async (m, i) => {
     const resultsSnap = await adminDb
       .collection("users").doc(m.uid).collection("mockTestResults")
       .orderBy("ts", "desc").limit(MOCK_RESULTS_PER_STUDENT).get();
-    return summarizeStudent(m, userSnaps[i].data(), resultsSnap.docs.map((d) => d.data()), now);
+    return summarizeStudent(m, userSnaps[i].data(), resultsSnap.docs.map((d) => d.data()), now, lastSeen[m.uid]);
   });
 }
 
@@ -228,7 +266,7 @@ async function join(caller, body) {
     const inviteSnaps = ownInviteRefs.length ? await tx.getAll(...ownInviteRefs) : [];
     if (existing && existing.collegeId !== target.collegeId) throw new HttpError(409, "This account already belongs to another college. Leave it first.");
     if (existing?.role === "admin") throw new HttpError(409, "You're this college's admin already.");
-    if (existing?.role === "teacher") throw new HttpError(409, staffPortal ? "You're already a teacher here." : "Teacher accounts can't join a class as a student.");
+    if (existing && existing.role !== "student") throw new HttpError(409, staffPortal ? "You're already on the staff here." : "Staff accounts can't join a class as a student.");
 
     const base = { collegeId: target.collegeId, name: existing?.name || caller.name, email: caller.email, joinedAt: existing?.joinedAt || Date.now() };
     if (target.role === "teacher") {
@@ -270,10 +308,10 @@ async function respondInvite(caller, body, accept) {
 }
 
 async function leave(caller, membership) {
-  requireRole(membership, "teacher", "student");
+  requireRole(membership, "principal", "teacher", "student");
   const batch = adminDb.batch();
   batch.delete(adminDb.collection("memberships").doc(caller.uid));
-  if (membership.role === "teacher") {
+  if (membership.role !== "student") {
     // Unassign them from their classes so the admin can hand those classes to someone else.
     for (const c of await listClasses(membership.collegeId)) {
       if (c.teacherUid === caller.uid) {
@@ -290,17 +328,17 @@ async function leave(caller, membership) {
 async function resolveTeacher(collegeId, teacherUid) {
   if (!teacherUid) return { teacherUid: null, teacherName: null };
   const m = await getMembership(teacherUid);
-  if (!m || m.collegeId !== collegeId || !["teacher", "admin"].includes(m.role)) throw new HttpError(400, "That teacher isn't part of your college.");
+  if (!m || m.collegeId !== collegeId || !STAFF_ROLES.includes(m.role)) throw new HttpError(400, "That teacher isn't part of your college.");
   return { teacherUid, teacherName: m.name };
 }
 
 async function createClass(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const name = cleanText(body.name, 60);
   const exam = EXAMS.includes(body.exam) ? body.exam : "NEET";
   if (name.length < 2) throw new HttpError(400, "Give the class a name, e.g. \"2nd PUC – Section A\".");
 
-  // Teachers always own the classes they create; admins may assign anyone (or nobody yet).
+  // Teachers always own the classes they create; the admin / principal may assign anyone (or nobody yet).
   const teacher = membership.role === "teacher"
     ? { teacherUid: caller.uid, teacherName: membership.name }
     : await resolveTeacher(membership.collegeId, body.teacherUid);
@@ -314,7 +352,7 @@ async function createClass(caller, membership, body) {
 }
 
 async function updateClass(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const { ref } = await getManagedClass(caller, membership, body.classId);
 
   const update = {};
@@ -332,7 +370,7 @@ async function updateClass(caller, membership, body) {
     }
   }
   if (body.teacherUid !== undefined) {
-    requireRole(membership, "admin");
+    requireLead(membership);
     Object.assign(update, await resolveTeacher(membership.collegeId, body.teacherUid));
   }
   await ref.update(update);
@@ -357,7 +395,7 @@ async function deleteClass(caller, membership, body) {
 }
 
 async function regenerateCode(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
 
   if (body.target === "teacher") {
     requireRole(membership, "admin");
@@ -384,7 +422,7 @@ async function regenerateCode(caller, membership, body) {
 
 // rows: [{ name, phone?, email?, rollNo? }] — re-validated here; the client's parse is only a preview.
 async function addStudents(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const { data: cls, ref: classRef } = await getManagedClass(caller, membership, body.classId);
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, MAX_ROSTER_ROWS) : [];
   if (rows.length === 0) throw new HttpError(400, "Add at least one student with a mobile number or email.");
@@ -448,7 +486,7 @@ async function addStudents(caller, membership, body) {
 }
 
 async function cancelInvite(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const ref = adminDb.collection("invites").doc(String(body.key || ""));
   const snap = await ref.get();
   if (!snap.exists || snap.data().collegeId !== membership.collegeId) throw new HttpError(404, "That invite no longer exists.");
@@ -468,7 +506,7 @@ async function getManagedStudent(caller, membership, uid) {
 }
 
 async function updateStudent(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   await getManagedStudent(caller, membership, body.uid);
 
   const update = {};
@@ -488,26 +526,64 @@ async function updateStudent(caller, membership, body) {
 }
 
 async function removeMember(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const uid = String(body.uid || "");
   if (!uid || uid === caller.uid) throw new HttpError(400, "You can't remove yourself here.");
   const target = await getMembership(uid);
   if (!target || target.collegeId !== membership.collegeId) throw new HttpError(404, "That person isn't in your college.");
-  if (target.role === "admin") throw new HttpError(403, "Admins can't be removed.");
-  if (target.role === "teacher") requireRole(membership, "admin");
+  if (target.role === "admin") throw new HttpError(403, "The college admin can't be removed.");
+  if (target.role !== "student") requireRole(membership, "admin"); // staff changes are the admin's
   else await getManagedStudent(caller, membership, uid);
 
-  if (target.role === "teacher") await leave({ uid }, target);
+  if (target.role !== "student") await leave({ uid }, target);
   else await adminDb.collection("memberships").doc(uid).delete();
   return { ok: true };
+}
+
+// Several students at once from the Students list: move them to a class or remove them.
+// body: { uids: [...], op: "move" | "remove", classId (for move) }
+const MAX_BULK = 200;
+async function bulkStudents(caller, membership, body) {
+  requireStaff(membership);
+  const uids = [...new Set((Array.isArray(body.uids) ? body.uids : []).map(String).filter(Boolean))];
+  if (uids.length === 0) throw new HttpError(400, "Select at least one student.");
+  if (uids.length > MAX_BULK) throw new HttpError(400, `Select at most ${MAX_BULK} students at a time.`);
+  const op = body.op === "move" ? "move" : body.op === "remove" ? "remove" : null;
+  if (!op) throw new HttpError(400, "Unknown change.");
+
+  const target = op === "move" ? await getManagedClass(caller, membership, body.classId) : null;
+  const [snaps, classes] = await Promise.all([
+    adminDb.getAll(...uids.map((u) => adminDb.collection("memberships").doc(u))),
+    membership.role === "teacher" ? listClasses(membership.collegeId) : Promise.resolve(null),
+  ]);
+  const own = classes ? new Set(classes.filter((c) => c.teacherUid === caller.uid).map((c) => c.id)) : null;
+
+  const batch = adminDb.batch();
+  let done = 0;
+  let skipped = 0;
+  for (const snap of snaps) {
+    const m = snap.exists ? snap.data() : null;
+    const allowed = m && m.collegeId === membership.collegeId && m.role === "student" && (!own || own.has(m.classId));
+    if (!allowed) { skipped++; continue; }
+    if (op === "move") {
+      if (m.classId === target.ref.id) continue;
+      batch.update(snap.ref, { classId: target.ref.id });
+    } else batch.delete(snap.ref);
+    done++;
+  }
+  if (done) await batch.commit();
+  return { done, skipped };
 }
 
 // ---- teachers --------------------------------------------------------------
 
 // Creates the teacher's sign-in account if needed. The admin's browser then sends Firebase's
 // password-reset email so the teacher sets their own password — the admin never handles it.
+// body.role: "teacher" (default) | "principal" (admin only).
 async function addTeacher(caller, membership, body) {
-  requireRole(membership, "admin");
+  requireLead(membership);
+  const role = body.role === "principal" ? "principal" : "teacher";
+  if (role === "principal") requireRole(membership, "admin");
   const email = normalizeEmail(body.email);
   if (!email) throw new HttpError(400, "Enter the teacher's email address.");
   const name = cleanText(body.name, 60);
@@ -530,21 +606,38 @@ async function addTeacher(caller, membership, body) {
       throw new HttpError(409, existing.role === "student" ? "That email belongs to a student in your college." : "That person is already on your staff.");
     }
     if (existing) throw new HttpError(409, "That email already belongs to another college.");
-    tx.set(memberRef, { collegeId: membership.collegeId, role: "teacher", classId: null, name, rollNo: "", email, joinedAt: Date.now(), addedBy: caller.uid });
+    tx.set(memberRef, { collegeId: membership.collegeId, role, classId: null, name, rollNo: "", email, joinedAt: Date.now(), addedBy: caller.uid });
   });
-  return { uid: user.uid, email, created };
+  return { uid: user.uid, email, created, role };
+}
+
+// Admin only: make a teacher the principal, or back.
+async function setRole(caller, membership, body) {
+  requireRole(membership, "admin");
+  const uid = String(body.uid || "");
+  const role = body.role === "principal" ? "principal" : body.role === "teacher" ? "teacher" : null;
+  if (!uid || uid.includes("/")) throw new HttpError(400, "Pick a staff member.");
+  if (!role) throw new HttpError(400, "Pick Teacher or Principal.");
+  const ref = adminDb.collection("memberships").doc(uid);
+  const snap = await ref.get();
+  const target = snap.exists ? snap.data() : null;
+  if (!target || target.collegeId !== membership.collegeId || !["teacher", "principal"].includes(target.role)) {
+    throw new HttpError(404, "That person isn't a teacher or principal in your college.");
+  }
+  if (target.role !== role) await ref.update({ role });
+  return { ok: true, role };
 }
 
 // ---- announcements ---------------------------------------------------------
 
 async function postAnnouncement(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const title = cleanText(body.title, 100);
   const text = String(body.body || "").trim().slice(0, 2000);
   if (title.length < 2) throw new HttpError(400, "Add a short title.");
   const classId = body.classId ? String(body.classId) : null;
   if (classId) await getManagedClass(caller, membership, classId);
-  else requireRole(membership, "admin"); // college-wide notices are admin-only
+  else requireLead(membership); // college-wide notices: principal / admin only
 
   const ref = await collegeRef(membership.collegeId).collection("announcements").add({
     classId, title, body: text, authorUid: caller.uid, authorName: membership.name, ts: Date.now(),
@@ -553,25 +646,206 @@ async function postAnnouncement(caller, membership, body) {
 }
 
 async function deleteAnnouncement(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const ref = collegeRef(membership.collegeId).collection("announcements").doc(String(body.id || ""));
   const snap = await ref.get();
   if (!snap.exists) throw new HttpError(404, "That announcement was already removed.");
-  if (membership.role !== "admin" && snap.data().authorUid !== caller.uid) throw new HttpError(403, "You can only remove your own announcements.");
+  if (!isLead(membership.role) && snap.data().authorUid !== caller.uid) throw new HttpError(403, "You can only remove your own announcements.");
   await ref.delete();
   return { ok: true };
+}
+
+// ---- homework / class tests ---------------------------------------------------
+// Questions come from the checked question bank (no AI cost) or are typed by the teacher.
+
+const homeworkCol = (collegeId) => collegeRef(collegeId).collection("homework");
+const HOMEWORK_SHOWN = 60;
+// List views read these fields only — never the questions (up to 30 per homework).
+const HOMEWORK_LIST_FIELDS = ["classId", "title", "subject", "chapter", "count", "dueAt", "createdBy", "createdByName", "createdAt", "submittedCount", "scoreSum", "totalSum"];
+
+async function listHomework(collegeId) {
+  const snap = await homeworkCol(collegeId).select(...HOMEWORK_LIST_FIELDS).orderBy("createdAt", "desc").limit(150).get();
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function getHomeworkOrThrow(collegeId, id) {
+  const clean = String(id || "");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(clean)) throw new HttpError(404, "That homework was deleted.");
+  const ref = homeworkCol(collegeId).doc(clean);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpError(404, "That homework was deleted.");
+  return { ref, data: snap.data() };
+}
+
+// Verified bank questions for a class's exam / subject (and chapter, if picked).
+async function bankHomeworkQuestions(exam, subject, chapter, count) {
+  const ch = chapter ? findChapter(subject, chapter) : null;
+  if (chapter && !ch) throw new HttpError(400, "That chapter isn't in the syllabus.");
+  const idx = await bankStore.getIndex(exam, subject).catch(() => null);
+  if (!idx) return [];
+  const { ids } = pickIds(idx, { chKey: ch?.chKey, count: count * 2 });
+  if (!ids.length) return [];
+  const docs = await bankStore.getQuestions(exam, subject, ids, idx).catch(() => []);
+  return docs.filter((d) => d.status === STATUS.VERIFIED).map(homeworkQuestion).filter(Boolean).slice(0, count);
+}
+
+// Chapters a teacher can pick for a class (the class's exam), by subject.
+async function homeworkOptions(caller, membership, body) {
+  requireStaff(membership);
+  const { data: cls } = await getManagedClass(caller, membership, body.classId);
+  const exam = bankExamFor(cls.exam);
+  const subjects = EXAM_SUBJECTS[exam] || [];
+  return {
+    exam, counts: HOMEWORK_COUNTS,
+    subjects: subjects.map((subject) => ({
+      subject,
+      chapters: bankChapters({ exam, subject }).map((c) => ({ chapter: c.chapter, puc: c.puc })),
+    })),
+  };
+}
+
+// body: { classId, title, subject, chapter?, count, due: "YYYY-MM-DD", source: "bank"|"own", text? }
+async function createHomework(caller, membership, body) {
+  requireStaff(membership);
+  const { ref: classRef, data: cls } = await getManagedClass(caller, membership, body.classId);
+  const exam = bankExamFor(cls.exam);
+  const subject = String(body.subject || "");
+  if (!(EXAM_SUBJECTS[exam] || []).includes(subject)) throw new HttpError(400, "Pick a subject.");
+  const chapter = cleanText(body.chapter, 120);
+  let dueAt;
+  try {
+    dueAt = dueFromDate(body.due);
+  } catch (e) {
+    throw new HttpError(400, e.message);
+  }
+
+  let questions;
+  if (body.source === "own") {
+    const { questions: parsed, errors } = parseQuestionText(String(body.text || "").slice(0, 60000));
+    if (errors.length) throw new HttpError(400, `Fix these first: ${errors.slice(0, 3).join(" · ")}`);
+    questions = parsed.map(homeworkQuestion).filter(Boolean).slice(0, MAX_HOMEWORK_QUESTIONS);
+    if (questions.length === 0) throw new HttpError(400, "Type at least one question in the format shown.");
+  } else {
+    const count = HOMEWORK_COUNTS.includes(Number(body.count)) ? Number(body.count) : 10;
+    questions = await bankHomeworkQuestions(exam, subject, chapter, count);
+    if (questions.length < MIN_HOMEWORK_QUESTIONS) {
+      throw new HttpError(400, chapter
+        ? "Not enough checked questions for this chapter yet. Pick another chapter, choose All chapters, or type your own questions."
+        : "Not enough checked questions for this subject yet. Type your own questions instead.");
+    }
+  }
+
+  const title = cleanText(body.title, 100) || `${subject}${chapter ? ` – ${chapter}` : ""}`;
+  const ref = await homeworkCol(membership.collegeId).add({
+    classId: classRef.id, title, subject, chapter, questions, count: questions.length, dueAt,
+    createdBy: caller.uid, createdByName: membership.name || caller.name, createdAt: Date.now(),
+    submittedCount: 0, scoreSum: 0, totalSum: 0,
+  });
+  return { id: ref.id, count: questions.length };
+}
+
+// Staff: the questions with answers, who submitted and how each question went.
+async function homeworkDetail(caller, membership, body) {
+  requireStaff(membership);
+  const { ref, data } = await getHomeworkOrThrow(membership.collegeId, body.id);
+  const { data: cls } = await getManagedClass(caller, membership, data.classId);
+  const [subsSnap, membersSnap] = await Promise.all([
+    ref.collection("submissions").get(),
+    adminDb.collection("memberships").where("collegeId", "==", membership.collegeId).where("classId", "==", data.classId).get(),
+  ]);
+  const subs = subsSnap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  const byUid = new Map(subs.map((x) => [x.uid, x]));
+  const students = membersSnap.docs
+    .map((d) => ({ uid: d.id, ...d.data() }))
+    .filter((m) => m.role === "student")
+    .map((m) => {
+      const sub = byUid.get(m.uid);
+      return { uid: m.uid, name: m.name || "Student", rollNo: m.rollNo || "", score: sub?.score ?? null, total: sub?.total ?? null, submittedAt: sub?.submittedAt || null, late: Boolean(sub?.late) };
+    })
+    .sort((a, b) => String(a.rollNo || a.name).localeCompare(String(b.rollNo || b.name), undefined, { numeric: true }));
+  return {
+    homework: { ...homeworkSummary(ref.id, data, students.length), className: cls.name, questions: data.questions },
+    students,
+    questionStats: questionStats(data.questions, subs),
+  };
+}
+
+async function deleteHomework(caller, membership, body) {
+  requireStaff(membership);
+  const { ref, data } = await getHomeworkOrThrow(membership.collegeId, body.id);
+  await getManagedClass(caller, membership, data.classId); // teachers: own classes only
+  const subs = await ref.collection("submissions").get();
+  for (let i = 0; i < subs.docs.length; i += 400) {
+    const chunk = adminDb.batch();
+    subs.docs.slice(i, i + 400).forEach((d) => chunk.delete(d.ref));
+    await chunk.commit();
+  }
+  await ref.delete();
+  return { ok: true };
+}
+
+// Student: one homework. Before submitting: questions only. After: answers and their score.
+async function homeworkGet(caller, membership, body) {
+  requireRole(membership, "student");
+  const { ref, data } = await getHomeworkOrThrow(membership.collegeId, body.id);
+  if (data.classId !== membership.classId) throw new HttpError(403, "This homework is for another class.");
+  const sub = await ref.collection("submissions").doc(caller.uid).get();
+  const base = { id: ref.id, title: data.title, subject: data.subject, chapter: data.chapter, dueAt: data.dueAt, createdByName: data.createdByName };
+  if (!sub.exists) return { homework: { ...base, questions: questionsForStudent(data.questions) }, submission: null };
+  return { homework: { ...base, questions: data.questions }, submission: sub.data() };
+}
+
+async function submitHomework(caller, membership, body) {
+  requireRole(membership, "student");
+  const { ref } = await getHomeworkOrThrow(membership.collegeId, body.id);
+  const subRef = ref.collection("submissions").doc(caller.uid);
+  return adminDb.runTransaction(async (tx) => {
+    const [snap, existing] = await Promise.all([tx.get(ref), tx.get(subRef)]);
+    if (!snap.exists) throw new HttpError(404, "That homework was deleted.");
+    const h = snap.data();
+    if (h.classId !== membership.classId) throw new HttpError(403, "This homework is for another class.");
+    if (existing.exists) return { submission: existing.data(), questions: h.questions, already: true };
+    const now = Date.now();
+    const { answers, score, total } = scoreHomework(h.questions, body.answers);
+    const submission = { name: membership.name || caller.name, rollNo: membership.rollNo || "", answers, score, total, submittedAt: now, late: now > h.dueAt };
+    tx.set(subRef, submission);
+    tx.update(ref, { submittedCount: (h.submittedCount || 0) + 1, scoreSum: (h.scoreSum || 0) + score, totalSum: (h.totalSum || 0) + total });
+    return { submission, questions: h.questions, already: false };
+  });
+}
+
+// The student's homework list (no questions), newest first, with their own result.
+async function studentHomework(caller, membership) {
+  if (!membership.classId) return [];
+  const snap = await homeworkCol(membership.collegeId).where("classId", "==", membership.classId).select(...HOMEWORK_LIST_FIELDS).limit(100).get();
+  const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
+  if (list.length === 0) return [];
+  const subs = await adminDb.getAll(...list.map((h) => homeworkCol(membership.collegeId).doc(h.id).collection("submissions").doc(caller.uid)));
+  const now = Date.now();
+  return list.map((h, i) => {
+    const sub = subs[i].exists ? subs[i].data() : null;
+    return {
+      id: h.id, title: h.title, subject: h.subject || "", chapter: h.chapter || "", count: h.count || 0,
+      dueAt: h.dueAt, createdByName: h.createdByName || "", createdAt: h.createdAt,
+      state: homeworkState(h, sub, now), score: sub?.score ?? null, total: sub?.total ?? null,
+    };
+  });
 }
 
 // ---- dashboard -------------------------------------------------------------
 
 async function dashboard(caller, membership) {
   if (!membership) return { role: null, invites: await invitesForCaller(caller) };
-  const collegeSnap = await collegeRef(membership.collegeId).get();
+  const lead = isLead(membership.role);
+  const [collegeSnap, classes, members, announcements, homework] = await Promise.all([
+    collegeRef(membership.collegeId).get(),
+    listClasses(membership.collegeId),
+    membership.role === "student" ? Promise.resolve([]) : listCollegeMembers(membership.collegeId),
+    listAnnouncements(membership.collegeId),
+    membership.role === "student" ? studentHomework(caller, membership) : listHomework(membership.collegeId),
+  ]);
   if (!collegeSnap.exists) throw new HttpError(404, "Your college was removed.");
   const college = collegeSnap.data();
-  const [classes, members, announcements] = await Promise.all([
-    listClasses(membership.collegeId), listCollegeMembers(membership.collegeId), listAnnouncements(membership.collegeId),
-  ]);
 
   if (membership.role === "student") {
     const cls = classes.find((c) => c.id === membership.classId);
@@ -580,6 +854,7 @@ async function dashboard(caller, membership) {
       college: { name: college.name, city: college.city, status: collegeStatus(college) },
       class: cls ? { name: cls.name, exam: cls.exam, teacherName: cls.teacherName, focusHours: cls.focusHours || null } : null,
       rollNo: membership.rollNo || "",
+      homework,
       announcements: announcements
         .filter((a) => !a.classId || a.classId === membership.classId)
         .slice(0, ANNOUNCEMENTS_SHOWN)
@@ -587,11 +862,18 @@ async function dashboard(caller, membership) {
     };
   }
 
-  const isAdmin = membership.role === "admin";
-  const visibleClasses = isAdmin ? classes : classes.filter((c) => c.teacherUid === caller.uid);
+  const visibleClasses = lead ? classes : classes.filter((c) => c.teacherUid === caller.uid);
   const visibleIds = new Set(visibleClasses.map((c) => c.id));
-  const studentMembers = members.filter((m) => m.role === "student" && (isAdmin || visibleIds.has(m.classId)));
-  const [students, invites] = await Promise.all([loadStudentSummaries(studentMembers), listInvites(membership.collegeId)]);
+  const studentMembers = members.filter((m) => m.role === "student" && (lead || visibleIds.has(m.classId)));
+  const staff = members.filter((m) => STAFF_ROLES.includes(m.role));
+  const [students, invites, staffSeen, battles] = await Promise.all([
+    loadStudentSummaries(studentMembers),
+    listInvites(membership.collegeId),
+    lead ? lastSeenByUid(staff.map((m) => m.uid)) : Promise.resolve({}),
+    lead ? recentClassBattles(membership.collegeId) : Promise.resolve([]),
+  ]);
+  const classSize = (id) => students.filter((st) => st.classId === id).length;
+  const visibleHomework = homework.filter((h) => visibleIds.has(h.classId)).slice(0, HOMEWORK_SHOWN);
 
   const payload = {
     role: membership.role,
@@ -599,29 +881,38 @@ async function dashboard(caller, membership) {
     college: { name: college.name, city: college.city, status: collegeStatus(college), statusNote: college.statusNote || "" },
     classes: visibleClasses.map((c) => ({
       id: c.id, name: c.name, exam: c.exam, teacherUid: c.teacherUid || null, teacherName: c.teacherName || null,
-      joinCode: c.joinCode, focusHours: c.focusHours || null, summary: summarizeGroup(students.filter((s) => s.classId === c.id)),
+      joinCode: c.joinCode, focusHours: c.focusHours || null, summary: summarizeGroup(students.filter((st) => st.classId === c.id)),
     })),
     students,
     invites: invites
       .filter((i) => visibleIds.has(i.classId))
       .map(({ key, classId, name, rollNo, phone, email, createdAt }) => ({ key, classId, name, rollNo, contact: phone || email, createdAt })),
     announcements: announcements
-      .filter((a) => isAdmin || !a.classId || visibleIds.has(a.classId))
+      .filter((a) => lead || !a.classId || visibleIds.has(a.classId))
       .slice(0, ANNOUNCEMENTS_SHOWN)
-      .map((a) => ({ ...a, canDelete: isAdmin || a.authorUid === caller.uid })),
+      .map((a) => ({ ...a, canDelete: lead || a.authorUid === caller.uid })),
+    homework: visibleHomework.map((h) => homeworkSummary(h.id, h, classSize(h.classId))),
   };
 
-  if (isAdmin) {
-    payload.college.teacherCode = college.teacherCode;
-    payload.unassignedStudents = students.filter((s) => !s.classId || !visibleIds.has(s.classId)).length;
-    payload.teachers = members
-      .filter((m) => m.role === "teacher" || m.role === "admin")
-      .map((m) => ({
-        uid: m.uid, name: m.name, email: m.email || null, role: m.role,
-        classes: classes.filter((c) => c.teacherUid === m.uid).map((c) => c.name),
-      }));
+  if (lead) {
+    if (membership.role === "admin") payload.college.teacherCode = college.teacherCode;
+    payload.unassignedStudents = students.filter((st) => !st.classId || !visibleIds.has(st.classId)).length;
+    payload.teachers = teacherActivity(staff, {
+      classes, students, announcements, battles, homework, lastSeen: staffSeen,
+    });
   }
   return payload;
+}
+
+// Classroom battles this college ran (for the principal's teacher-activity report).
+async function recentClassBattles(collegeId) {
+  try {
+    const snap = await adminDb.collection("battles").where("collegeId", "==", collegeId).limit(500).get();
+    return snap.docs.map((d) => ({ host: d.data().host, createdAt: d.data().createdAt || 0 }));
+  } catch (e) {
+    console.warn("college battles lookup failed:", e.message);
+    return [];
+  }
 }
 
 // ---- focus mode ------------------------------------------------------------
@@ -755,7 +1046,7 @@ async function focusEnd(caller, membership, body) {
 
 // Teacher / admin: one day's focus sessions for a class, with every student listed.
 async function focusReport(caller, membership, body) {
-  requireRole(membership, "admin", "teacher");
+  requireStaff(membership);
   const { ref, data: cls } = await getManagedClass(caller, membership, body.classId);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.day || "")) ? body.day : istParts().day;
   const [sessionsSnap, membersSnap] = await Promise.all([
@@ -814,12 +1105,13 @@ const OPEN_ACTIONS = {
 
 const MEMBER_ACTIONS = {
   dashboard, leave, createClass, updateClass, deleteClass, regenerateCode,
-  addStudents, cancelInvite, updateStudent, removeMember, addTeacher, postAnnouncement, deleteAnnouncement,
+  addStudents, cancelInvite, updateStudent, removeMember, bulkStudents, addTeacher, setRole, postAnnouncement, deleteAnnouncement,
   focusStart, focusAway, focusBeat, focusEnd, focusReport,
+  homeworkOptions, createHomework, homeworkDetail, deleteHomework, homeworkGet, submitHomework,
 };
 
 // Staff actions still allowed while a college is suspended.
-const READ_ONLY_ACTIONS = new Set(["dashboard", "leave", "focusReport"]);
+const READ_ONLY_ACTIONS = new Set(["dashboard", "leave", "focusReport", "homeworkDetail", "homeworkOptions"]);
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });

@@ -14,6 +14,17 @@ export function BrandLogo({ size = 22, badge = "STAFF" }) {
   );
 }
 
+// "Admin" / "Principal" chip next to a staff member's name (teachers get none).
+export function RoleBadge({ role, style }) {
+  if (role !== "admin" && role !== "principal") return null;
+  const admin = role === "admin";
+  return (
+    <span style={{ fontSize: 10.5, fontWeight: 700, color: admin ? "#A15C07" : "#1F5FA8", background: admin ? "#FFF3DD" : "#E6F0FB", borderRadius: 999, padding: "1px 7px", whiteSpace: "nowrap", ...style }}>
+      {admin ? "Admin" : "Principal"}
+    </span>
+  );
+}
+
 export function Button({ children, onClick, variant = "primary", disabled, small, type = "button", style }) {
   const styles = {
     primary: { background: INK, color: "#FFFFFF", border: `1px solid ${INK}` },

@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { dailyTrend, subjectBreakdown, activityFeed, testsSince } from "../../lib/collegeStats.js";
 import { INK, INK_SOFT, TEXT, MUTED, BORDER, PAPER, BAR, panel, timeAgo } from "./theme.js";
-import { StatusTag, Button } from "./ui.jsx";
+import { StatusTag, Button, RoleBadge } from "./ui.jsx";
 
 // Cards for the staff Overview page. Everything is computed from the dashboard payload
 // (lib/collegeStats.js helpers) — no extra API calls.
@@ -90,7 +90,7 @@ export function StatCards({ summary, students }) {
     { icon: BarChart3, tint: "violet", label: "Avg score", value: summary.avgScorePct === null ? "—" : `${summary.avgScorePct}%`, hint: "Last 10 tests" },
     { icon: HelpCircle, tint: "red", label: "Doubts", value: summary.doubts.toLocaleString("en-IN"), hint: "Asked, all time" },
     { icon: FileText, tint: "amber", label: "Tests taken", value: summary.tests.toLocaleString("en-IN"), hint: `${weekTests} this week` },
-    { icon: Clock3, tint: "blue", label: "Study hours", value: Math.round(summary.studyMinutes / 60).toLocaleString("en-IN"), hint: "Study With Me" },
+    { icon: Clock3, tint: "blue", label: "Study hours", value: Math.round(summary.studyMinutes / 60).toLocaleString("en-IN"), hint: "Timed study sessions" },
   ];
   const oneLine = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
   return (
@@ -435,7 +435,7 @@ export function TeacherOverviewCard({ teachers, onViewAll }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: TEXT, display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
-                {t.role === "admin" && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#A15C07", background: "#FFF3DD", borderRadius: 999, padding: "1px 7px" }}>Admin</span>}
+                <RoleBadge role={t.role} />
               </div>
               <div style={{ fontSize: 12, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.email || "—"}</div>
               <div style={{ fontSize: 12, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.classes.length ? t.classes.join(", ") : "No classes yet"}</div>
