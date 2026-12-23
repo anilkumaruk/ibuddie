@@ -1,14 +1,13 @@
-import { FieldPath, FieldValue } from "firebase-admin/firestore";
-import { adminDb } from "../../lib/firebaseadmin.js";
-import { BANK_COLLECTIONS, STATUSES, STATUS, EXAMS, EXAM_SUBJECTS, indexDocId, findChapter, cleanQuestion, cleanTopicChapter } from "../../lib/bank.js";
-import { writeIndex } from "../../lib/bankStore.js";
-import { HttpError, requireId, countWhere, str } from "./shared.js";
+import { BANK_COLLECTIONS, STATUSES, STATUS, EXAMS, EXAM_SUBJECTS, findChapter, cleanQuestion, cleanTopicChapter } from "../../lib/bank.js";
+import { bankStore } from "../../lib/bankR2.js";
+import { HttpError, requireId, str } from "./shared.js";
 import { logAdmin } from "./log.js";
 
 // Content bank page (AI_COST_PLAN_SPEC.md §6.4): spot-check and edit the pre-generated
 // questions, PYQ solutions and important topics. "needsReview" items — where the two models
 // disagreed — are hidden from students until someone here sets them to verified (or fixes and
-// verifies them). Setting a question's status also adds it to / removes it from bankIndex.
+// verifies them). Setting a question's status also adds it to / removes it from the index.
+// Everything lives in the content bank's own R2 bucket (lib/bankStore.js).
 
 const PAGE = 25;
 const MAX_ADD = 50; // questions per "Add questions" save
@@ -46,9 +45,9 @@ export const BANK_ACTIONS = {
   async "bank-chapter-counts"({ exam, subject }) {
     if (!EXAMS.includes(exam)) throw new HttpError(400, "Unknown exam.");
     const subj = str(subject, 40);
-    const snap = await adminDb.collection("bankIndex").doc(indexDocId(exam, subj)).get();
+    const index = await bankStore.getIndex(exam, subj, { fresh: true });
     const chapters = { "1st": {}, "2nd": {} };
-    for (const c of Object.values(snap.exists ? snap.data().chapters || {} : {})) {
+    for (const c of Object.values(index?.chapters || {})) {
       if (c?.puc && c.chapter && chapters[c.puc]) chapters[c.puc][c.chapter] = (c.ids || []).length;
     }
     return { chapters };
@@ -78,60 +77,59 @@ export const BANK_ACTIONS = {
     const now = Date.now();
     const by = admin.email || admin.uid;
     const items = examList.flatMap((exam) => cleaned.map((q) => ({
+      collection: "questionBank",
       id: `a-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
       data: { ...q, exam, subject: subj, puc: ch.puc, chapter: ch.chapter, chKey: ch.chKey, status: STATUS.VERIFIED, source: "admin", createdBy: by, createdAt: now, reviewedBy: by, reviewedAt: now },
     })));
-    // Firestore batches hold 500 writes; each question is 2 (the doc and its index entry).
-    for (let i = 0; i < items.length; i += 200) {
-      const batch = adminDb.batch();
-      for (const it of items.slice(i, i + 200)) {
-        batch.set(adminDb.collection("questionBank").doc(it.id), it.data);
-        writeIndex(batch, adminDb, FieldValue, it.id, it.data);
-      }
-      await batch.commit();
-    }
+    await bankStore.writeDocs(items);
     await logAdmin(admin, "bank-add", `${subj} · ${ch.puc} PUC · ${ch.chapter}`, { exams: examList, questions: cleaned.length });
     return { added: items.length };
   },
 
   async "bank-summary"() {
-    const counts = {};
-    await Promise.all(BANK_COLLECTIONS.flatMap((c) => STATUSES.map(async (s) => {
-      const n = await countWhere(adminDb.collection(c).where("status", "==", s)).catch(() => null);
-      (counts[c] = counts[c] || {})[s] = n;
-    })));
+    const counts = Object.fromEntries(BANK_COLLECTIONS.map((c) => [c, Object.fromEntries(STATUSES.map((s) => [s, 0]))]));
+    const cat = await bankStore.catalog({ fresh: true });
+    for (const [g, s] of Object.entries(cat.shards || {})) {
+      const c = g.split("/")[0];
+      if (!counts[c]) continue;
+      for (const st of STATUSES) counts[c][st] += s.counts?.[st] || 0;
+    }
     return { counts };
   },
 
   async "bank-list"({ collection, status, exam, subject, after }) {
     const c = requireCollection(collection);
-    let q = adminDb.collection(c).where("status", "==", requireStatus(status));
-    if (exam && c !== "pyqSolutions") {
-      if (!EXAMS.includes(exam)) throw new HttpError(400, "Unknown exam.");
-      q = q.where("exam", "==", exam);
+    const st = requireStatus(status);
+    if (exam && !EXAMS.includes(exam)) throw new HttpError(400, "Unknown exam.");
+    const filter = c === "pyqSolutions" ? { status: st } : { status: st, exam: exam || undefined, subject: subject ? str(subject, 40) : undefined };
+    // Cursor: "<shard>|<id>" of the last item shown.
+    const [afterShard, afterId] = after ? String(after).split("|") : ["", ""];
+    const items = [];
+    let more = false;
+    for (const s of await bankStore.shardsOf(c, { ...filter, fresh: true })) {
+      if (afterShard && s.shard < afterShard) continue;
+      const docs = await bankStore.readShard(c, s.shard, { fresh: true });
+      const ids = Object.keys(docs).filter((id) => docs[id].status === st && (s.shard !== afterShard || id > afterId)).sort();
+      for (const id of ids) {
+        if (items.length === PAGE) { more = true; break; }
+        items.push({ id, shard: s.shard, ...docs[id] });
+      }
+      if (more) break;
     }
-    if (subject && c !== "pyqSolutions") q = q.where("subject", "==", str(subject, 40));
-    q = q.orderBy(FieldPath.documentId()).limit(PAGE + 1);
-    if (after) q = q.startAfter(requireId(after, "after"));
-    const snap = await q.get();
-    const items = snap.docs.slice(0, PAGE).map((d) => ({ id: d.id, ...d.data() }));
-    return { items, next: snap.docs.length > PAGE ? items.at(-1).id : null };
+    const last = items.at(-1);
+    return { items, next: more && last ? `${last.shard}|${last.id}` : null };
   },
 
   // { collection, id, item?, status } — item edits the content; status moves it.
-  async "bank-save"({ collection, id, item, status }, admin) {
+  async "bank-save"({ collection, id, shard, item, status }, admin) {
     const c = requireCollection(collection);
     const docId = requireId(id);
+    const sh = requireId(shard, "shard");
     const newStatus = requireStatus(status);
-    const ref = adminDb.collection(c).doc(docId);
-    await adminDb.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) throw new HttpError(404, "That item is gone.");
-      const fields = item ? editedFields(c, item) : {};
-      const next = { ...snap.data(), ...fields, status: newStatus };
-      tx.set(ref, { ...fields, status: newStatus, reviewedBy: admin.email || admin.uid, reviewedAt: Date.now() }, { merge: true });
-      if (c === "questionBank") writeIndex(tx, adminDb, FieldValue, docId, next);
-    });
+    const docs = await bankStore.readShard(c, sh, { fresh: true });
+    if (!docs[docId]) throw new HttpError(404, "That item is gone.");
+    const fields = item ? editedFields(c, item) : {};
+    await bankStore.writeDocs([{ collection: c, shard: sh, id: docId, merge: true, data: { ...docs[docId], ...fields, status: newStatus, reviewedBy: admin.email || admin.uid, reviewedAt: Date.now() } }]);
     await logAdmin(admin, "bank-save", `${c}/${docId}`, { status: newStatus, edited: Boolean(item) });
     return { ok: true };
   },

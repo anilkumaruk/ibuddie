@@ -1,4 +1,5 @@
 import { adminDb } from "../../lib/firebaseadmin.js";
+import { bankStore } from "../../lib/bankR2.js";
 import { liveNotices } from "../../lib/adminOps.js";
 import { mergePlans } from "../../lib/plans.js";
 import { publicSeason } from "../../lib/seasonPass.js";
@@ -19,11 +20,8 @@ const LOADERS = {
   async topics(q) {
     const exam = String(q.exam || ""), subject = String(q.subject || "").slice(0, 40), puc = String(q.puc || "");
     if (!EXAMS.includes(exam) || !PUCS.includes(puc) || !subject) return { chapters: [] };
-    // Equality filters only, so Firestore's single-field indexes serve it (no composite index).
-    const snap = await adminDb.collection("importantTopics")
-      .where("exam", "==", exam).where("subject", "==", subject).where("puc", "==", puc).where("status", "==", STATUS.VERIFIED)
-      .limit(40).get();
-    const chapters = snap.docs.map((d) => d.data())
+    const docs = await bankStore.readShard("importantTopics", `${exam}_${subject}`);
+    const chapters = Object.values(docs).filter((d) => d.puc === puc && d.status === STATUS.VERIFIED)
       .sort((a, b) => (b.weightRank || 0) - (a.weightRank || 0) || String(a.chKey).localeCompare(String(b.chKey)))
       .map(({ chapter, weightage, topics }) => ({ chapter, weightage, topics }));
     return { chapters };
@@ -31,8 +29,8 @@ const LOADERS = {
   async pyqSolutions(q) {
     const paper = String(q.paper || "");
     if (!Object.hasOwn(STORED_PYQ_PAPERS, paper)) return { solutions: {} };
-    const snap = await adminDb.collection("pyqSolutions").where("paper", "==", paper).where("status", "==", STATUS.VERIFIED).limit(300).get();
-    return { solutions: Object.fromEntries(snap.docs.map((d) => [d.data().index, d.data().solution]).filter(([, s]) => s)) };
+    const docs = await bankStore.readShard("pyqSolutions", paper);
+    return { solutions: Object.fromEntries(Object.values(docs).filter((d) => d.status === STATUS.VERIFIED && d.solution).map((d) => [d.index, d.solution])) };
   },
   async notices() {
     const snap = await adminDb.collection("notices").where("active", "==", true).limit(50).get();

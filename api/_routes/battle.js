@@ -4,11 +4,12 @@ import { adminAuth, adminDb } from "../../lib/firebaseadmin.js";
 import { activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey, monthKey } from "../../lib/usage.js";
-import { pickIds, indexDocId, publicQuestion, cleanQuestion, parseJsonArray, EXAM_SUBJECTS, STATUS } from "../../lib/bank.js";
+import { pickIds, publicQuestion, cleanQuestion, parseJsonArray, EXAM_SUBJECTS, STATUS } from "../../lib/bank.js";
 import { mockSystem, planBatches, batchPrompt, looksUnsure } from "../../lib/mockWriter.js";
 import { callModel } from "../../lib/ai/callModel.js";
 import { recordCost } from "../../lib/costs.js";
 import { readBoard } from "../../lib/battleBoard.js";
+import { bankStore } from "../../lib/bankR2.js";
 import {
   BATTLE_EXAMS, ONE_V_ONE, CLASS_COUNTS, CLASS_SECONDS, GRACE_MS, START_DELAY_MS, QUEUE_FRESH_MS, BOT_AFTER_MS,
   BOT_UID, BOT_NAME, CLASS_MAX_PLAYERS, newCode, normalizeBattleCode, judgeAnswer, battleDeadline, botPlan, botTotals,
@@ -95,16 +96,16 @@ function cleanExamSubject(body) {
 // ---------------------------------------------------------------- questions
 async function makeQuestions(exam, subject, count, uid) {
   const out = [];
-  const idx = await adminDb.collection("bankIndex").doc(indexDocId(exam, subject)).get();
-  if (idx.exists) {
-    const { ids } = pickIds(idx.data(), { count: count + 3 });
+  const idx = await bankStore.getIndex(exam, subject).catch(() => null);
+  if (idx) {
+    const { ids } = pickIds(idx, { count: count + 3 });
     if (ids.length) {
-      const snaps = await adminDb.getAll(...ids.map((id) => adminDb.collection("questionBank").doc(id)));
-      for (const s of snaps) {
+      const docs = await bankStore.getQuestions(exam, subject, ids, idx).catch(() => []);
+      for (const d of docs) {
         if (out.length >= count) break;
-        if (s.exists && s.data().status === STATUS.VERIFIED) {
-          const p = publicQuestion(s.id, s.data());
-          out.push({ question: p.question, options: p.options, correctIndex: s.data().correctIndex, explanation: s.data().explanation || "" });
+        if (d.status === STATUS.VERIFIED) {
+          const p = publicQuestion(d.id, d);
+          out.push({ question: p.question, options: p.options, correctIndex: d.correctIndex, explanation: d.explanation || "" });
         }
       }
     }
