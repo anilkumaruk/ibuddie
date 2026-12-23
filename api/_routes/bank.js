@@ -9,7 +9,13 @@
 //   POST /api/bank { action: "save", exam, subject, chapter?, questions }
 //        Server-to-server only (X-Usage-Key): a live mock's questions go into the bank as
 //        "unchecked" (spec §4 "save generated questions into the bank too"); the script's
-//        check step cross-checks them before any student sees one.
+//        check step cross-checks them before any student sees one. A question with
+//        basedOn { paper, index } is a "twin" from /api/pyq (PYQ By chapter); at most
+//        TWIN_CAP are kept per real question.
+//   POST /api/bank { action: "twins", exam, subject, chapter, puc?, basedOn: [{ paper, index }] }
+//        → 200 { twins: [question + basedOn] }  verified twins this student hasn't seen, at most
+//        one per real question; the app writes new ones (/api/pyq) only for the rest. Like
+//        /api/pyq twins, these don't count against the daily bank allowance.
 //
 // Per mock: the exam+subject index and the picked chapters' files from the content-bank R2
 // (lib/bankR2.js), then bankSeen + users in a Firestore transaction.
@@ -21,9 +27,10 @@ import { usageKeyValid } from "../../lib/usageKey.js";
 import { mergePlans, planById, activePlanId } from "../../lib/plans.js";
 import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
+import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 import {
   findChapter, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
-  STATUS, MISC_KEY,
+  pickTwins, twinRoom, refKey, STATUS, MISC_KEY,
 } from "../../lib/bank.js";
 
 const MIN_SERVE = 5; // fewer verified questions than this → let the app generate instead
@@ -47,6 +54,31 @@ function parseBody(body) {
 }
 
 const text = (v, max = 120) => String(v ?? "").trim().slice(0, max);
+const MAX_TWIN_REFS = 4;
+
+// A real stored past-paper question, or null.
+function realRef(b) {
+  const paper = String(b?.paper || "");
+  const index = Number(b?.index);
+  return Number.isInteger(index) && STORED_PYQ_PAPERS[paper]?.[index] ? { paper, index } : null;
+}
+
+async function twins(who, body) {
+  const exam = text(body.exam, 20);
+  const subject = text(body.subject, 40);
+  const ch = findChapter(subject, text(body.chapter, 200), body.puc === "1st" || body.puc === "2nd" ? body.puc : undefined);
+  const refs = (Array.isArray(body.basedOn) ? body.basedOn : []).slice(0, MAX_TWIN_REFS).map(realRef).filter(Boolean);
+  if (!exam || !ch || !refs.length) return { status: 200, body: { twins: [] } };
+  const docs = await bankStore.readShard("questionBank", `${exam}_${subject}_${ch.chKey}`);
+  const sKey = seenKey(exam, subject);
+  const seenRef = adminDb.collection("bankSeen").doc(who.uid);
+  return adminDb.runTransaction(async (tx) => {
+    const seenDoc = (await tx.get(seenRef)).data() || {};
+    const picked = pickTwins(docs, refs, seenDoc.seen?.[sKey] || []);
+    if (picked.length) tx.set(seenRef, { seen: { [sKey]: addSeen(seenDoc.seen?.[sKey] || [], picked.map((d) => d.id)) }, updatedAt: Date.now() }, { merge: true });
+    return { status: 200, body: { twins: picked.map((d) => ({ ...publicQuestion(d.id, d), basedOn: { paper: d.basedOn.paper, index: d.basedOn.index } })) } };
+  });
+}
 
 async function serve(who, body) {
   const exam = text(body.exam, 20);
@@ -99,13 +131,33 @@ async function save(body) {
   const subject = text(body.subject, 40);
   if (!exam || !subject) return { status: 400, body: { error: "exam and subject are required" } };
   const ch = body.chapter ? findChapter(subject, text(body.chapter, 200)) : null;
-  const list = (Array.isArray(body.questions) ? body.questions : []).slice(0, MAX_SAVE).map(cleanQuestion).filter(Boolean);
+  const raw = (Array.isArray(body.questions) ? body.questions : []).slice(0, MAX_SAVE);
+  let list = raw.map((r) => {
+    const q = cleanQuestion(r);
+    return q && { q, ref: ch ? realRef(r.basedOn) : null };
+  }).filter(Boolean);
   if (!list.length) return { status: 200, body: { saved: 0 } };
+  const chKey = ch?.chKey || MISC_KEY;
+  // Twins: keep at most TWIN_CAP per real question, so the check step's cost stays bounded.
+  if (list.some((x) => x.ref)) {
+    const docs = await bankStore.readShard("questionBank", `${exam}_${subject}_${chKey}`, { fresh: true });
+    const room = new Map();
+    list = list.filter(({ ref }) => {
+      if (!ref) return true;
+      const k = refKey(ref);
+      if (!room.has(k)) room.set(k, twinRoom(docs, ref));
+      if (room.get(k) <= 0) return false;
+      room.set(k, room.get(k) - 1);
+      return true;
+    });
+    if (!list.length) return { status: 200, body: { saved: 0 } };
+  }
   const now = Date.now();
+  const rand = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
   // Unchecked questions aren't in the index yet; the script's check step adds verified ones.
-  await bankStore.writeDocs(list.map((q) => ({
+  await bankStore.writeDocs(list.map(({ q, ref }) => ({
     collection: "questionBank",
-    id: `l-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
+    id: ref ? `tw-${rand()}` : `l-${rand()}`,
     data: {
       ...q,
       difficulty: q.difficulty || "Medium",
@@ -113,9 +165,10 @@ async function save(body) {
       subject,
       puc: ch?.puc || null,
       chapter: ch?.chapter || null,
-      chKey: ch?.chKey || MISC_KEY,
+      chKey,
       status: STATUS.UNCHECKED,
-      source: "live",
+      source: ref ? "twin" : "live",
+      ...(ref ? { basedOn: ref } : {}),
       createdAt: now,
     },
   })));
@@ -133,7 +186,7 @@ export default async function handler(req, res) {
       const r = await save(body);
       return res.status(r.status).json(r.body);
     }
-    if (body.action !== "mock") return res.status(400).json({ error: "unknown_action" });
+    if (body.action !== "mock" && body.action !== "twins") return res.status(400).json({ error: "unknown_action" });
 
     const token = readBearerToken(req.headers.authorization);
     if (!token) return res.status(401).json({ error: "auth_required" });
@@ -143,7 +196,8 @@ export default async function handler(req, res) {
     } catch {
       return res.status(401).json({ error: "auth_required" });
     }
-    const r = await serve({ uid: decoded.uid, guest: isAnonymousToken(decoded) }, body);
+    const who = { uid: decoded.uid, guest: isAnonymousToken(decoded) };
+    const r = body.action === "twins" ? await twins(who, body) : await serve(who, body);
     return res.status(r.status).json(r.body);
   } catch (e) {
     console.error("Bank: failed:", e.message);

@@ -5,6 +5,8 @@ import { Button, ErrorNote, Modal, Field } from "../college/ui.jsx";
 import { callAdmin } from "./api.js";
 import { useAdminData, PageHeader, Tabs, Pill, Empty, Alert, num } from "./kit.jsx";
 import AddQuestions from "./AddQuestions.jsx";
+import { STORED_PYQ_PAPERS } from "../data/pyqPapers.js";
+import { paperLabel } from "../data/pyqChapters.js";
 
 // Content bank (AI_COST_PLAN_SPEC.md §6.4): the pre-generated questions, PYQ solutions and
 // important topics. Items the two models disagreed on ("Needs review") open first; students
@@ -43,10 +45,22 @@ function Options({ options, correct, checker, paperKey }) {
   );
 }
 
+// The real past-paper question a twin was modelled on, to compare while reviewing.
+function BasedOn({ ref_ }) {
+  const real = STORED_PYQ_PAPERS[ref_.paper]?.[ref_.index];
+  return (
+    <details style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>
+      <summary style={{ cursor: "pointer" }}>Based on {paperLabel(ref_.paper, ref_.index)}</summary>
+      {real ? <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{real.question}{"\n"}{(real.options || []).map((o, i) => `${"ABCD"[i]}. ${o}`).join("\n")}</div> : <div style={{ marginTop: 6 }}>That paper isn't stored any more.</div>}
+    </details>
+  );
+}
+
 function ItemBody({ collection, item }) {
   if (collection === "questionBank") {
     return (
       <>
+        {item.basedOn && <BasedOn ref_={item.basedOn} />}
         <div style={{ fontSize: 14, color: TEXT, whiteSpace: "pre-wrap" }}>{item.question}</div>
         <Options options={item.options || []} correct={item.correctIndex} checker={item.check?.answer} />
         {item.explanation && <div style={{ fontSize: 12.5, color: MUTED, whiteSpace: "pre-wrap" }}>{item.explanation}</div>}
@@ -235,6 +249,7 @@ export default function ContentBank() {
                 <div style={{ fontSize: 12, color: MUTED }}>{heading(collection, item)}</div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                   {item.source === "live" && <Pill tone="gold">from a live mock</Pill>}
+                  {item.source === "twin" && <Pill tone="ink">AI twin of a past-paper question</Pill>}
                   {item.source === "admin" && <Pill tone="green">added by {item.createdBy || "the team"}</Pill>}
                   {item.reviewedBy && <Pill>reviewed by {item.reviewedBy}</Pill>}
                   <code style={{ fontSize: 11 }}>{item.id}</code>

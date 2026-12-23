@@ -1,5 +1,5 @@
 import { callModel } from "../lib/ai/callModel.js";
-import { gate, busy } from "../lib/ai/gate.js";
+import { gate, busy, reportToServer } from "../lib/ai/gate.js";
 import { UNMETERED } from "../lib/usage.js";
 import { STORED_PYQ_PAPERS } from "../src/data/pyqPapers.js";
 
@@ -95,6 +95,8 @@ Critical formatting rules: output must be strictly valid JSON. Never use a doubl
     if (based.length) {
       // Same order as asked; label each with the real question it's modelled on.
       questions = questions.slice(0, based.length).map((q, i) => ({ ...q, basedOn: { paper: based[i].paper, index: based[i].index } }));
+      // Keep them in the content bank as "unchecked"; once checked they're reused for free.
+      if (chapter) reportToServer(req, "bank", { action: "save", exam, subject, chapter, questions }, context);
     }
 
     await g.commit();
