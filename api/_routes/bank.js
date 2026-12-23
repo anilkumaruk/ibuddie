@@ -29,7 +29,7 @@ import { trustedSubscriptions } from "../../lib/collegeLicense.js";
 import { dayKey } from "../../lib/usage.js";
 import { recordActivity, recordLimitHit } from "../../lib/activity.js";
 import { FieldValue } from "firebase-admin/firestore";
-import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
+import { realQuestion } from "../../lib/pyqQuestionStore.js";
 import {
   findChapter, seenKey, pickIds, addSeen, bankAllowance, publicQuestion, cleanQuestion,
   pickTwins, twinRoom, refKey, STATUS, MISC_KEY,
@@ -58,18 +58,18 @@ function parseBody(body) {
 const text = (v, max = 120) => String(v ?? "").trim().slice(0, max);
 const MAX_TWIN_REFS = 4;
 
-// A real stored past-paper question, or null.
-function realRef(b) {
+// A real stored past-paper question (app bundle or bank), or null.
+async function realRef(b) {
   const paper = String(b?.paper || "");
   const index = Number(b?.index);
-  return Number.isInteger(index) && STORED_PYQ_PAPERS[paper]?.[index] ? { paper, index } : null;
+  return (await realQuestion(paper, index).catch(() => null)) ? { paper, index } : null;
 }
 
 async function twins(who, body) {
   const exam = text(body.exam, 20);
   const subject = text(body.subject, 40);
   const ch = findChapter(subject, text(body.chapter, 200), body.puc === "1st" || body.puc === "2nd" ? body.puc : undefined);
-  const refs = (Array.isArray(body.basedOn) ? body.basedOn : []).slice(0, MAX_TWIN_REFS).map(realRef).filter(Boolean);
+  const refs = (await Promise.all((Array.isArray(body.basedOn) ? body.basedOn : []).slice(0, MAX_TWIN_REFS).map(realRef))).filter(Boolean);
   if (!exam || !ch || !refs.length) return { status: 200, body: { twins: [] } };
   const docs = await bankStore.readShard("questionBank", `${exam}_${subject}_${ch.chKey}`);
   const sKey = seenKey(exam, subject);
@@ -137,10 +137,10 @@ async function save(body) {
   if (!exam || !subject) return { status: 400, body: { error: "exam and subject are required" } };
   const ch = body.chapter ? findChapter(subject, text(body.chapter, 200)) : null;
   const raw = (Array.isArray(body.questions) ? body.questions : []).slice(0, MAX_SAVE);
-  let list = raw.map((r) => {
+  let list = (await Promise.all(raw.map(async (r) => {
     const q = cleanQuestion(r);
-    return q && { q, ref: ch ? realRef(r.basedOn) : null };
-  }).filter(Boolean);
+    return q && { q, ref: ch ? await realRef(r.basedOn) : null };
+  }))).filter(Boolean);
   if (!list.length) return { status: 200, body: { saved: 0 } };
   const chKey = ch?.chKey || MISC_KEY;
   // Twins: keep at most TWIN_CAP per real question, so the check step's cost stays bounded.

@@ -1,7 +1,7 @@
 import { callModel } from "../lib/ai/callModel.js";
 import { gate, busy, reportToServer } from "../lib/ai/gate.js";
 import { UNMETERED } from "../lib/usage.js";
-import { STORED_PYQ_PAPERS } from "../src/data/pyqPapers.js";
+import { realQuestion } from "../lib/pyqQuestionStore.js";
 
 export const config = { runtime: "edge" };
 
@@ -37,11 +37,13 @@ export default async function handler(req, context) {
   const { subject, exam, puc, chapter, year, basedOn } = await req.json();
   // "Twins": one new question for each real past-paper question named here (looked up on the
   // server, so the prompt only ever holds our stored papers).
-  const based = (Array.isArray(basedOn) ? basedOn : [])
+  const based = (await Promise.all((Array.isArray(basedOn) ? basedOn : [])
     .slice(0, 4)
-    .map((b) => ({ paper: String(b?.paper || ""), index: Number(b?.index) }))
-    .filter((b) => Number.isInteger(b.index) && STORED_PYQ_PAPERS[b.paper]?.[b.index])
-    .map((b) => ({ ...b, q: STORED_PYQ_PAPERS[b.paper][b.index] }));
+    .map(async (b) => {
+      const paper = String(b?.paper || ""), index = Number(b?.index);
+      const q = await realQuestion(paper, index).catch(() => null);
+      return q && { paper, index, q };
+    }))).filter(Boolean);
   const pucLabel = puc === "1st" ? "1st PUC (Class 11 equivalent, Karnataka)" : "2nd PUC (Class 12 equivalent, Karnataka)";
 
   const scopeLine = chapter

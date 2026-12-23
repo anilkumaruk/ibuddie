@@ -1,4 +1,5 @@
 import { STORED_PYQ_PAPERS } from "./pyqPapers.js";
+import { setLabel } from "../../lib/pyqQuestions.js";
 
 // Which syllabus chapter each stored real question belongs to — one entry per question, same
 // order as STORED_PYQ_PAPERS[paperKey]. Names match PUC_SYLLABUS exactly (checked by
@@ -201,7 +202,7 @@ export function parsePaperKey(key) {
 export const paperLabel = (key, index) => {
   const p = parsePaperKey(key);
   if (!p) return "";
-  return `${p.exam} ${p.year} · Set ${p.set}${index == null ? "" : ` · Q${index + 1}`}`;
+  return `${p.exam} ${p.year} · ${setLabel(p.set)}${index == null ? "" : ` · Q${index + 1}`}`;
 };
 
 // Real stored questions on one chapter for this exam and subject, newest paper first. Each

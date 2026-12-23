@@ -10,7 +10,6 @@ import { langLabel } from "../../lib/pyqPdfs.js";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const YEARS = [2026, 2025, 2024, 2023, 2022];
-const SETS = ["50", "60", "70", "80"];
 const label = { fontFamily: T.font.mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: T.ink3 };
 
 function Back({ onClick, children = "Back" }) {
@@ -40,7 +39,7 @@ function Way({ icon: Icon, title, tag, tagTone, text, onClick }) {
 }
 
 export default function PyqBank(props) {
-  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, hasPaper = () => true, pdfCatalog = null, list, expanded, setExpanded, onAsk } = props;
+  const { isGeneral, subjects, onSubject, subjectLabel, exam, exams, onExam, step, setStep, browseMode, setBrowseMode, pucYear, setPucYear, chapters, onGenerate, selection, selectionType, setNumber, onSelectSet, hasPaper = () => true, pdfCatalog = null, paperSets = null, list, expanded, setExpanded, onAsk } = props;
 
   const header = (
     <div style={{ marginBottom: 14 }}>
@@ -93,8 +92,11 @@ export default function PyqBank(props) {
     const sets = step === "sets";
     const pdf = browseMode === "pdf";
     // Original PDFs: years and set codes come from the catalog (2023's codes look like "1E").
+    // Real questions: sets come from the bank's catalog plus the papers bundled in the app.
     const years = pdf && pdfCatalog ? [...new Set([...YEARS, ...Object.keys(pdfCatalog).map(Number)])].sort((a, b) => b - a) : YEARS;
-    const choices = sets ? (pdf ? Object.keys(pdfCatalog?.[selection]?.sets || {}) : SETS) : years;
+    const qSets = !pdf && sets && paperSets ? paperSets(selection) : {};
+    const choices = sets ? (pdf ? Object.keys(pdfCatalog?.[selection]?.sets || {}) : Object.keys(qSets)) : years;
+    const loading = pdf ? !pdfCatalog : !paperSets;
     const note = pdf && sets ? pdfCatalog?.[selection]?.note : null;
     body = (
       <>
@@ -103,10 +105,10 @@ export default function PyqBank(props) {
         <div style={{ fontSize: 18, fontWeight: 700, color: T.ink, margin: "0 0 4px" }}>{sets ? "Choose a set" : "Choose a year"}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginBottom: 14 }}>
           {sets
-            ? pdf ? `Opens that booklet's PDF in a new tab.${note ? ` ${selection}: ${note}.` : ""}` : "Each year comes as several booklets — pick the set code."
+            ? pdf ? `Opens that booklet's PDF in a new tab.${note ? ` ${selection}: ${note}.` : ""}` : "Questions that need a diagram are left out."
             : pdf ? "Opens the real, unprocessed paper." : "Real questions from that year's paper, where we have it."}
         </div>
-        {pdf && !pdfCatalog ? (
+        {loading ? (
           <div style={{ padding: 16, textAlign: "center" }}><Loader2 size={20} color={T.ink3} className="spin" /></div>
         ) : (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -114,7 +116,7 @@ export default function PyqBank(props) {
               const ready = sets ? hasPaper(selection, v) : hasPaper(String(v));
               return ready ? (
                 <Button key={v} variant="ghost" onClick={() => (sets ? onSelectSet(v) : onGenerate("year", String(v)))} style={{ minWidth: 88 }}>
-                  {sets ? (pdf ? pdfCatalog?.[selection]?.sets?.[v]?.label || `Set ${v}` : `Set ${v}`) : v}
+                  {sets ? (pdf ? pdfCatalog?.[selection]?.sets?.[v]?.label || `Set ${v}` : qSets[v] || `Set ${v}`) : v}
                 </Button>
               ) : (
                 <span key={v} aria-disabled="true" style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 88, minHeight: 44, padding: "4px 12px", borderRadius: 12, border: `1px dashed ${T.rule}`, background: T.sunk, color: T.ink3, cursor: "default" }}>
@@ -167,7 +169,8 @@ export default function PyqBank(props) {
       </div>
     );
   } else {
-    const where = selectionType === "chapter" ? selection : `${exam} ${selection}${setNumber ? ` · set ${setNumber}` : ""}`;
+    const setName = setNumber ? paperSets?.(selection)?.[setNumber] || `Set ${setNumber}` : "";
+    const where = selectionType === "chapter" ? selection : `${exam} ${selection}${setName ? ` · ${setName}` : ""}`;
     body = (
       <>
         <Back onClick={() => setStep(selectionType === "chapter" ? "chapters" : "years")}>Pick another</Back>
@@ -192,7 +195,7 @@ export default function PyqBank(props) {
                           : <Tag bg={T.sunk} fg={T.ink2}>{exam} pattern · Practice</Tag>}
                       </>
                     ) : (
-                      <Tag bg={T.greenSoft} fg={T.green}>{exam} {selection}{setNumber ? ` · Set ${setNumber}` : ""}</Tag>
+                      <Tag bg={T.greenSoft} fg={T.green}>{exam} {selection}{setName ? ` · ${setName}` : ""}{q.n ? ` · Q${q.n}` : ""}</Tag>
                     )}
                     <Tag subject={subjectLabel}>{subjectLabel}</Tag>
                     {q.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{q.difficulty}</Tag>}
@@ -214,7 +217,7 @@ export default function PyqBank(props) {
                     )}
                     <div style={{ background: T.paper, borderRadius: 10, padding: "10px 12px", borderLeft: `3px solid ${T.gold}` }}>
                       <div style={{ ...label, fontSize: 10, marginBottom: 6 }}>Step-by-step solution</div>
-                      <div style={{ fontSize: 13, lineHeight: "20px", color: T.ink, whiteSpace: "pre-wrap" }}>{q.solution}</div>
+                      <div style={{ fontSize: 13, lineHeight: "20px", color: q.solution ? T.ink : T.ink3, whiteSpace: "pre-wrap" }}>{q.solution || "Answer from the official key. Tap Ask iBuddie for the full working."}</div>
                     </div>
                   </div>
                 )}
