@@ -38,7 +38,14 @@ function isStudentPage(url) {
   return !url.pathname.startsWith("/admin") && !url.pathname.startsWith("/staff") && !url.pathname.startsWith("/api/");
 }
 
-// Fetch the current index.html, keep it and every file it loads, and drop old asset copies.
+// The /assets/ files a saved index.html names directly.
+function assetsIn(html) {
+  return [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => new URL(m[1], self.location.origin).href);
+}
+
+// Fetch the current index.html, keep every file it loads, then keep the page itself, and drop
+// old asset copies. The page is saved last: if Android stops the app halfway, the phone keeps
+// the previous complete copy instead of a page whose files are missing (a blank white screen).
 async function refreshShell(htmlResponse) {
   const res = htmlResponse || (await fetch("/", { cache: "no-store" }));
   if (!res.ok) return;
@@ -46,15 +53,12 @@ async function refreshShell(htmlResponse) {
   const cache = await caches.open(SHELL);
   const old = await cache.match("/", { ignoreVary: true });
   const isNewDeploy = !old || (await old.text()) !== html;
-  await cache.put("/", res);
   await Promise.all(BRAND.map(async (u) => {
     if (await cache.match(u, { ignoreVary: true })) return;
     const r = await fetch(u).catch(() => null);
     if (r?.ok) await cache.put(u, r);
   }));
-  const wanted = new Set(
-    [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => new URL(m[1], self.location.origin).href)
-  );
+  const wanted = new Set(assetsIn(html));
   // Keep every named file, then the chunks those scripts import (e.g. "./ui-1a2b.js",
   // including lazy ones), following imports until nothing new turns up.
   const queue = [...wanted];
@@ -63,7 +67,7 @@ async function refreshShell(htmlResponse) {
     let r = await cache.match(u, { ignoreVary: true });
     if (!r) {
       const fresh = await fetch(u);
-      if (!fresh.ok) continue;
+      if (!fresh.ok) throw new Error(`Couldn't keep ${u}`); // leave the previous copy in place
       await cache.put(u, fresh.clone());
       r = fresh;
     }
@@ -74,6 +78,7 @@ async function refreshShell(htmlResponse) {
       if (!wanted.has(dep)) { wanted.add(dep); queue.push(dep); }
     }
   }
+  await cache.put("/", res);
   // After a new deploy, drop asset copies the new index.html doesn't name. That also drops
   // the current deploy's lazy chunks, which are simply kept again the next time they're used.
   if (isNewDeploy) {
@@ -81,6 +86,19 @@ async function refreshShell(htmlResponse) {
       if (new URL(req.url).pathname.startsWith("/assets/") && !wanted.has(req.url)) await cache.delete(req);
     }
   }
+}
+
+// The saved app page, only if every file it loads is saved too. A page with missing files
+// would open as a blank white screen, so the offline page is shown instead.
+async function savedShell() {
+  const cache = await caches.open(SHELL);
+  const page = await cache.match("/", { ignoreVary: true });
+  if (!page) return null;
+  const html = await page.clone().text();
+  for (const u of assetsIn(html)) {
+    if (!(await cache.match(u, { ignoreVary: true }))) return null;
+  }
+  return page;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -100,7 +118,7 @@ self.addEventListener("fetch", (event) => {
           if (res.ok) event.waitUntil(refreshShell(res.clone()).catch(() => {}));
           return res;
         })
-        .catch(async () => (await caches.match("/", { cacheName: SHELL, ignoreVary: true })) || caches.match("/offline.html"))
+        .catch(async () => (await savedShell()) || caches.match("/offline.html"))
     );
     return;
   }

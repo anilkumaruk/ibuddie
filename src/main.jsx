@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, Component } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { signOut, onAuthStateChanged } from "firebase/auth";
@@ -183,13 +183,43 @@ function Root() {
     : <VisitorHome loginMode={loginMode} onLogin={signIn} />;
 }
 
+// If any screen crashes while drawing, React removes the whole page, which leaves a blank white
+// screen. This catches that and shows the iBuddie screen with a Reload button instead, plus a
+// short line of the error so a student's screenshot tells us what broke.
+class CrashScreen extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error, info) { console.error("App crashed:", error, info?.componentStack); }
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const detail = String(error?.message || error).slice(0, 160);
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, boxSizing: "border-box", textAlign: "center", background: `linear-gradient(135deg, ${T.brand.maroonDeep}, ${T.brand.maroonBright})`, color: T.brand.cream, fontFamily: "system-ui, sans-serif" }}>
+        <BrandIcon size={80} />
+        <div style={{ fontSize: 18, fontWeight: 700 }}>{offline ? "You're offline" : "Something went wrong"}</div>
+        <div style={{ fontSize: 14, maxWidth: 320, opacity: 0.9 }}>
+          {offline ? "This part of iBuddie needs the internet. Connect and try again." : "Please reload iBuddie. If it keeps happening, send us a screenshot of this screen."}
+        </div>
+        <button onClick={() => window.location.reload()} style={{ height: 44, padding: "0 24px", border: "none", borderRadius: 12, background: T.brand.gold, color: T.brand.maroonDeep, fontWeight: 700, fontSize: 15 }}>
+          Reload
+        </button>
+        <div style={{ fontSize: 11, opacity: 0.6, maxWidth: 320, wordBreak: "break-word" }}>{detail}</div>
+      </div>
+    );
+  }
+}
+
 // App.jsx owns the actual module -> URL mapping (see VIEW_TO_PATH/SEGMENT_TO_VIEW there) and
 // derives its `view` state from useLocation() directly, rather than matching against a
 // <Routes> tree — the whole app (sidebar, header, every module) already lives in one
 // component keyed off a single `view` string, so BrowserRouter only needs to supply router
 // context (history, location) for that existing switch to read from.
 createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
-    <Root />
-  </BrowserRouter>
+  <CrashScreen>
+    <BrowserRouter>
+      <Root />
+    </BrowserRouter>
+  </CrashScreen>
 );
