@@ -380,7 +380,7 @@ async function get(caller, body) {
 async function staffClass(caller, classId) {
   const m = await adminDb.collection("memberships").doc(caller.uid).get();
   const mem = m.exists ? m.data() : null;
-  if (!mem || !["teacher", "admin"].includes(mem.role)) throw new HttpError(403, "Only teachers can run classroom battles.");
+  if (!mem || !["teacher", "principal", "admin"].includes(mem.role)) throw new HttpError(403, "Only teachers can run classroom battles.");
   const cls = await adminDb.collection("colleges").doc(mem.collegeId).collection("classes").doc(text(classId, 60)).get();
   if (!cls.exists) throw new HttpError(404, "That class no longer exists.");
   if (mem.role === "teacher" && cls.data().teacherUid !== caller.uid) throw new HttpError(403, "You can only run battles for your own classes.");

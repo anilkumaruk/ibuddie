@@ -3,12 +3,16 @@ import { sendPasswordResetEmail } from "firebase/auth";
 import {
   Users, UserPlus, ArrowLeft, TriangleAlert, Plus, Trash2, X, Loader2, Flame,
   Download, Megaphone, Search, Mail, Pencil, CheckCircle2, MoreHorizontal, RefreshCw, School, BarChart3,
+  ClipboardList, Upload, FileBarChart,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { callCollege } from "../collegeApi.js";
 import { summarizeGroup, parseRoster, normalizePhone, normalizeEmail, studentsToCsv, MAX_ROSTER_ROWS } from "../../lib/collegeStats.js";
-import { INK, TEXT, MUTED, BORDER, PAPER, GREEN, GOLD, EXAMS, card, panel, input, sectionTitle, fmtDate } from "./theme.js";
-import { Button, Field, ErrorNote, Modal, StatTile, BarList, StatusTag, CodeBox, AnnouncementItem } from "./ui.jsx";
+import { INK, TEXT, MUTED, BORDER, PAPER, GREEN, GOLD, EXAMS, card, panel, input, sectionTitle, fmtDate, timeAgo, downloadCsv } from "./theme.js";
+import { Button, Field, ErrorNote, Modal, StatTile, BarList, StatusTag, CodeBox, AnnouncementItem, RoleBadge } from "./ui.jsx";
+import { isLead, ROLE_LABELS } from "../../lib/collegeReport.js";
+import HomeworkPage, { SetHomeworkModal, ClassHomework } from "./HomeworkPage.jsx";
+import ReportsPage from "./ReportsPage.jsx";
 import { Sidebar, TopBar } from "./StaffChrome.jsx";
 import ReportProblem from "../ReportProblem.jsx";
 import FocusPanel from "./FocusReport.jsx";
@@ -18,21 +22,13 @@ import {
   ClassOverviewCard, TeacherOverviewCard, AnnouncementsCard,
 } from "./OverviewWidgets.jsx";
 
-// Staff portal (college admin + teachers): sidebar layout with Overview, Classes, Students,
-// Teachers and Announcements pages. Rendered by src/staff/StaffApp.jsx.
+// Staff portal (college admin, principal, teachers): sidebar layout with Overview, Classes,
+// Students, Homework, Teachers + Reports (admin / principal) and Announcements pages.
+// "lead" = admin or principal: sees the whole college. "owner" = the admin only (staff roles,
+// teacher code, deleting classes). Rendered by src/staff/StaffApp.jsx.
 // `act` runs a mutation and reloads (alerts on error); modals call `callCollege` directly
 // so they can show errors inline, then call `reload`.
 
-function downloadCsv(filename, csv) {
-  // BOM so Excel opens Kannada/Hindi names correctly.
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function slug(s) {
   return String(s || "students").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -84,7 +80,7 @@ const STUDENT_COLUMNS = [
   { key: "daysInactive", label: "Last active" },
 ];
 
-function StudentTable({ students, onOpenStudent, classNameById, showClass, emptyText }) {
+function StudentTable({ students, onOpenStudent, classNameById, showClass, emptyText, selected, onSelect }) {
   const [sort, setSort] = useState({ key: "avgScorePct", dir: 1 });
   const rows = students.map((s) => ({ ...s, className: classNameById[s.classId] || "" }));
   const sorted = rows.sort((a, b) => {
@@ -104,6 +100,16 @@ function StudentTable({ students, onOpenStudent, classNameById, showClass, empty
       <table style={{ width: "100%", borderCollapse: "collapse", minWidth: showClass ? 860 : 760 }}>
         <thead>
           <tr>
+            {selected && (
+              <th style={{ ...th, width: 28, cursor: "default" }}>
+                <input
+                  type="checkbox"
+                  aria-label="Select all"
+                  checked={students.length > 0 && students.every((s) => selected.has(s.uid))}
+                  onChange={(e) => onSelect(students.map((s) => s.uid), e.target.checked)}
+                />
+              </th>
+            )}
             {columns.map((c) => (
               <th key={c.key} style={th} onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? -s.dir : ["name", "rollNo", "className"].includes(c.key) ? 1 : -1 }))}>
                 {c.label}{sort.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
@@ -114,7 +120,12 @@ function StudentTable({ students, onOpenStudent, classNameById, showClass, empty
         </thead>
         <tbody>
           {sorted.map((s) => (
-            <tr key={s.uid} onClick={() => onOpenStudent(s.uid)} style={{ cursor: "pointer" }}>
+            <tr key={s.uid} onClick={() => onOpenStudent(s.uid)} style={{ cursor: "pointer", background: selected?.has(s.uid) ? "var(--ib-select, #FBEFF2)" : undefined }}>
+              {selected && (
+                <td style={td} onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" aria-label={`Select ${s.name}`} checked={selected.has(s.uid)} onChange={(e) => onSelect([s.uid], e.target.checked)} />
+                </td>
+              )}
               <td style={{ ...td, fontWeight: 600 }}>{s.name}</td>
               <td style={td}>{s.rollNo || "—"}</td>
               {showClass && <td style={td}>{s.className || <span style={{ color: GOLD }}>No class</span>}</td>}
@@ -232,6 +243,22 @@ function AddStudentsModal({ cls: fixedClass, classes, onClose, reload, onCreateC
   const [result, setResult] = useState(null);
 
   const preview = mode === "list" ? parseRoster(text) : null;
+  const [fileNote, setFileNote] = useState("");
+
+  async function loadFile(file) {
+    if (!file) return;
+    setFileNote("");
+    if (/\.xlsx?$/i.test(file.name)) {
+      setFileNote("Excel files can't be read directly. In Excel use File → Save As → CSV, then choose that file.");
+      return;
+    }
+    if (file.size > 500000) {
+      setFileNote("That file is too big. Keep it to one class at a time.");
+      return;
+    }
+    setText(await file.text());
+    setFileNote(`Loaded ${file.name}. Check the list below, then tap Invite.`);
+  }
   const oneContactValid = !!(normalizePhone(one.contact) || normalizeEmail(one.contact));
 
   async function submit(e) {
@@ -315,7 +342,14 @@ function AddStudentsModal({ cls: fixedClass, classes, onClose, reload, onCreateC
           </>
         ) : (
           <>
-            <Field label="One student per line: name, mobile or email, roll number" hint={`Paste straight from Excel or Google Sheets. Up to ${MAX_ROSTER_ROWS} at a time.`}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: TEXT, border: `1px solid ${BORDER}`, background: "#FFFFFF", borderRadius: 9, padding: "6px 12px", cursor: "pointer" }}>
+                <Upload size={13} /> Upload CSV file
+                <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,.xls,.xlsx" style={{ display: "none" }} onChange={(e) => { loadFile(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+              <span style={{ fontSize: 11.5, color: fileNote.startsWith("Loaded") ? GREEN : fileNote ? GOLD : MUTED }}>{fileNote || "or paste below"}</span>
+            </div>
+            <Field label="One student per line: name, mobile or email, roll number" hint={`Paste straight from Excel or Google Sheets (a header row is fine). Up to ${MAX_ROSTER_ROWS} at a time.`}>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -342,7 +376,8 @@ function AddStudentsModal({ cls: fixedClass, classes, onClose, reload, onCreateC
   );
 }
 
-function AddTeacherModal({ onClose, reload }) {
+function AddTeacherModal({ onClose, reload, canAddPrincipal }) {
+  const [role, setRole] = useState("teacher");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -354,7 +389,7 @@ function AddTeacherModal({ onClose, reload }) {
     setBusy(true);
     setError("");
     try {
-      const res = await callCollege("addTeacher", { name, email });
+      const res = await callCollege("addTeacher", { name, email, role });
       let emailed = true;
       try {
         // Lets the teacher choose their own password; the admin never sees it.
@@ -373,10 +408,10 @@ function AddTeacherModal({ onClose, reload }) {
   }
 
   return (
-    <Modal title="Add a teacher" onClose={onClose}>
+    <Modal title={canAddPrincipal ? "Add staff" : "Add a teacher"} onClose={onClose}>
       {done ? (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: GREEN, fontWeight: 600, marginBottom: 8 }}><CheckCircle2 size={18} /> {name} is now on your staff</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: GREEN, fontWeight: 600, marginBottom: 8 }}><CheckCircle2 size={18} /> {name} is now on your staff{done.role === "principal" ? " as principal" : ""}</div>
           <div style={{ fontSize: 13, color: TEXT, lineHeight: 1.6, marginBottom: 14 }}>
             {done.emailed
               ? <>We emailed <b>{done.email}</b> a link to set their password. They then sign in at <b>{window.location.origin}/staff/</b> — or with Google if that email is a Gmail/Workspace account.</>
@@ -387,7 +422,15 @@ function AddTeacherModal({ onClose, reload }) {
       ) : (
         <form onSubmit={submit}>
           <ErrorNote>{error}</ErrorNote>
-          <Field label="Teacher's name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} style={input} placeholder="Meena Kulkarni" autoFocus /></Field>
+          {canAddPrincipal && (
+            <Field label="Role" hint={role === "principal" ? "Sees every class, teacher and report, and can post to the whole college. Can't delete classes or change staff roles." : "Sees and manages only the classes they teach."}>
+              <select value={role} onChange={(e) => setRole(e.target.value)} style={input}>
+                <option value="teacher">Teacher</option>
+                <option value="principal">Principal</option>
+              </select>
+            </Field>
+          )}
+          <Field label={role === "principal" ? "Principal's name" : "Teacher's name"}><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} style={input} placeholder="Meena Kulkarni" autoFocus /></Field>
           <Field label="Email" hint="They'll get an email to set a password for the staff portal.">
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={input} placeholder="meena@college.edu.in" />
           </Field>
@@ -398,8 +441,8 @@ function AddTeacherModal({ onClose, reload }) {
   );
 }
 
-function AnnouncementModal({ classes, isAdmin, defaultClassId, onClose, reload }) {
-  const [classId, setClassId] = useState(defaultClassId || (isAdmin ? "" : classes[0]?.id || ""));
+function AnnouncementModal({ classes, lead, defaultClassId, onClose, reload }) {
+  const [classId, setClassId] = useState(defaultClassId || (lead ? "" : classes[0]?.id || ""));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -425,7 +468,7 @@ function AnnouncementModal({ classes, isAdmin, defaultClassId, onClose, reload }
         <ErrorNote>{error}</ErrorNote>
         <Field label="Send to">
           <select value={classId} onChange={(e) => setClassId(e.target.value)} style={input}>
-            {isAdmin && <option value="">Whole college</option>}
+            {lead && <option value="">Whole college</option>}
             {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
@@ -433,13 +476,13 @@ function AnnouncementModal({ classes, isAdmin, defaultClassId, onClose, reload }
         <Field label="Message (optional)">
           <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={5} style={{ ...input, resize: "vertical" }} placeholder="Revise Chapters 3–5. Take today's Daily Mock Test on Current Electricity." />
         </Field>
-        <Button type="submit" disabled={busy || title.trim().length < 2 || (!isAdmin && !classId)}>{busy ? <Loader2 size={14} className="spin" /> : <Megaphone size={14} />} Post</Button>
+        <Button type="submit" disabled={busy || title.trim().length < 2 || (!lead && !classId)}>{busy ? <Loader2 size={14} className="spin" /> : <Megaphone size={14} />} Post</Button>
       </form>
     </Modal>
   );
 }
 
-function CreateClassForm({ teachers, isAdmin, onCreate, onCancel }) {
+function CreateClassForm({ teachers, lead, onCreate, onCancel }) {
   const [name, setName] = useState("");
   const [exam, setExam] = useState("NEET");
   const [teacherUid, setTeacherUid] = useState("");
@@ -453,10 +496,10 @@ function CreateClassForm({ teachers, isAdmin, onCreate, onCancel }) {
       <select value={exam} onChange={(e) => setExam(e.target.value)} style={{ ...input, flex: "0 1 110px", width: "auto" }}>
         {EXAMS.map((x) => <option key={x}>{x}</option>)}
       </select>
-      {isAdmin && (
+      {lead && (
         <select value={teacherUid} onChange={(e) => setTeacherUid(e.target.value)} style={{ ...input, flex: "1 1 160px", width: "auto" }}>
           <option value="">No teacher yet</option>
-          {teachers.map((t) => <option key={t.uid} value={t.uid}>{t.name}{t.role === "admin" ? " (admin)" : ""}</option>)}
+          {teachers.map((t) => <option key={t.uid} value={t.uid}>{t.name}{t.role !== "teacher" ? ` (${ROLE_LABELS[t.role]?.toLowerCase() || t.role})` : ""}</option>)}
         </select>
       )}
       <Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Create</Button>
@@ -508,7 +551,7 @@ function PendingInvites({ invites, act }) {
   );
 }
 
-function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, openModal, classNameById }) {
+function ClassDetail({ cls, data, lead, owner, act, reload, onBack, onOpenStudent, openModal, classNameById, onOpenHomework }) {
   const students = data.students.filter((s) => s.classId === cls.id);
   const invites = data.invites.filter((i) => i.classId === cls.id);
   const announcements = data.announcements.filter((a) => a.classId === cls.id);
@@ -523,7 +566,7 @@ function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, o
         </div>
         <Button small onClick={() => openModal({ type: "addStudents", cls })}><UserPlus size={13} /> Add students</Button>
         <Button small variant="secondary" onClick={() => openModal({ type: "announce", classId: cls.id })}><Megaphone size={13} /> Announce</Button>
-        {isAdmin && (
+        {lead && (
           <>
             <select
               value={cls.teacherUid || ""}
@@ -532,11 +575,13 @@ function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, o
               title="Assign teacher"
             >
               <option value="">No teacher</option>
-              {data.teachers.map((t) => <option key={t.uid} value={t.uid}>{t.name}</option>)}
+              {(data.teachers || []).map((t) => <option key={t.uid} value={t.uid}>{t.name}</option>)}
             </select>
-            <Button small variant="danger" onClick={() => {
-              if (window.confirm(`Delete ${cls.name}? Students stay in the college but leave this class; pending invites are withdrawn.`)) act("deleteClass", { classId: cls.id }).then((ok) => ok && onBack());
-            }}><Trash2 size={13} /> Delete</Button>
+            {owner && (
+              <Button small variant="danger" onClick={() => {
+                if (window.confirm(`Delete ${cls.name}? Students stay in the college but leave this class; pending invites are withdrawn.`)) act("deleteClass", { classId: cls.id }).then((ok) => ok && onBack());
+              }}><Trash2 size={13} /> Delete</Button>
+            )}
           </>
         )}
       </div>
@@ -548,12 +593,17 @@ function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, o
       />
       <StatCards summary={summary} students={students} />
       <InsightsRow summary={summary} />
+      <ClassHomework
+        homework={(data.homework || []).filter((h) => h.classId === cls.id)}
+        onSet={() => openModal({ type: "homework", classId: cls.id })}
+        onOpenAll={() => onOpenHomework(cls.id)}
+      />
       <FocusPanel cls={cls} reload={reload} />
       <BattlePanel cls={cls} />
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
           <div style={{ ...sectionTitle, marginBottom: 0, flex: 1 }}>Students ({students.length})</div>
-          {students.length > 0 && <Button small variant="secondary" onClick={() => downloadCsv(`${slug(cls.name)}-report.csv`, studentsToCsv(students, classNameById))}><Download size={13} /> Export CSV</Button>}
+          {students.length > 0 && <Button small variant="secondary" onClick={() => downloadCsv(`${slug(cls.name)}-report.csv`, studentsToCsv(students, classNameById))}><Download size={13} /> Download CSV</Button>}
         </div>
         <StudentTable students={students} onOpenStudent={onOpenStudent} classNameById={classNameById} emptyText="No students yet — add them above or share the class code." />
       </div>
@@ -568,7 +618,10 @@ function ClassDetail({ cls, data, isAdmin, act, reload, onBack, onOpenStudent, o
   );
 }
 
-function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "" }) {
+function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "", act }) {
+  const [selected, setSelected] = useState(() => new Set());
+  const [moveTo, setMoveTo] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [q, setQ] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState(initialStatus);
@@ -578,6 +631,24 @@ function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "" })
     (!classFilter || (classFilter === "none" ? !classNameById[s.classId] : s.classId === classFilter)) &&
     (!statusFilter || (statusFilter === "attention" ? s.status !== "ok" : s.status === statusFilter))
   );
+  // Only students still listed count (a filter change or a reload can hide some).
+  const chosen = filtered.filter((s) => selected.has(s.uid)).map((s) => s.uid);
+  function select(uids, on) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const u of uids) {
+        if (on) next.add(u);
+        else next.delete(u);
+      }
+      return next;
+    });
+  }
+  async function runBulk(op) {
+    setBulkBusy(true);
+    const ok = await act("bulkStudents", { uids: chosen, op, classId: moveTo || null });
+    setBulkBusy(false);
+    if (ok) { setSelected(new Set()); setMoveTo(""); }
+  }
   return (
     <div style={panel}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
@@ -588,7 +659,7 @@ function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "" })
         <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} style={{ ...input, flex: "1 1 150px", width: "auto" }}>
           <option value="">All classes</option>
           {data.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          {data.role === "admin" && <option value="none">No class</option>}
+          {isLead(data.role) && <option value="none">No class</option>}
         </select>
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ ...input, flex: "1 1 140px", width: "auto" }}>
           <option value="">Any status</option>
@@ -598,10 +669,31 @@ function AllStudents({ data, classNameById, onOpenStudent, initialStatus = "" })
           <option value="inactive">Inactive</option>
         </select>
         <Button small variant="secondary" disabled={!filtered.length} onClick={() => downloadCsv(`${slug(data.college.name)}-students.csv`, studentsToCsv(filtered, classNameById))}>
-          <Download size={13} /> Export {filtered.length}
+          <Download size={13} /> Download CSV ({filtered.length})
         </Button>
       </div>
+      {chosen.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "var(--ib-select, #FBEFF2)", border: `1px solid var(--ib-ink-line, ${BORDER})`, borderRadius: 12, padding: "8px 12px", marginBottom: 12 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: TEXT }}>{chosen.length} selected</span>
+          {data.classes.length > 0 && (
+            <>
+              <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} style={{ ...input, width: "auto", padding: "6px 10px", fontSize: 12.5 }}>
+                <option value="">Move to class…</option>
+                {data.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <Button small disabled={!moveTo || bulkBusy} onClick={() => runBulk("move")}>Move</Button>
+            </>
+          )}
+          <Button small variant="danger" disabled={bulkBusy} onClick={() => {
+            if (window.confirm(`Remove ${chosen.length} student${chosen.length === 1 ? "" : "s"} from the college? They keep their iBuddie accounts and progress.`)) runBulk("remove");
+          }}><Trash2 size={13} /> Remove</Button>
+          <Button small variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+          {bulkBusy && <Loader2 size={14} className="spin" />}
+        </div>
+      )}
       <StudentTable
+        selected={selected}
+        onSelect={select}
         students={filtered}
         onOpenStudent={onOpenStudent}
         classNameById={classNameById}
@@ -625,7 +717,7 @@ function MoreMenu({ items }) {
     <div ref={ref} style={{ position: "relative" }}>
       <Button variant="secondary" onClick={() => setOpen((v) => !v)}><MoreHorizontal size={15} /> More</Button>
       {open && (
-        <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", width: 220, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 12px 32px rgba(20,16,60,0.14)", padding: 6, zIndex: 30 }}>
+        <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", width: 220, background: "#FFFFFF", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 12px 32px rgba(40,10,20,0.14)", padding: 6, zIndex: 30 }}>
           {items.map((it) => (
             <button key={it.label} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick(); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px", border: "none", background: "transparent", borderRadius: 10, cursor: it.disabled ? "default" : "pointer", opacity: it.disabled ? 0.5 : 1, fontSize: 13, color: TEXT, textAlign: "left", fontFamily: "inherit" }}>
               <it.icon size={15} color={INK} /> {it.label}
@@ -638,8 +730,10 @@ function MoreMenu({ items }) {
 }
 
 export default function StaffDashboard({ data, act, reload, isMobile, busy, user, onSignOut }) {
-  const isAdmin = data.role === "admin";
+  const lead = isLead(data.role);
+  const owner = data.role === "admin";
   const [page, setPage] = useState("overview");
+  const [homeworkClass, setHomeworkClass] = useState({ id: "", n: 0 }); // n remounts the page so a preset applies
   const [menuOpen, setMenuOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [openClassId, setOpenClassId] = useState(null);
@@ -655,7 +749,9 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
   const openClass = data.classes.find((c) => c.id === openClassId);
   const openStudent = data.students.find((s) => s.uid === openStudentUid);
   const invitesByClass = data.invites.reduce((acc, i) => ({ ...acc, [i.classId]: (acc[i.classId] || 0) + 1 }), {});
-  const firstName = (data.me?.name || user.displayName || "").split(" ")[0] || "there";
+  // "Dr. Shobha R" → "Dr. Shobha", "Meena Kulkarni" → "Meena".
+  const nameParts = (data.me?.name || user.displayName || "").trim().split(/\s+/).filter(Boolean);
+  const firstName = (/^(dr|prof|mr|mrs|ms|shri|smt|sri)\.?$/i.test(nameParts[0] || "") ? nameParts.slice(0, 2).join(" ") : nameParts[0]) || "there";
 
   function go(next) {
     setPage(next);
@@ -666,6 +762,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
   }
   const openClassPage = (id) => { go("classes"); setOpenClassId(id); };
   const startCreateClass = () => { setModal(null); go("classes"); setCreating(true); };
+  const openHomework = (classId = "") => { go("homework"); setHomeworkClass((h) => ({ id: classId, n: h.n + 1 })); };
   const showAttention = () => { go("students"); setStudentFilter((f) => ({ status: "attention", n: f.n + 1 })); };
   const exportAll = () => downloadCsv(`${slug(data.college.name)}-students.csv`, studentsToCsv(data.students, classNameById));
 
@@ -678,11 +775,14 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
   const quickActions = [
     { label: "Add Student", icon: UserPlus, onClick: () => setModal({ type: "addStudents" }) },
     { label: "Create Class", icon: School, onClick: startCreateClass },
-    isAdmin
+    lead
       ? { label: "Add Teacher", icon: Users, onClick: () => setModal({ type: "addTeacher" }) }
       : { label: "View Students", icon: Users, onClick: () => go("students") },
-    { label: "Post Announcement", icon: Megaphone, onClick: () => setModal({ type: "announce" }), disabled: !isAdmin && data.classes.length === 0 },
-    { label: "Export Report", icon: Download, onClick: exportAll, disabled: data.students.length === 0 },
+    { label: "Set Homework", icon: ClipboardList, onClick: () => setModal({ type: "homework" }), disabled: data.classes.length === 0 },
+    { label: "Post Announcement", icon: Megaphone, onClick: () => setModal({ type: "announce" }), disabled: !lead && data.classes.length === 0 },
+    lead
+      ? { label: "College Report", icon: FileBarChart, onClick: () => go("reports") }
+      : { label: "Download Students", icon: Download, onClick: exportAll, disabled: data.students.length === 0 },
     { label: "Needs Attention", icon: BarChart3, onClick: showAttention },
   ];
 
@@ -697,18 +797,19 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
             <>
               <Button onClick={() => setModal({ type: "addStudents" })}><Plus size={15} /> Add Student</Button>
               {!isMobile && <Button variant="secondary" onClick={startCreateClass}><Plus size={15} /> Create Class</Button>}
-              {isAdmin && !isMobile && <Button variant="secondary" onClick={() => setModal({ type: "addTeacher" })}><Plus size={15} /> Add Teacher</Button>}
+              {lead && !isMobile && <Button variant="secondary" onClick={() => setModal({ type: "addTeacher" })}><Plus size={15} /> Add Teacher</Button>}
               <MoreMenu items={[
                 ...(isMobile ? [{ label: "Create class", icon: School, onClick: startCreateClass }] : []),
-                ...(isMobile && isAdmin ? [{ label: "Add teacher", icon: Users, onClick: () => setModal({ type: "addTeacher" }) }] : []),
-                { label: "Post announcement", icon: Megaphone, onClick: () => setModal({ type: "announce" }), disabled: !isAdmin && data.classes.length === 0 },
+                ...(isMobile && lead ? [{ label: "Add teacher", icon: Users, onClick: () => setModal({ type: "addTeacher" }) }] : []),
+                { label: "Set homework", icon: ClipboardList, onClick: () => setModal({ type: "homework" }), disabled: data.classes.length === 0 },
+                { label: "Post announcement", icon: Megaphone, onClick: () => setModal({ type: "announce" }), disabled: !lead && data.classes.length === 0 },
                 { label: "Export students (CSV)", icon: Download, onClick: exportAll, disabled: data.students.length === 0 },
                 { label: "Refresh data", icon: RefreshCw, onClick: reload },
               ]} />
             </>
           }
         />
-        {isAdmin && data.unassignedStudents > 0 && (
+        {lead && data.unassignedStudents > 0 && (
           <div onClick={() => go("students")} style={{ ...card, padding: "10px 14px", fontSize: 13, color: GOLD, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
             <TriangleAlert size={15} /> {data.unassignedStudents} student(s) aren't in any class — open Students and filter by "No class" to move them.
           </div>
@@ -725,7 +826,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
           <ClassOverviewCard classes={data.classes} onOpenClass={openClassPage} onViewAll={() => go("classes")} onCreate={startCreateClass} />
-          {isAdmin && <TeacherOverviewCard teachers={teachers} onViewAll={() => go("teachers")} />}
+          {lead && <TeacherOverviewCard teachers={teachers} onViewAll={() => go("teachers")} />}
           <AnnouncementsCard announcements={data.announcements} classNameById={classNameById} onNew={() => setModal({ type: "announce" })} onViewAll={() => go("announcements")} />
         </div>
       </>
@@ -735,7 +836,9 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
       <ClassDetail
         cls={openClass}
         data={data}
-        isAdmin={isAdmin}
+        lead={lead}
+        owner={owner}
+        onOpenHomework={openHomework}
         act={act}
         reload={reload}
         onBack={() => setOpenClassId(null)}
@@ -748,14 +851,14 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
     content = (
       <>
         <PageHeader
-          title={isAdmin ? "Classes" : "My Classes"}
+          title={lead ? "Classes" : "My Classes"}
           subtitle="Each class has a join code students use in the iBuddie app."
           actions={!creating && <Button onClick={() => setCreating(true)}><Plus size={15} /> New class</Button>}
         />
         {creating && (
           <CreateClassForm
             teachers={teachers}
-            isAdmin={isAdmin}
+            lead={lead}
             onCancel={() => setCreating(false)}
             onCreate={async (payload) => { if (await act("createClass", payload)) setCreating(false); }}
           />
@@ -777,22 +880,60 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
           subtitle={`${data.students.length} student${data.students.length === 1 ? "" : "s"}${data.invites.length ? ` · ${data.invites.length} invite${data.invites.length === 1 ? "" : "s"} pending` : ""}`}
           actions={<Button onClick={() => setModal({ type: "addStudents" })}><UserPlus size={15} /> Add Student</Button>}
         />
-        <AllStudents key={studentFilter.n} data={data} classNameById={classNameById} onOpenStudent={setOpenStudentUid} initialStatus={studentFilter.status} />
+        <AllStudents key={studentFilter.n} data={data} act={act} classNameById={classNameById} onOpenStudent={setOpenStudentUid} initialStatus={studentFilter.status} />
       </>
     );
-  } else if (page === "teachers" && isAdmin) {
+  } else if (page === "homework") {
+    content = (
+      <HomeworkPage
+        key={homeworkClass.n}
+        initialClassId={homeworkClass.id}
+        data={data}
+        classNameById={classNameById}
+        act={act}
+        PageHeader={PageHeader}
+        onSetHomework={(classId) => setModal({ type: "homework", classId })}
+      />
+    );
+  } else if (page === "reports" && lead) {
+    content = <ReportsPage data={data} PageHeader={PageHeader} onOpenClass={openClassPage} />;
+  } else if (page === "teachers" && lead) {
     content = (
       <>
-        <PageHeader title="Teachers" subtitle="Staff who can manage classes in the portal." actions={<Button onClick={() => setModal({ type: "addTeacher" })}><UserPlus size={15} /> Add Teacher</Button>} />
+        <PageHeader
+          title="Teachers"
+          subtitle={owner ? "Staff who can use the portal. Make someone Principal to let them see and run the whole college." : "Staff who can use the portal."}
+          actions={<Button onClick={() => setModal({ type: "addTeacher" })}><UserPlus size={15} /> {owner ? "Add Staff" : "Add Teacher"}</Button>}
+        />
         <div style={panel}>
           {teachers.map((t, i) => (
             <div key={t.uid} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderTop: i ? `1px solid ${BORDER}` : "none", flexWrap: "wrap" }}>
-              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#E8F7EE", color: "#15803D", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>{t.name[0]?.toUpperCase()}</div>
-              <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>{t.name} {t.role === "admin" && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#A15C07", background: "#FFF3DD", borderRadius: 999, padding: "1px 7px", marginLeft: 4 }}>Admin</span>}</div>
+              <div style={{ width: 40, height: 40, borderRadius: "50%", background: "var(--ib-ink-soft, #FBEFF2)", color: "var(--ib-ink, #7A1230)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 }}>{t.name[0]?.toUpperCase()}</div>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: TEXT, display: "flex", alignItems: "center", gap: 6 }}>{t.name} <RoleBadge role={t.role} /></div>
                 <div style={{ fontSize: 12.5, color: MUTED }}>{[t.email, t.classes.length ? t.classes.join(", ") : "No classes yet"].filter(Boolean).join(" · ")}</div>
+                <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>
+                  Last seen {t.lastSeenAt ? timeAgo(t.lastSeenAt) : "never"} · {t.students} students · {t.homework} homework · {t.battles} battles · {t.announcements} announcements <span style={{ opacity: 0.8 }}>(30 days)</span>
+                </div>
               </div>
-              {t.role !== "admin" && (
+              {owner && t.role !== "admin" && (
+                <select
+                  value={t.role}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    const msg = next === "principal"
+                      ? `Make ${t.name} principal? They'll see every class, teacher and report.`
+                      : `Make ${t.name} a teacher? They'll only see their own classes.`;
+                    if (window.confirm(msg)) act("setRole", { uid: t.uid, role: next });
+                  }}
+                  style={{ ...input, width: "auto", padding: "6px 10px", fontSize: 12.5 }}
+                  title="Role"
+                >
+                  <option value="teacher">Teacher</option>
+                  <option value="principal">Principal</option>
+                </select>
+              )}
+              {owner && t.role !== "admin" && (
                 <Button small variant="danger" onClick={() => { if (window.confirm(`Remove ${t.name}? Their classes stay but become unassigned.`)) act("removeMember", { uid: t.uid }); }}>
                   <Trash2 size={13} /> Remove
                 </Button>
@@ -800,13 +941,15 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
             </div>
           ))}
         </div>
-        <CodeBox
-          label="OR SHARE THE TEACHER CODE"
-          code={data.college.teacherCode}
-          linkBase="/staff/"
-          shareText="Teachers sign up at the staff portal and enter this code. Share only with staff."
-          onRegenerate={() => { if (window.confirm("Make a new teacher code? The old one stops working.")) act("regenerateCode", { target: "teacher" }); }}
-        />
+        {owner && data.college.teacherCode && (
+          <CodeBox
+            label="OR SHARE THE TEACHER CODE"
+            code={data.college.teacherCode}
+            linkBase="/staff/"
+            shareText="Teachers sign up at the staff portal and enter this code. Share only with staff."
+            onRegenerate={() => { if (window.confirm("Make a new teacher code? The old one stops working.")) act("regenerateCode", { target: "teacher" }); }}
+          />
+        )}
       </>
     );
   } else {
@@ -815,7 +958,7 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
         <PageHeader
           title="Announcements"
           subtitle="Students see these under My College in the iBuddie app."
-          actions={<Button disabled={!isAdmin && data.classes.length === 0} onClick={() => setModal({ type: "announce" })}><Megaphone size={15} /> New announcement</Button>}
+          actions={<Button disabled={!lead && data.classes.length === 0} onClick={() => setModal({ type: "announce" })}><Megaphone size={15} /> New announcement</Button>}
         />
         <div style={panel}>
           {data.announcements.length === 0 ? (
@@ -866,10 +1009,11 @@ export default function StaffDashboard({ data, act, reload, isMobile, busy, user
         <StudentPanel key={openStudent.uid + openStudent.name + openStudent.rollNo} student={openStudent} classes={data.classes} act={act} onClose={() => setOpenStudentUid(null)} />
       )}
       {modal?.type === "addStudents" && <AddStudentsModal cls={modal.cls} classes={data.classes} onClose={() => setModal(null)} reload={reload} onCreateClass={startCreateClass} />}
-      {modal?.type === "addTeacher" && <AddTeacherModal onClose={() => setModal(null)} reload={reload} />}
+      {modal?.type === "addTeacher" && <AddTeacherModal canAddPrincipal={owner} onClose={() => setModal(null)} reload={reload} />}
+      {modal?.type === "homework" && <SetHomeworkModal classes={data.classes} defaultClassId={modal.classId} onClose={() => setModal(null)} reload={reload} />}
       {supportOpen && <ReportProblem source="staff" page={`staff: ${page}`} onClose={() => setSupportOpen(false)} />}
       {modal?.type === "announce" && (
-        <AnnouncementModal classes={data.classes} isAdmin={isAdmin} defaultClassId={modal.classId} onClose={() => setModal(null)} reload={reload} />
+        <AnnouncementModal classes={data.classes} lead={lead} defaultClassId={modal.classId} onClose={() => setModal(null)} reload={reload} />
       )}
     </div>
   );

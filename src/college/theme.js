@@ -19,23 +19,26 @@ export const INK_LINE = "var(--ib-ink-line, #D8D2C8)"; // border that hints at t
 export const BAR = "var(--ib-bar, #3A342A)"; // single-series bars & lines: one hue, never a status color
 export const EXAMS = ["NEET", "JEE", "KCET", "PUC"];
 
-// Staff portal palette (from the approved dashboard design): violet primary on a cool page.
+// Staff portal palette: the iBuddie brand (maroon + gold, as in the logo and the college
+// brochure) on a warm off-white page. The sidebar is deep maroon with the white wordmark.
+export const BRAND = { maroon: "#7A1230", maroonDeep: "#4A0A1E", maroonMid: "#5E0E26", gold: "#F5B800", cream: "#FFF3D6" };
 export const STAFF_THEME_CSS = `
   :root {
-    --ib-ink: #5B3FE0;
-    --ib-ink-soft: #EFEBFF;
-    --ib-ink-line: #CFC5FA;
-    --ib-text: #1C1B29;
-    --ib-muted: #6B6A80;
-    --ib-border: #E8E7F0;
-    --ib-paper: #F5F4FA;
-    --ib-green: #15803D;
-    --ib-red: #C62828;
-    --ib-red-soft: #FDF0F0;
-    --ib-red-line: #F2C9C9;
-    --ib-gold: #A15C07;
-    --ib-bar: #5B3FE0;
-    --ib-page: #F7F7FB;
+    --ib-ink: #7A1230;
+    --ib-ink-soft: #FBEFF2;
+    --ib-ink-line: #E8C3CD;
+    --ib-text: #21161A;
+    --ib-muted: #75686C;
+    --ib-border: #ECE5E2;
+    --ib-paper: #F7F2EF;
+    --ib-green: #1E7A47;
+    --ib-red: #C0392B;
+    --ib-red-soft: #FDF0EE;
+    --ib-red-line: #F2CBC5;
+    --ib-gold: #9A6A00;
+    --ib-bar: #7A1230;
+    --ib-page: #F8F5F2;
+    --ib-select: #FBEFF2;
   }
 `;
 
@@ -58,4 +61,15 @@ export function timeAgo(ts, now = Date.now()) {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.round(hrs / 24);
   return days < 7 ? `${days}d ago` : fmtDate(ts);
+}
+
+// Saves a CSV in the browser. The BOM makes Excel open Kannada / Hindi names correctly.
+export function downloadCsv(filename, csv) {
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

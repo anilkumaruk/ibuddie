@@ -1,15 +1,29 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { TriangleAlert, Clock, Copy, Check, RefreshCw, X } from "lucide-react";
 import { Wordmark } from "../brand.jsx";
 import { TEXT, MUTED, BORDER, PAPER, INK, GREEN, RED, RED_SOFT, RED_LINE, GOLD, BAR, card, fmtDate } from "./theme.js";
 
 // Shared building blocks for the student "My College" page and the staff portal.
 
-export function BrandLogo({ size = 22, badge = "STAFF" }) {
+export function BrandLogo({ size = 22, badge = "STAFF", onDark = false }) {
+  const chip = onDark
+    ? { color: "#F5B800", border: "1px solid rgba(245,184,0,0.55)", background: "rgba(245,184,0,0.08)" }
+    : { color: MUTED, border: `1px solid ${BORDER}`, background: "#FFFFFF" };
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      <Wordmark height={Math.round(size * 1.15)} />
-      <span style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, border: `1px solid ${BORDER}`, background: "#FFFFFF", borderRadius: 6, padding: "2px 7px", letterSpacing: "0.06em" }}>{badge}</span>
+      <Wordmark height={Math.round(size * 1.15)} onDark={onDark} />
+      <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 6, padding: "2px 7px", letterSpacing: "0.08em", ...chip }}>{badge}</span>
+    </span>
+  );
+}
+
+// "Admin" / "Principal" chip next to a staff member's name (teachers get none).
+export function RoleBadge({ role, style }) {
+  if (role !== "admin" && role !== "principal") return null;
+  const admin = role === "admin";
+  return (
+    <span style={{ fontSize: 10.5, fontWeight: 700, color: admin ? "#A15C07" : "#1F5FA8", background: admin ? "#FFF3DD" : "#E6F0FB", borderRadius: 999, padding: "1px 7px", whiteSpace: "nowrap", ...style }}>
+      {admin ? "Admin" : "Principal"}
     </span>
   );
 }
@@ -53,6 +67,11 @@ export function ErrorNote({ children }) {
 }
 
 export function Modal({ title, onClose, children, width = 520 }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(23,20,15,0.45)", zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: `min(${width}px, 100%)`, maxHeight: "90vh", overflowY: "auto", background: "#FAF9F5", borderRadius: 16, padding: 20, boxSizing: "border-box" }}>

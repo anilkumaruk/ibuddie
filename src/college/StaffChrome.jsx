@@ -2,73 +2,83 @@ import { useState, useEffect, useRef } from "react";
 import {
   Home, BookOpen, Users, UserCog, Megaphone, Building2, Search, Bell, ChevronDown, Menu, X, LogOut,
   ExternalLink, RefreshCw, GraduationCap, TriangleAlert, Mail,
+  ClipboardList, FileBarChart,
 } from "lucide-react";
-import { INK, INK_SOFT, TEXT, MUTED, BORDER, PAPER } from "./theme.js";
+import { INK, INK_SOFT, TEXT, MUTED, BORDER, PAPER, BRAND } from "./theme.js";
+
+const SIDE_TEXT = "rgba(255,255,255,0.82)";
+const SIDE_MUTED = "rgba(255,255,255,0.62)";
 import { BrandLogo } from "./ui.jsx";
+import { isLead, ROLE_LABELS } from "../../lib/collegeReport.js";
 
 // Sidebar + top bar for the staff portal (layout from the approved dashboard design).
 
 const SIDEBAR_WIDTH = 248;
 
-function navItems(isAdmin) {
+function navItems(lead) {
   return [
     { key: "overview", label: "Overview", icon: Home },
-    { key: "classes", label: isAdmin ? "Classes" : "My Classes", icon: BookOpen },
+    { key: "classes", label: lead ? "Classes" : "My Classes", icon: BookOpen },
     { key: "students", label: "Students", icon: Users },
-    ...(isAdmin ? [{ key: "teachers", label: "Teachers", icon: UserCog }] : []),
+    { key: "homework", label: "Homework", icon: ClipboardList },
+    ...(lead ? [{ key: "teachers", label: "Teachers", icon: UserCog }, { key: "reports", label: "Reports", icon: FileBarChart }] : []),
     { key: "announcements", label: "Announcements", icon: Megaphone },
   ];
 }
 
+// Ctrl K on Windows / Android, ⌘ K on Apple devices.
+const SHORTCUT = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "") ? "⌘ K" : "Ctrl K";
+
 export function Sidebar({ data, page, onNavigate, open, onClose, isMobile, onContactSupport }) {
-  const isAdmin = data.role === "admin";
+  const lead = isLead(data.role);
   const body = (
-    <div style={{ width: SIDEBAR_WIDTH, height: "100%", background: "#FBFBFE", borderRight: `1px solid ${BORDER}`, display: "flex", flexDirection: "column", padding: "20px 14px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 8px", marginBottom: 22 }}>
-        <BrandLogo size={24} />
-        {isMobile && <X size={20} color={MUTED} style={{ cursor: "pointer" }} onClick={onClose} />}
+    <div style={{ width: SIDEBAR_WIDTH, height: "100%", background: `linear-gradient(180deg, ${BRAND.maroon} 0%, ${BRAND.maroonDeep} 100%)`, display: "flex", flexDirection: "column", padding: "22px 14px 16px", color: "#FFFFFF" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 8px", marginBottom: 24 }}>
+        <BrandLogo size={24} onDark />
+        {isMobile && <X size={20} color={SIDE_MUTED} style={{ cursor: "pointer" }} onClick={onClose} />}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px", marginBottom: 22 }}>
-        <div style={{ width: 40, height: 40, borderRadius: 12, background: INK_SOFT, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Building2 size={20} color={INK} />
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 10px", marginBottom: 20, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.10)", borderRadius: 14 }}>
+        <div style={{ width: 38, height: 38, borderRadius: 11, background: BRAND.gold, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Building2 size={19} color={BRAND.maroonDeep} />
         </div>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 700, color: TEXT, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{data.college.name}</div>
-          <div style={{ fontSize: 12, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {[data.college.city, isAdmin ? "College admin" : "Teacher"].filter(Boolean).join(" · ")}
+          <div style={{ fontSize: 14, fontWeight: 700, color: "#FFFFFF", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{data.college.name}</div>
+          <div style={{ fontSize: 12, color: SIDE_MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {[data.college.city, ROLE_LABELS[data.role] || "Staff"].filter(Boolean).join(" · ")}
           </div>
         </div>
       </div>
-      <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {navItems(isAdmin).map((item) => {
+      <nav style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+        {navItems(lead).map((item) => {
           const active = page === item.key;
           return (
             <button
               key={item.key}
               onClick={() => { onNavigate(item.key); if (isMobile) onClose(); }}
               style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", borderRadius: 11, border: "none", cursor: "pointer",
-                fontSize: 14, fontWeight: active ? 600 : 500, fontFamily: "inherit", textAlign: "left",
-                background: active ? "linear-gradient(135deg, #5B3FE0, #4A32C2)" : "transparent",
-                color: active ? "#FFFFFF" : TEXT, boxShadow: active ? "0 6px 14px rgba(91,63,224,0.25)" : "none",
+                position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 11, border: "none", cursor: "pointer",
+                fontSize: 14, fontWeight: active ? 700 : 500, fontFamily: "inherit", textAlign: "left",
+                background: active ? "rgba(255,255,255,0.12)" : "transparent",
+                color: active ? "#FFFFFF" : SIDE_TEXT,
+                boxShadow: active ? `inset 3px 0 0 ${BRAND.gold}` : "none",
               }}
             >
-              <item.icon size={18} /> {item.label}
+              <item.icon size={18} color={active ? BRAND.gold : SIDE_TEXT} /> {item.label}
             </button>
           );
         })}
       </nav>
       <div style={{ flex: 1 }} />
       {onContactSupport && (
-        <button onClick={() => { onContactSupport(); if (isMobile) onClose(); }} style={{ display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", padding: "8px 10px", marginBottom: 8, fontSize: 13, fontWeight: 600, color: TEXT, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-          <Mail size={16} color={INK} /> Contact iBuddie support
+        <button onClick={() => { onContactSupport(); if (isMobile) onClose(); }} style={{ display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", padding: "8px 10px", marginBottom: 8, fontSize: 13, fontWeight: 600, color: SIDE_TEXT, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+          <Mail size={16} color={BRAND.gold} /> Contact iBuddie support
         </button>
       )}
-      <a href="/" target="_blank" rel="noreferrer" style={{ textDecoration: "none", background: PAPER, borderRadius: 14, padding: 14, display: "block" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 700, color: TEXT }}>
-          <GraduationCap size={17} color={INK} /> Student app <ExternalLink size={13} color={MUTED} style={{ marginLeft: "auto" }} />
+      <a href="/" target="_blank" rel="noreferrer" style={{ textDecoration: "none", background: "rgba(245,184,0,0.10)", border: "1px solid rgba(245,184,0,0.30)", borderRadius: 14, padding: 14, display: "block" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 700, color: "#FFFFFF" }}>
+          <GraduationCap size={17} color={BRAND.gold} /> Student app <ExternalLink size={13} color={SIDE_MUTED} style={{ marginLeft: "auto" }} />
         </div>
-        <div style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.45 }}>See what your students see. They join classes from My College.</div>
+        <div style={{ fontSize: 12, color: SIDE_MUTED, marginTop: 4, lineHeight: 1.45 }}>See what your students see. They join classes from My College.</div>
       </a>
     </div>
   );
@@ -76,8 +86,8 @@ export function Sidebar({ data, page, onNavigate, open, onClose, isMobile, onCon
   if (!isMobile) return <div style={{ position: "sticky", top: 0, height: "100vh", flexShrink: 0 }}>{body}</div>;
   if (!open) return null;
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(20,16,60,0.35)", zIndex: 80 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ height: "100%", width: SIDEBAR_WIDTH, boxShadow: "8px 0 24px rgba(20,16,60,0.15)" }}>{body}</div>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(40,10,20,0.40)", zIndex: 80 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ height: "100%", width: SIDEBAR_WIDTH, boxShadow: "8px 0 24px rgba(40,10,20,0.25)" }}>{body}</div>
     </div>
   );
 }
@@ -93,7 +103,7 @@ function useClickOutside(ref, onOutside, active) {
 
 const popover = {
   position: "absolute", top: "calc(100% + 8px)", background: "#FFFFFF", borderRadius: 14, border: `1px solid ${BORDER}`,
-  boxShadow: "0 12px 32px rgba(20,16,60,0.14)", zIndex: 50, padding: 6,
+  boxShadow: "0 12px 32px rgba(40,10,20,0.14)", zIndex: 50, padding: 6,
 };
 
 function GlobalSearch({ data, onPick }) {
@@ -149,7 +159,7 @@ function GlobalSearch({ data, onPick }) {
         placeholder="Search students, classes, teachers…"
         style={{ width: "100%", padding: "11px 56px 11px 40px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "#FFFFFF", fontSize: 13.5, color: TEXT, fontFamily: "inherit" }}
       />
-      <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: MUTED, background: PAPER, borderRadius: 6, padding: "2px 6px", pointerEvents: "none" }}>⌘ K</span>
+      <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: MUTED, background: PAPER, borderRadius: 6, padding: "2px 6px", pointerEvents: "none" }}>{SHORTCUT}</span>
       {open && query && (
         <div style={{ ...popover, left: 0, right: 0 }}>
           {results.length === 0 ? (
@@ -217,7 +227,7 @@ function UserMenu({ user, role, onSignOut, compact }) {
         {!compact && (
           <span style={{ textAlign: "left" }}>
             <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: TEXT, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-            <span style={{ display: "block", fontSize: 12, color: MUTED }}>{role === "admin" ? "College Admin" : "Teacher"}</span>
+            <span style={{ display: "block", fontSize: 12, color: MUTED }}>{ROLE_LABELS[role] || "Staff"}</span>
           </span>
         )}
         <ChevronDown size={16} color={MUTED} />

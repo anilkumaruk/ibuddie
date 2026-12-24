@@ -16,7 +16,7 @@ export const COLLEGE_ACTIONS = {
       const c = d.data();
       const [students, teachers, tickets] = await Promise.all([
         countWhere(members(d.id).where("role", "==", "student")).catch(() => null),
-        countWhere(members(d.id).where("role", "in", ["teacher", "admin"])).catch(() => null),
+        countWhere(members(d.id).where("role", "in", ["teacher", "principal", "admin"])).catch(() => null),
         countWhere(adminDb.collection("feedback").where("collegeId", "==", d.id).where("status", "==", "open")).catch(() => null),
       ]);
       return {
