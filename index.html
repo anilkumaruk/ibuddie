@@ -20,7 +20,39 @@
     <title>iBuddie — AI study buddy for NEET, JEE & KCET</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app starts (React replaces it). If the app's code can't load, for
+         example offline with an incomplete saved copy, the script below turns it into a
+         message with a Try again button instead of leaving a blank white page. -->
+    <div id="root"><div id="boot" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:linear-gradient(135deg,#4A0A1E,#8E1537);color:#FFF3D6;font:15px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">
+      <img src="/brand/ibuddie-icon.svg" alt="" width="88" height="88" style="border-radius:22px" />
+      <div id="boot-msg" style="font-weight:600;letter-spacing:0.06em">ಕಲಿ · ಬೆಳೆ · ಗೆಲ್ಲು · LEARN · GROW · WIN</div>
+    </div></div>
+    <script>
+      (function () {
+        var shown = false;
+        function fail() {
+          var msg = document.getElementById("boot-msg");
+          if (shown || !msg) return; // the app has started (React replaced the boot screen)
+          shown = true;
+          msg.style.letterSpacing = "0";
+          msg.innerHTML = navigator.onLine
+            ? "Couldn't open iBuddie. Please try again."
+            : "You're offline. Connect to the internet once to open iBuddie.";
+          var b = document.createElement("button");
+          b.textContent = "Try again";
+          b.style.cssText = "margin-top:4px;height:44px;padding:0 24px;border:none;border-radius:12px;background:#F5B800;color:#4A0A1E;font:700 15px system-ui,sans-serif";
+          b.onclick = function () { location.reload(); };
+          msg.parentNode.appendChild(b);
+        }
+        // An app file that fails to load: show the message at once.
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && (t.tagName === "SCRIPT" || t.tagName === "LINK") && /\/assets\//.test(t.src || t.href || "")) fail();
+        }, true);
+        // Anything else that keeps the app from starting.
+        setTimeout(fail, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
