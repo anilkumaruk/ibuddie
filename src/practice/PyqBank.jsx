@@ -199,6 +199,8 @@ export default function PyqBank(props) {
                     )}
                     <Tag subject={subjectLabel}>{subjectLabel}</Tag>
                     {q.difficulty && <Tag bg={T.sunk} fg={T.ink2}>{q.difficulty}</Tag>}
+                    {q.type === "multi" && <Tag bg={T.sunk} fg={T.ink2}>One or more correct</Tag>}
+                    {q.type === "numeric" && <Tag bg={T.sunk} fg={T.ink2}>Numerical answer</Tag>}
                   </span>
                   <span style={{ display: "block", fontSize: 14, lineHeight: "21px", color: T.ink }}>{q.question}</span>
                   {q.topic && <span style={{ display: "block", fontSize: 12, color: T.ink3, marginTop: 4 }}>{q.topic}</span>}
@@ -207,9 +209,16 @@ export default function PyqBank(props) {
                   <div style={{ padding: "0 14px 12px" }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: 7, marginBottom: 10 }}>
                       {(q.options || []).map((opt, oi) => (
-                        <Option key={oi} letter={LETTERS[oi]} disabled state={oi === q.correctIndex ? "correct" : undefined}>{opt}</Option>
+                        <Option key={oi} letter={LETTERS[oi]} disabled state={(q.type === "multi" ? q.correctIndices?.includes(oi) : oi === q.correctIndex) ? "correct" : undefined}>{opt}</Option>
                       ))}
                     </div>
+                    {q.type === "numeric" && (
+                      <div style={{ background: T.greenSoft, color: T.green, borderRadius: 10, padding: "10px 12px", marginBottom: 10, fontSize: 14, fontWeight: 700 }}>
+                        Answer: {q.answer}
+                        {q.accepted && <span style={{ display: "block", fontSize: 12, fontWeight: 500, marginTop: 2 }}>Any value from {q.accepted} was accepted</span>}
+                        {!q.accepted && / to /.test(q.answer || "") && <span style={{ display: "block", fontSize: 12, fontWeight: 500, marginTop: 2 }}>Any value in this range was accepted</span>}
+                      </div>
+                    )}
                     {q.correctIndex === null && (
                       <div style={{ display: "flex", gap: 7, alignItems: "center", background: T.goldSoft, color: T.goldDark, borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 12.5, fontWeight: 600 }}>
                         <AlertTriangle size={14} /> The answer isn't certain — see the note below

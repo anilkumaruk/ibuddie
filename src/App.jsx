@@ -2988,7 +2988,8 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 setExpanded={setExpandedPyqIndex}
                 onAsk={(q) => {
                   startNewChat();
-                  setInput(`${q.question}${q.options?.length ? `\n${q.options.map((o, oi) => `${"ABCDEF"[oi]}) ${o}`).join("\n")}` : ""}`);
+                  const kind = q.type === "multi" ? "\n(One or more options are correct.)" : q.type === "numeric" ? "\n(The answer is a number.)" : "";
+                  setInput(`${q.question}${q.options?.length ? `\n${q.options.map((o, oi) => `${"ABCDEF"[oi]}) ${o}`).join("\n")}` : ""}${kind}`);
                   setView("doubt");
                 }}
               />
