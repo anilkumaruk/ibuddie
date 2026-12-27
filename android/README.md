@@ -9,6 +9,9 @@ files — re-check them after any `bubblewrap update` (which regenerates the pro
 - `app/src/main/AndroidManifest.xml` declares `ManageDataLauncherActivity` (disabled).
   android-browser-helper 2.8 toggles it on every launch; without it the app crashes on start.
 - `app/build.gradle` release uses `proguard-rules.pro` (keeps the helper's classes).
+- `app/build.gradle` lists the 4 app shortcuts (long-press the icon: Ask a doubt, Mock test,
+  Past papers, Formula bank); their icons are `res/drawable-*/shortcut_0..3.png`. The same
+  shortcuts are in `twa-manifest.json` and the website's `public/manifest.webmanifest`.
 When `bubblewrap build` asks to apply twa-manifest.json changes, answer **No**.
 
 ## Signing key (once, keep it safe forever)

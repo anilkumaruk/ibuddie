@@ -20,9 +20,34 @@
     "path": "/Users/apple/ibuddie-keys/ibuddie-upload.keystore",
     "alias": "ibuddie"
   },
-  "appVersionName": "1.0.1",
-  "appVersionCode": 2,
-  "shortcuts": [],
+  "appVersionName": "1.0.2",
+  "appVersionCode": 3,
+  "shortcuts": [
+    {
+      "name": "Ask a doubt",
+      "shortName": "Ask doubt",
+      "url": "/doubt-desk?source=android",
+      "chosenIconUrl": "https://ai.ibuddie.in/brand/shortcuts/doubt-192.png"
+    },
+    {
+      "name": "Mock test",
+      "shortName": "Mock test",
+      "url": "/mock-test?source=android",
+      "chosenIconUrl": "https://ai.ibuddie.in/brand/shortcuts/mock-192.png"
+    },
+    {
+      "name": "Past papers",
+      "shortName": "Past papers",
+      "url": "/pyq-bank?source=android",
+      "chosenIconUrl": "https://ai.ibuddie.in/brand/shortcuts/papers-192.png"
+    },
+    {
+      "name": "Formula bank",
+      "shortName": "Formulas",
+      "url": "/formula-bank?source=android",
+      "chosenIconUrl": "https://ai.ibuddie.in/brand/shortcuts/formulas-192.png"
+    }
+  ],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://ai.ibuddie.in/manifest.webmanifest",
   "fallbackType": "customtabs",
@@ -45,5 +70,5 @@
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "displayOverride": [],
-  "appVersion": "1.0.1"
+  "appVersion": "1.0.2"
 }
