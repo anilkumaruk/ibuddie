@@ -2,13 +2,15 @@ import { adminDb } from "../../lib/firebaseadmin.js";
 import { bankStore, r2Blob, signedGetUrl } from "../../lib/bankR2.js";
 import { PDF_CATALOG, pdfKey, hasPdf } from "../../lib/pyqPdfs.js";
 import { liveNotices } from "../../lib/adminOps.js";
+import { POSTER_COLLECTION, livePoster } from "../../lib/poster.js";
+import { getPlaybackUrl } from "../../lib/storage.js";
 import { mergePlans } from "../../lib/plans.js";
 import { publicSeason } from "../../lib/seasonPass.js";
 import { STATUS, EXAMS, PUCS } from "../../lib/bank.js";
 import { STORED_PYQ_PAPERS } from "../../src/data/pyqPapers.js";
 import { loadCatalog, loadPaper, loadChapter } from "../../lib/pyqQuestionStore.js";
 
-// Public, read-only content every student loads: GET /api/public?what=notices|tricks|plans,
+// Public, read-only content every student loads: GET /api/public?what=notices|poster|tricks|plans,
 // plus content-bank reads (never metered, spec §4):
 //   ?what=topics&exam=NEET&subject=Physics&puc=2nd → { chapters } verified, highest weightage first
 //   ?what=pyqSolutions&paper=NEET_2026_Physics_50  → { solutions: { [index]: text } } verified only
@@ -60,6 +62,13 @@ const LOADERS = {
   async notices() {
     const snap = await adminDb.collection("notices").where("active", "==", true).limit(50).get();
     return { notices: liveNotices(snap.docs.map((d) => ({ id: d.id, ...d.data() }))) };
+  },
+  // The home poster (lib/poster.js), with a signed image link that outlives the CDN cache.
+  async poster() {
+    const snap = await adminDb.collection(POSTER_COLLECTION).where("active", "==", true).limit(20).get();
+    const p = livePoster(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    if (!p) return { poster: null };
+    return { poster: { id: p.id, url: await getPlaybackUrl(p.ref), width: p.width, height: p.height, alt: p.alt || "" } };
   },
   async tricks() {
     const snap = await adminDb.collection("content").doc("tricks").get();

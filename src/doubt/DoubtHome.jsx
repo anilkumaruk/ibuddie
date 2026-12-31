@@ -63,7 +63,7 @@ function useRoomRight(ref, deps) {
 }
 
 // usage: { remaining, limit, modelLabel, periodWord } — limit Infinity means unlimited.
-export default function DoubtHome({ name, tagline, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact, genius }) {
+export default function DoubtHome({ name, tagline, exam, exams, onExam, subject, subjects, onSubject, streak, usage, onUpgrade, onGo, onPrompt, compact, genius, poster }) {
   const firstName = (name || "").trim().split(/\s+/)[0];
   const unlimited = usage.limit === Infinity;
   const prompts = TRY_ASKING[subject] || TRY_ASKING.general;
@@ -82,6 +82,7 @@ export default function DoubtHome({ name, tagline, exam, exams, onExam, subject,
           {atom >= 64 && <Atom3D size={atom} className="ib-atom" style={{ position: "absolute", right: 0, top: -12 }} />}
         </h1>
         {tagline && <div style={{ fontSize: 12.5, color: T.ink3, margin: "-8px 0 14px", fontWeight: 500 }}>{tagline}</div>}
+        {poster}
 
         <div className="ib-stagger3d">
           <Segmented options={exams} value={exam} onChange={onExam} style={{ marginBottom: 10 }} />

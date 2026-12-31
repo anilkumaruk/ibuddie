@@ -19,6 +19,7 @@ import { WHATSAPP_ACTIONS } from "../_admin/whatsapp.js";
 import { EMAIL_ACTIONS } from "../_admin/email.js";
 import { BATTLE_ACTIONS } from "../_admin/battles.js";
 import { DIAGRAM_ACTIONS } from "../_admin/diagrams.js";
+import { POSTER_ACTIONS } from "../_admin/posters.js";
 import { SUBSCRIPTION_KEYS } from "../../lib/plans.js";
 import { planHistory } from "../../lib/funnel.js";
 
@@ -184,6 +185,7 @@ const ACTIONS = {
   ...EMAIL_ACTIONS,
   ...BATTLE_ACTIONS,
   ...DIAGRAM_ACTIONS,
+  ...POSTER_ACTIONS,
 
   async "video-delete"({ code, variant }) {
     const info = requireTopic(code);

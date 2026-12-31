@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from
 import {
   Home, Film, Users as UsersIcon, LogOut, Loader2, Menu, X, ExternalLink, ShieldCheck, School, Inbox, Megaphone, MessageCircle, Mail,
   BookOpen, BarChart3, IndianRupee, Cpu, Crown, Library, Ticket, Trophy, Shapes, UserCheck, Filter,
+  Image as ImageIcon,
 } from "lucide-react";
 import { auth } from "../Login.jsx";
 import { TEXT, MUTED, BORDER, INK, INK_SOFT, card, SPIN_CSS, STAFF_THEME_CSS } from "../college/theme.js";
@@ -16,6 +17,7 @@ import Funnel from "./Funnel.jsx";
 import Colleges from "./Colleges.jsx";
 import Feedback from "./Feedback.jsx";
 import Notices from "./Notices.jsx";
+import Posters from "./Posters.jsx";
 import WhatsApp from "./WhatsApp.jsx";
 import Email from "./Email.jsx";
 import Content from "./Content.jsx";
@@ -52,6 +54,7 @@ const PAGES = [
   { key: "college-plans", label: "College plans", icon: Ticket, component: CollegePlans },
   { key: "feedback", label: "Feedback", icon: Inbox, component: Feedback, badge: "openFeedback" },
   { key: "notices", label: "Notices", icon: Megaphone, component: Notices },
+  { key: "poster", label: "Home poster", icon: ImageIcon, component: Posters },
   { key: "whatsapp", label: "WhatsApp", icon: MessageCircle, component: WhatsApp },
   { key: "email", label: "Email", icon: Mail, component: Email },
   { key: "content", label: "Content", icon: BookOpen, component: Content },
