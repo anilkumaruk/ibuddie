@@ -29,6 +29,8 @@ import CollegeHub from "./CollegeHub.jsx";
 import Tricks from "./Tricks.jsx";
 import { callCollege } from "./collegeApi.js";
 import { NoticeBanner, NoticeBell, useNotices } from "./NoticeBanner.jsx";
+import HomePoster from "./HomePoster.jsx";
+import { usePoster } from "./usePoster.js";
 import ReportProblem from "./ReportProblem.jsx";
 import SettingsPage from "./SettingsPage.jsx";
 import { PlansModal, SeasonCard } from "./PlanCards.jsx";
@@ -251,6 +253,12 @@ export default function App({ user: authUser, onLogout, onExitGuest, onNameChang
   const [reportOpen, setReportOpen] = useState(null); // null | "new" | "mine"
   const [supportUnread, setSupportUnread] = useState(false); // set by the admin panel when the team replies
   const notices = useNotices(exam);
+  // The home poster (admin panel → Home poster) shows until the first chat starts.
+  const [poster, posterDone] = usePoster();
+  const chatStarted = messages.some((m) => m.role === "user");
+  useEffect(() => {
+    if (chatStarted && poster) posterDone(poster.id);
+  }, [chatStarted, poster]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wakeWordEnabled, setWakeWordEnabled] = useState(() => {
     try {
       return localStorage.getItem("ibuddie_wake_word") === "true";
@@ -2645,6 +2653,7 @@ DIFFICULTY: <Easy, Medium, or Hard for ${exam}>
                 onUpgrade={isGuest || IS_ANDROID_APP ? null : isPaidPlan && currentPlan.id === "elite" ? null : () => openPlans()}
                 onGo={goTo}
                 onPrompt={(text) => setInput(text)}
+                poster={<HomePoster poster={poster} compact={bp === "mobile"} onClose={posterDone} />}
                 genius={!isGuest && featureLimit(currentPlan, "assistant") > 0
                   ? <GeniusCard state={genius} left={remainingOf("assistant")} onCheckIn={geniusCheckIn} />
                   : null}
